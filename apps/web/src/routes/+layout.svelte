@@ -312,6 +312,7 @@
                       onclick={() => {
                         closeSwitcher();
                         void setEntity(e.id);
+                        void goto("/home");
                       }}
                       class="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-start text-[14px] outline-none hover:bg-hover focus-visible:bg-hover {e.id === S.e ? 'font-medium text-ink' : 'text-ink-2'}"
                     >

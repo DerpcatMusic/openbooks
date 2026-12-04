@@ -294,7 +294,7 @@
     <div class="panel flex flex-wrap items-center justify-between gap-4 p-5">
       <div class="min-w-0 flex-1 basis-56">
         <div class="text-[15px] font-medium text-ink">{t("home.start.title")}</div>
-        <div class="mt-0.5 text-[13px] text-sub">{t("home.start.body")}</div>
+        <div class="mt-0.5 text-[13px] text-sub">{t("home.start.text")}</div>
       </div>
       <div class="flex flex-wrap gap-2">
         <Button variant="primary" icon="upload" href="/documents">{t("common.import")}</Button>
@@ -464,11 +464,11 @@
       </div>
 
       <div class="panel p-5">
-        <Stat label={t("home.revenue")} value={revenue} currency={cur} size="md" delta={delta(revenue, prevRevenue)} hint={periodLabel(p)} />
+        <Stat label={t("home.mode.revenue")} value={revenue} currency={cur} size="md" delta={delta(revenue, prevRevenue)} hint={periodLabel(p)} />
       </div>
 
       <div class="panel p-5">
-        <Stat label={t("home.expenses")} value={expenses} currency={cur} size="md" delta={delta(expenses, prevExpenses)} invert hint={periodLabel(p)} />
+        <Stat label={t("home.mode.expenses")} value={expenses} currency={cur} size="md" delta={delta(expenses, prevExpenses)} invert hint={periodLabel(p)} />
       </div>
 
       {#if !us && tb}
@@ -504,7 +504,7 @@
           <h2 class="text-[15px] font-medium text-ink">{MODES.find((m) => m.key === mode)?.label ?? t("home.mode.profit")}</h2>
           <p class="text-[13px] text-sub">{periodLabel(p)}</p>
         </div>
-        <Segmented value={mode} onchange={(k) => (mode = k)} size="sm" label={t("home.chartMode")} items={MODES} />
+        <Segmented value={mode} onchange={(k) => (mode = k)} size="sm" label={t("home.chart.mode")} items={MODES} />
       </div>
       <Bars
         bind:focus={hl}
