@@ -34,7 +34,7 @@ case ${1:-} in
 Type=Application
 Name=OpenBooks
 Comment=Bookkeeping, taxes and filings
-Exec=$root/scripts/app.sh
+Exec="$root/scripts/app.sh"
 Icon=$root/apps/web/static/icon-512.png
 Terminal=false
 Categories=Office;Finance;
