@@ -196,10 +196,7 @@ const reports = (tab: string): Omit<Route, "e" | "path"> => ({
 });
 const ROUTES: Route[] = [
   ...both("/home", {
-    opens: [
-      ["⌘K", click("aside button[aria-keyshortcuts]")],
-      ["customize", click("main button[data-customize]")],
-    ],
+    opens: [["⌘K", click("aside button[aria-keyshortcuts]")]],
   }),
   ...both("/transactions", {
     opens: [
@@ -245,7 +242,6 @@ const ROUTES: Route[] = [
   { e: "acme", path: "/tax/us" },
   { e: "noa", path: "/tax/il" },
   { e: "noa", path: "/tax/il/review" },
-  ...both("/planner"),
   ...both("/taxximizer", { setup: `${click("main li button[aria-expanded]")}; await ${sleep(200)};` }),
   ...both("/you"),
   { e: "noa", path: `/print/${year}` },

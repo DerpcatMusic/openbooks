@@ -87,12 +87,12 @@
             ["/filings", "nav.filings", "calendar"],
             us ? ["/tax/us", navKey(), "form"] : ["/tax/il", "nav.form1301", "form"],
             ...(us ? [] : ([...(vatBooks() ? [["/filings/vat", "filings.open.vat", "file"]] : []), ["/filings/advances", "adv.title", "wallet"], ["/filings/uniform", "uniform.title", "download"]] as [string, string, IconName][])),
-            ["/planner", "nav.planner", "sparkle"],
             ["/taxximizer", "nav.taxximizer", "shield"],
             ["/trips", "nav.trips", "calendar"],
             ["/you", "nav.you", "user"],
           ] as [string, string, IconName][])
         : []),
+      ["/history", "nav.history", "list"],
       ["/settings", "nav.settings", "settings"],
     ];
     return p.map(([href, key, icon]): PaletteItem => ({ id: `page:${href}`, label: L(key), icon, run: () => go(href) }));

@@ -3,10 +3,10 @@ export const ring = "outline-none focus-visible:ring-2 focus-visible:ring-accent
 
 export type Variant = "primary" | "secondary" | "ghost" | "danger";
 export const variants: Record<Variant, string> = {
-  primary: "bg-accent text-white hover:brightness-110",
-  secondary: "bg-fill text-ink-2 hover:bg-line-strong hover:text-ink",
-  ghost: "text-sub hover:bg-hover hover:text-ink",
-  danger: "bg-bad/12 text-bad hover:bg-bad/20",
+  primary: "bg-ink text-bg font-medium hover:opacity-90",
+  secondary: "bg-panel text-ink-2 font-medium shadow-[0_0_0_1px_var(--color-line-strong)] hover:bg-hover hover:text-ink",
+  ghost: "text-sub font-medium hover:bg-hover hover:text-ink",
+  danger: "bg-bad/12 text-bad font-medium hover:bg-bad/20",
 };
 
 export type Tone = "neutral" | "accent" | "good" | "warn" | "bad";

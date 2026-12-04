@@ -37,8 +37,8 @@
 </script>
 
 <div data-ui="stat" class={["min-w-0", cls]}>
-  <div class="text-[14px] text-ink-2">{label}</div>
-  <div class={["display mt-1.5 text-ink", size === "lg" ? "text-[clamp(26px,8vw,34px)] leading-10" : "text-[24px] leading-8"]}>
+  <div class="text-[13px] font-medium text-sub">{label}</div>
+  <div class={["display mt-1.5 text-ink", size === "lg" ? "text-[clamp(24px,7vw,30px)] leading-9" : "text-[22px] leading-7"]}>
     {#if raw}<span class="num whitespace-nowrap">{value}</span>{:else}<Money value={tw.current} {currency} cents={size !== "lg" || Math.abs(value) < 100} />{/if}
   </div>
   {#if (delta != null && isFinite(delta)) || hint}
