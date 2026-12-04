@@ -574,7 +574,18 @@
     </Card>
   {/if}
 
-  <AssetsSection />
+  <details class="panel overflow-hidden">
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-start outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 sm:px-5 [&::-webkit-details-marker]:hidden">
+      <div class="min-w-0">
+        <div class="text-[14px] font-medium text-ink">{t("connections.personalAssets")}</div>
+        <div class="text-[12px] text-sub">{t("connections.personalAssetsHint")}</div>
+      </div>
+      <Icon name="chevron-down" size={16} class="shrink-0 text-sub" />
+    </summary>
+    <div class="border-t border-line p-4 sm:p-5">
+      <AssetsSection />
+    </div>
+  </details>
 
   <div class="space-y-2 text-[13px] text-sub">
     <p class="flex items-start gap-2"><Icon name="shield" size={15} class="mt-0.5 shrink-0" /><span>{t("connections.privacy")}</span></p>

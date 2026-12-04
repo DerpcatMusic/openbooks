@@ -45,7 +45,7 @@
         class={[
           "relative -mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-[14px] whitespace-nowrap transition-colors",
           ring,
-          on ? "border-accent text-ink" : "border-transparent text-sub hover:text-ink",
+          on ? "border-ink font-medium text-ink" : "border-transparent text-sub hover:text-ink",
         ]}>
         {it.label}
         {#if it.count}<span class="num rounded-full bg-fill px-1.5 text-[11px] leading-[18px] text-ink-2">{it.count}</span>{/if}

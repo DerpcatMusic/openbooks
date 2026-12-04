@@ -3,82 +3,82 @@
 /* OpenBooks design tokens. Light is the default; dark follows the OS unless the user picks a mode (html[data-theme]). */
 :root {
   --app-font: "Geist";
-  --bg: #f5f5f8;
-  --side: #f5f5f8;
+  --bg: #f7f7f7;
+  --side: #f2f2f3;
   --panel: #ffffff;
-  --line: rgba(30, 30, 42, 0.09);
-  --line-strong: rgba(30, 30, 42, 0.16);
-  --hover: rgba(112, 115, 147, 0.09);
-  --fill: rgba(112, 115, 147, 0.12);
-  --ink: #1e1e2a;
-  --ink-2: #363644;
-  --sub: #5f606d;
-  --faint: #6f6f7d; /* 4.5:1 on --bg and --panel (WCAG AA) */
-  --accent: #5266eb;
-  --accent-ink: #4256d6;
-  --good: #188554;
-  --warn: #a8620a;
-  --bad: #d03b3b;
-  --s1: #5266eb;
-  --s2: #d9668f;
-  --s3: #2f9e7e;
-  --s4: #d9a21b;
-  --s5: #8b6ad8;
+  --line: rgba(23, 23, 23, 0.08);
+  --line-strong: rgba(23, 23, 23, 0.15);
+  --hover: rgba(23, 23, 23, 0.045);
+  --fill: rgba(23, 23, 23, 0.075);
+  --ink: #171717;
+  --ink-2: #3a3a3a;
+  --sub: #6b6b6b;
+  --faint: #737373; /* >= 4.5:1 on --bg and --panel (WCAG AA) */
+  --accent: #4f5de8;
+  --accent-ink: #3f4dd4;
+  --good: #15803d;
+  --warn: #a16207;
+  --bad: #c81e1e;
+  --s1: #4f5de8;
+  --s2: #d95d85;
+  --s3: #1f9d76;
+  --s4: #d49617;
+  --s5: #8663d4;
   --s6: #8b8d98;
-  --shadow: 0 12px 32px rgb(30 30 42 / 0.12), 0 2px 6px rgb(30 30 42 / 0.06);
+  --shadow: 0 12px 32px rgb(0 0 0 / 0.1), 0 2px 6px rgb(0 0 0 / 0.05);
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #171721;
-  --side: #121219;
-  --panel: #1e1e2a;
-  --line: rgba(180, 183, 200, 0.12);
-  --line-strong: rgba(180, 183, 200, 0.2);
-  --hover: rgba(180, 183, 200, 0.08);
-  --fill: rgba(180, 183, 200, 0.12);
-  --ink: #f4f5f9;
-  --ink-2: #dddde5;
-  --sub: #a3a3ae;
-  --faint: #8a8a98;
-  --accent: #5266eb;
+  --bg: #0b0b0b;
+  --side: #111111;
+  --panel: #171717;
+  --line: rgba(255, 255, 255, 0.085);
+  --line-strong: rgba(255, 255, 255, 0.16);
+  --hover: rgba(255, 255, 255, 0.055);
+  --fill: rgba(255, 255, 255, 0.09);
+  --ink: #f5f5f5;
+  --ink-2: #d4d4d4;
+  --sub: #9e9e9e;
+  --faint: #858585;
+  --accent: #6875f5;
   --accent-ink: #9aa8ff;
-  --good: #5bc994;
-  --warn: #e7a33e;
-  --bad: #f07f7f;
+  --good: #4ade80;
+  --warn: #f0b44c;
+  --bad: #f87171;
   --s1: #8c9cff;
   --s2: #e6849f;
   --s3: #4fc3a1;
   --s4: #e9b949;
   --s5: #b39bff;
   --s6: #8b8d98;
-  --shadow: 0 16px 40px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
+  --shadow: 0 16px 40px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.35);
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #171721;
-    --side: #121219;
-    --panel: #1e1e2a;
-    --line: rgba(180, 183, 200, 0.12);
-    --line-strong: rgba(180, 183, 200, 0.2);
-    --hover: rgba(180, 183, 200, 0.08);
-    --fill: rgba(180, 183, 200, 0.12);
-    --ink: #f4f5f9;
-    --ink-2: #dddde5;
-    --sub: #a3a3ae;
-    --faint: #8a8a98;
-    --accent: #5266eb;
+    --bg: #0b0b0b;
+    --side: #111111;
+    --panel: #171717;
+    --line: rgba(255, 255, 255, 0.085);
+    --line-strong: rgba(255, 255, 255, 0.16);
+    --hover: rgba(255, 255, 255, 0.055);
+    --fill: rgba(255, 255, 255, 0.09);
+    --ink: #f5f5f5;
+    --ink-2: #d4d4d4;
+    --sub: #9e9e9e;
+    --faint: #858585;
+    --accent: #6875f5;
     --accent-ink: #9aa8ff;
-    --good: #5bc994;
-    --warn: #e7a33e;
-    --bad: #f07f7f;
+    --good: #4ade80;
+    --warn: #f0b44c;
+    --bad: #f87171;
     --s1: #8c9cff;
     --s2: #e6849f;
     --s3: #4fc3a1;
     --s4: #e9b949;
     --s5: #b39bff;
     --s6: #8b8d98;
-    --shadow: 0 16px 40px rgb(0 0 0 / 0.5), 0 2px 8px rgb(0 0 0 / 0.3);
+    --shadow: 0 16px 40px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.35);
     color-scheme: dark;
   }
 }
@@ -135,7 +135,7 @@ body {
   transform: scaleX(-1);
 }
 .display {
-  font-weight: 400;
+  font-weight: 600;
   letter-spacing: -0.025em;
 }
 [dir="rtl"],
@@ -168,7 +168,7 @@ input[type="checkbox"] {
 }
 
 @layer components {
-  /* Mercury ledger grid: hairline rows, vertical gridlines, quiet header. Use on <table class="tbl">. */
+  /* Calm ledger table: horizontal hairlines only (no spreadsheet vertical gridlines), medium header hierarchy, spacious rows. */
   .tbl {
     width: 100%;
     border-collapse: separate;
@@ -180,29 +180,26 @@ input[type="checkbox"] {
     top: 0;
     z-index: 1;
     background: var(--bg);
-    height: 36px;
+    height: 38px;
     padding: 0 12px;
     text-align: start;
-    font-weight: 400;
-    font-size: 13px;
+    font-weight: 500;
+    font-size: 12px;
     color: var(--sub);
     border-bottom: 1px solid var(--line);
     white-space: nowrap;
   }
   .tbl td {
-    height: 44px;
+    height: 48px;
     padding: 0 12px;
     border-bottom: 1px solid var(--line);
     color: var(--ink-2);
   }
-  .tbl :is(th, td) + :is(th, td) {
-    border-inline-start: 1px solid var(--line);
-  }
   .tbl :is(th, td):first-child {
-    padding-inline-start: 32px;
+    padding-inline-start: 28px;
   }
   .tbl :is(th, td):last-child {
-    padding-inline-end: 32px;
+    padding-inline-end: 28px;
   }
   .tbl tbody tr {
     transition: background-color 0.1s;
@@ -233,45 +230,28 @@ input[type="checkbox"] {
 }
 
 @layer components {
-  /* Raised surface: hairline border, top highlight, soft shadow — Mercury's depth without heavy cards. */
+  /* Sure-calm elevated surface: crisp 1px hairline shadow-border, subtle depth, zero heavy drop shadows or decorative glows. */
   .panel {
     background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 16px;
+    border-radius: 14px;
     box-shadow:
-      0 1px 0 rgb(255 255 255 / 0.04) inset,
-      0 1px 2px rgb(16 16 30 / 0.04),
-      0 8px 24px -12px rgb(16 16 30 / 0.08);
+      0 1px 2px rgb(0 0 0 / 0.05),
+      0 0 0 1px var(--line);
   }
   :root[data-theme="dark"] .panel {
     box-shadow:
-      0 1px 0 rgb(255 255 255 / 0.05) inset,
-      0 12px 32px -16px rgb(0 0 0 / 0.6);
+      0 1px 2px rgb(0 0 0 / 0.35),
+      0 0 0 1px var(--line);
   }
   @media (prefers-color-scheme: dark) {
     :root:not([data-theme="light"]) .panel {
       box-shadow:
-        0 1px 0 rgb(255 255 255 / 0.05) inset,
-        0 12px 32px -16px rgb(0 0 0 / 0.6);
+        0 1px 2px rgb(0 0 0 / 0.35),
+        0 0 0 1px var(--line);
     }
   }
-  /* Hero glow behind the headline numbers */
   .glow {
     position: relative;
-    isolation: isolate;
-    overflow: hidden;
-  }
-  .glow::before {
-    content: "";
-    position: absolute;
-    top: -160px;
-    inset-inline-end: -120px;
-    width: 380px;
-    height: 380px;
-    border-radius: 50%;
-    z-index: -1;
-    pointer-events: none;
-    background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), transparent);
   }
   .tbl-panel .tbl th {
     background: var(--panel);
@@ -284,6 +264,32 @@ input[type="checkbox"] {
   }
   .tbl-panel .tbl tbody tr:last-child td {
     border-bottom: 0;
+  }
+}
+
+/* Top-layer popover entry/exit transitions (Modern Web Guidance: separate transition-behavior for progressive enhancement). */
+[popover]:not([popover="manual"]) {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.985);
+  transition:
+    opacity 0.14s ease-out,
+    transform 0.14s ease-out,
+    display 0.14s ease-out,
+    overlay 0.14s ease-out;
+  transition-behavior: allow-discrete;
+}
+[popover]:not([popover="manual"]):popover-open {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  @starting-style {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [popover]:not([popover="manual"]) {
+    transition: none;
+    transform: none;
   }
 }
 @keyframes rise {

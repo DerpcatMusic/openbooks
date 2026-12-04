@@ -12,7 +12,8 @@
   import type { TagsDoc, Txn } from "@openbooks/schema";
   import { S, ent, accounts, catLabel, catGroups, typeLabel, classify, closed, closeDate, toast, suggest, mdy, period, periodLabel, tagsDoc, saveTags, reviewedDoc, setReviewed } from "#lib/stores/books.svelte.ts";
   import { t, bidi } from "#lib/i18n.svelte.ts";
-  import { PageHeader, Tabs, Select, Search, Button, Badge, Money, Icon, Table, EmptyState, type Column, type SelectGroup } from "#lib/ui/index.ts";
+  import { PageHeader, Tabs, Select, Search, Button, Badge, Menu, Money, Icon, Table, EmptyState, type Column, type SelectGroup } from "#lib/ui/index.ts";
+  import { place } from "#lib/ui/position.ts";
   import CategorySelect from "#lib/txns/CategorySelect.svelte";
   import TxnDrawer from "#lib/txns/TxnDrawer.svelte";
   import IntegrityNotice from "#lib/IntegrityNotice.svelte";
@@ -241,6 +242,32 @@
     ];
   });
 
+  const KIND_OPTIONS = $derived(KINDS.map((k) => ({ value: k.key, label: k.label })));
+  const activeFilterCount = $derived(
+    Number(!!month) + Number(!!acct) + Number(!!cat) + Number(!!tagF) + Number(!!kind) + Number(!!method) + Number(!!review),
+  );
+  function clearFilters() {
+    month = "";
+    acct = "";
+    cat = "";
+    tagF = "";
+    kind = "";
+    method = "";
+    review = "";
+  }
+  let filterBtn = $state<HTMLButtonElement>(),
+    filterPop = $state<HTMLElement>(),
+    filterOpen = $state(false);
+  function onFilterToggle(e: ToggleEvent) {
+    filterOpen = e.newState === "open";
+    if (!filterOpen || !filterBtn || !filterPop) return;
+    const r = filterBtn.getBoundingClientRect();
+    const rtl = getComputedStyle(filterBtn).direction === "rtl";
+    const p = place(r, { width: filterPop.offsetWidth, height: filterPop.offsetHeight }, { width: innerWidth, height: innerHeight }, { align: "end", rtl });
+    filterPop.style.top = `${p.top}px`;
+    filterPop.style.left = `${p.left}px`;
+  }
+
   function exportCsv() {
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([toCsv(rows, catLabel)], { type: "text/csv;charset=utf-8" }));
@@ -263,19 +290,97 @@
 
 <PageHeader title={t("nav.transactions")}>
   {#snippet actions()}
-    {#if counts.ask}<Button variant="primary" icon="sparkle" href="/review">{t("txns.review", { n: counts.ask })}</Button>{/if}
-    <Button icon="download" onclick={exportCsv} disabled={!rows.length}>{t("common.export")}</Button>
+    {#if counts.ask}<Button variant="primary" size="sm" icon="sparkle" href="/review">{t("txns.review", { n: counts.ask })}</Button>{/if}
+    <Menu
+      label={t("txns.more")}
+      items={[
+        { label: t("common.export"), icon: "download", disabled: !rows.length, onselect: exportCsv },
+        { label: t("nav.rules"), icon: "rules", onselect: () => void goto("/rules") },
+        { label: t("nav.tags"), icon: "tag", onselect: () => void goto("/tags") },
+        { label: t("nav.reconciliation"), icon: "check", onselect: () => void goto("/reconciliation") },
+        { label: t("common.import"), icon: "upload", onselect: () => void goto("/documents") },
+      ]}
+    />
   {/snippet}
   <Tabs items={TABS} bind:value={tab} label={t("nav.transactions")} class="mt-2" onchange={clear} />
-  {#if KINDS.length}<Tabs items={KINDS} bind:value={kind} label={t("gaps2.kind.label")} class="[&_[role=tab]]:h-9 [&_[role=tab]]:text-[13px]" onchange={clear} />{/if}
   <div class="flex flex-wrap items-center gap-2 py-3">
+    <Search bind:value={q} label={t("common.search")} class="min-w-48 flex-1 sm:max-w-sm" />
     <Select variant="pill" icon="calendar" label={t("txns.filter.month")} value={periodValue} groups={PERIODS} onchange={setPeriod} />
-    {#if multi}<Select variant="pill" icon="bank" label={t("txns.filter.account")} bind:value={acct} options={ACCTS} />{/if}
-    <Select variant="pill" icon="filter" label={t("txns.filter.ledger")} bind:value={cat} groups={LEDGER} />
-    {#if live.length}<Select variant="pill" icon="tag" label={t("tags.filter")} bind:value={tagF} options={TAG_FILTER} />{/if}
-    <Select variant="pill" icon="sparkle" label={t("gaps2.method.label")} bind:value={method} options={METHOD_OPTIONS} />
-    <Select variant="pill" icon="check" label={t("gaps2.review.label")} bind:value={review} options={REVIEW_OPTIONS} />
-    <Search bind:value={q} label={t("common.search")} class="ms-auto w-full sm:w-64" />
+    <button
+      bind:this={filterBtn}
+      type="button"
+      popovertarget="txn-filters"
+      aria-expanded={filterOpen}
+      aria-controls="txn-filters"
+      class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent/50 {activeFilterCount
+        ? 'bg-ink text-bg hover:opacity-90'
+        : 'bg-panel text-ink-2 shadow-[0_0_0_1px_var(--color-line-strong)] hover:bg-hover hover:text-ink'}"
+    >
+      <Icon name="filter" size={14} />
+      <span>{t("txns.filters")}</span>
+      {#if activeFilterCount}<span class="num rounded-full bg-bg/20 px-1.5 text-[11px] leading-[18px]">{activeFilterCount}</span>{/if}
+    </button>
+    {#if activeFilterCount}
+      <button type="button" onclick={clearFilters} class="text-[13px] font-medium text-sub hover:text-ink">{t("txns.filtersClear")}</button>
+    {/if}
+  </div>
+
+  {#if activeFilterCount}
+    <div class="flex flex-wrap items-center gap-1.5 pb-2.5 text-[12px]">
+      {#if acct}
+        <button type="button" onclick={() => (acct = "")} class="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-ink-2 hover:bg-line-strong">
+          <span dir="auto">{acct}</span><Icon name="x" size={12} />
+        </button>
+      {/if}
+      {#if cat}
+        <button type="button" onclick={() => (cat = "")} class="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-ink-2 hover:bg-line-strong">
+          <span>{cat.startsWith("type:") ? typeLabel(cat.slice(5)) : catLabel(cat)}</span><Icon name="x" size={12} />
+        </button>
+      {/if}
+      {#if kind}
+        <button type="button" onclick={() => (kind = "")} class="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-ink-2 hover:bg-line-strong">
+          <span>{KIND_OPTIONS.find((o) => o.value === kind)?.label ?? kind}</span><Icon name="x" size={12} />
+        </button>
+      {/if}
+      {#if tagF}
+        <button type="button" onclick={() => (tagF = "")} class="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-ink-2 hover:bg-line-strong">
+          <span>{TAG_FILTER.find((o) => o.value === tagF)?.label ?? tagF}</span><Icon name="x" size={12} />
+        </button>
+      {/if}
+      {#if method}
+        <button type="button" onclick={() => (method = "")} class="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-ink-2 hover:bg-line-strong">
+          <span>{METHOD_OPTIONS.find((o) => o.value === method)?.label ?? method}</span><Icon name="x" size={12} />
+        </button>
+      {/if}
+      {#if review}
+        <button type="button" onclick={() => (review = "")} class="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-ink-2 hover:bg-line-strong">
+          <span>{REVIEW_OPTIONS.find((o) => o.value === review)?.label ?? review}</span><Icon name="x" size={12} />
+        </button>
+      {/if}
+    </div>
+  {/if}
+
+  <div
+    bind:this={filterPop}
+    id="txn-filters"
+    popover="auto"
+    ontoggle={onFilterToggle}
+    class="fixed inset-auto m-0 w-[min(460px,calc(100vw-24px))] max-h-[min(75vh,520px)] overflow-y-auto rounded-xl border border-line-strong bg-panel p-4 text-start text-ink shadow-[var(--shadow)]"
+  >
+    <div class="mb-3 flex items-center justify-between gap-2">
+      <span class="text-[14px] font-medium text-ink">{t("txns.filters")}</span>
+      {#if activeFilterCount}
+        <button type="button" onclick={clearFilters} class="text-[12px] font-medium text-sub hover:text-ink">{t("txns.filtersClear")}</button>
+      {/if}
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2">
+      {#if multi}<Select label={t("txns.filter.account")} bind:value={acct} options={ACCTS} />{/if}
+      {#if KINDS.length}<Select label={t("gaps2.kind.label")} bind:value={kind} options={KIND_OPTIONS} />{/if}
+      <Select label={t("txns.filter.ledger")} bind:value={cat} groups={LEDGER} class="sm:col-span-2" />
+      {#if live.length}<Select label={t("tags.filter")} bind:value={tagF} options={TAG_FILTER} />{/if}
+      <Select label={t("gaps2.method.label")} bind:value={method} options={METHOD_OPTIONS} />
+      <Select label={t("gaps2.review.label")} bind:value={review} options={REVIEW_OPTIONS} />
+    </div>
   </div>
 </PageHeader>
 <IntegrityNotice onsplit={(ids) => (S.drawer = ids[0] ?? null)} />

@@ -26,7 +26,6 @@ import money from "./parts/money.he.ts";
 import integrity from "./parts/integrity.he.ts";
 import legal from "./parts/legal.he.ts";
 import charts from "./parts/charts.he.ts";
-import markets from "./parts/markets.he.ts";
 import assets from "./parts/assets.he.ts";
 export default {
   ...a,
@@ -56,7 +55,6 @@ export default {
   ...integrity,
   ...legal,
   ...charts,
-  ...markets,
   ...assets,
   "common.cancel": "ביטול",
   "common.save": "שמירה",
@@ -98,6 +96,27 @@ export default {
   // ---- מעטפת ותפריט ----
   "nav.home": "ראשי",
   "nav.transactions": "תנועות",
+  "nav.salesBills": "מכירות וחשבונות",
+  "nav.taxHub": "מס ודיווחים",
+  "nav.sidebarAccounts": "חשבונות",
+  "nav.backToApp": "חזרה לאפליקציה",
+  "settings.nav.search": "חיפוש בהגדרות…",
+  "settings.nav.general": "כללי",
+  "settings.nav.banking": "בנקאות",
+  "settings.nav.bookkeeping": "הנהלת חשבונות",
+  "settings.nav.optional": "מודולים נוספים",
+  "settings.nav.preferences": "כללי ומראה",
+  "txns.filters": "סינון",
+  "txns.filtersClear": "ניקוי הכל",
+  "txns.more": "פעולות נוספות",
+  "home.quick.invoice": "חשבונית חדשה",
+  "home.quick.bill": "חשבון חדש",
+  "home.quick.sync": "סנכרון",
+  "home.kpi.net": "רווח נקי",
+  "home.kpi.openAr": "חשבוניות פתוחות",
+  "home.allTxns": "כל התנועות",
+  "connections.personalAssets": "נכסים אישיים וארנקים (רשות)",
+  "connections.personalAssetsHint": "פנסיה, תיקי השקעות וארנקי קריפטו לקריאה בלבד לחישוב שווי נקי",
   "nav.invoices": "חשבוניות",
   "nav.bills": "חשבונות וקבלות",
   "nav.review": "לטיפול",

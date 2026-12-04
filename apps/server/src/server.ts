@@ -57,7 +57,6 @@ import {
 import { createAutoSync, parseAutoSyncConfig, SyncLock, type AutoSyncOverride, type SyncCandidate } from "./autosync.ts";
 import { createCryptoService } from "./crypto.ts";
 import { foreign } from "./guard.ts";
-import { createMarketsService } from "./markets.ts";
 import { buildClosePackage, buildPack } from "./pack.ts";
 import { Actor } from "@openbooks/storage";
 import { Books, Changes, defaultLayer, type Services, Vault } from "./services.ts";
@@ -132,7 +131,6 @@ export async function startServer(o: ServerOptions) {
   const vault = <A, E>(f: (v: Vault["Service"]) => Effect.Effect<A, E, R>) => run(Vault.use(f));
   const publish = (c: Parameters<Changes["Service"]["publish"]>[0]) => run(Changes.use((ch) => ch.publish(c)));
   const syncLock = new SyncLock();
-  const markets = createMarketsService();
   const crypto = createCryptoService();
   const convertFromUsd = async (amountUsd: number, toCurrency: string, date: string): Promise<number | null> => {
     if (toCurrency === "USD") return amountUsd;
@@ -354,7 +352,6 @@ export async function startServer(o: ServerOptions) {
       );
     }
     if (path === "/api/vault") return json({ status: await vault((v) => v.status) });
-    if (path === "/api/markets") return json(await markets.get());
     if (path === "/api/assets") {
       const e = await entity(q.get("e"));
       return json({ assets: await books((bs) => bs.doc<AssetAccount[]>(e, "assets", [])) });

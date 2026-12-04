@@ -27,7 +27,6 @@ import money from "./parts/money.en.ts";
 import integrity from "./parts/integrity.en.ts";
 import legal from "./parts/legal.en.ts";
 import charts from "./parts/charts.en.ts";
-import markets from "./parts/markets.en.ts";
 import assets from "./parts/assets.en.ts";
 export default {
   ...a,
@@ -57,7 +56,6 @@ export default {
   ...integrity,
   ...legal,
   ...charts,
-  ...markets,
   ...assets,
   "common.cancel": "Cancel",
   "common.save": "Save",
@@ -99,6 +97,27 @@ export default {
   // ---- app shell & navigation ----
   "nav.home": "Home",
   "nav.transactions": "Transactions",
+  "nav.salesBills": "Sales & Bills",
+  "nav.taxHub": "Tax & Filings",
+  "nav.sidebarAccounts": "Accounts",
+  "nav.backToApp": "Back to app",
+  "settings.nav.search": "Search settings…",
+  "settings.nav.general": "General",
+  "settings.nav.banking": "Banking",
+  "settings.nav.bookkeeping": "Bookkeeping",
+  "settings.nav.optional": "Optional",
+  "settings.nav.preferences": "General & appearance",
+  "txns.filters": "Filters",
+  "txns.filtersClear": "Clear all",
+  "txns.more": "More actions",
+  "home.quick.invoice": "New invoice",
+  "home.quick.bill": "New bill",
+  "home.quick.sync": "Sync",
+  "home.kpi.net": "Net profit",
+  "home.kpi.openAr": "Unpaid invoices",
+  "home.allTxns": "All transactions",
+  "connections.personalAssets": "Personal assets & wallets (optional)",
+  "connections.personalAssetsHint": "Pensions, brokerages and read-only crypto wallets for combined net worth",
   "nav.invoices": "Invoices",
   "nav.bills": "Bills & receipts",
   "nav.review": "To do",
