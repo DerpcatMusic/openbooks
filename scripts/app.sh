@@ -8,18 +8,23 @@
 set -euo pipefail
 self=$(readlink -f "$0" 2>/dev/null || realpath "$0" 2>/dev/null || echo "$0")
 root=$(cd "$(dirname "$self")/.." && pwd)
-export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH" # app launchers start without the shell's PATH
+export PATH="$HOME/.bun/bin:$PATH" # app launchers start without the shell's PATH (keep /usr/bin ahead of ~/.local/bin)
 export OPENBOOKS_HOME=${OPENBOOKS_HOME:-$HOME/openbooks}
 base_port=${OPENBOOKS_PORT:-8765}
 state=${XDG_STATE_HOME:-$HOME/.local/state}/openbooks
+unit=openbooks-server.service
 mkdir -p "$state" "$OPENBOOKS_HOME"
+has_systemd_user() { command -v systemd-run >/dev/null && systemctl --user show-environment >/dev/null 2>&1; }
 # a zombie (exited, not yet reaped by its parent) is not alive: kill -0 alone would make stop wait forever
 alive() { [[ -f $state/server.pid ]] && [[ $(ps -o stat= -p "$(cat "$state/server.pid")" 2>/dev/null || true) == [^Z]* ]]; }
 port_free() { ! (exec 3<>/dev/tcp/127.0.0.1/"$1") 2>/dev/null; }
 is_openbooks() { curl -fs -o /dev/null "http://127.0.0.1:$1/api/vault"; }
 stop() {
+  if has_systemd_user && systemctl --user is-active --quiet "$unit" 2>/dev/null; then
+    systemctl --user stop "$unit" >/dev/null 2>&1 || true
+  fi
   if alive; then
-    kill "$(cat "$state/server.pid")" && while alive; do sleep 0.1; done
+    kill "$(cat "$state/server.pid")" 2>/dev/null && while alive; do sleep 0.1; done
   fi
   rm -f "$state/server.pid" "$state/server.port"
 }
@@ -74,8 +79,23 @@ if ! alive; then
       break
     fi
   done
-  # in a subshell, so init adopts the server: this script execs the browser below, which would never reap it
-  (OPENBOOKS_PORT="$port" nohup bun apps/server/src/main.ts >>"$state/server.log" 2>&1 </dev/null & echo $! >"$state/server.pid")
+  if has_systemd_user; then
+    # Run in its own transient systemd user service so desktop launchers never kill the server when the browser command exits.
+    systemctl --user stop "$unit" >/dev/null 2>&1 || true
+    systemctl --user reset-failed "$unit" >/dev/null 2>&1 || true
+    systemd-run --user --unit="$unit" --collect \
+      --working-directory="$root" \
+      --setenv="PATH=$PATH" \
+      --setenv="OPENBOOKS_HOME=$OPENBOOKS_HOME" \
+      --setenv="OPENBOOKS_PORT=$port" \
+      --property="StandardOutput=append:$state/server.log" \
+      --property="StandardError=append:$state/server.log" \
+      "$(command -v bun)" apps/server/src/main.ts >/dev/null 2>&1
+    systemctl --user show -p MainPID --value "$unit" >"$state/server.pid"
+  else
+    # in a subshell, so init adopts the server: this script execs the browser below, which would never reap it
+    (OPENBOOKS_PORT="$port" nohup bun apps/server/src/main.ts >>"$state/server.log" 2>&1 </dev/null & echo $! >"$state/server.pid")
+  fi
   echo "$rev" >"$state/server.rev"
   echo "$port" >"$state/server.port"
   for _ in $(seq 100); do
@@ -88,7 +108,7 @@ fi
 url=http://127.0.0.1:$port
 
 # 4. an app window (any Chromium browser), else the default browser
-for b in ardia helium-browser chromium google-chrome-stable google-chrome brave microsoft-edge; do
-  if command -v "$b" >/dev/null; then exec "$b" --app="$url" >/dev/null 2>&1; fi
+for b in /usr/bin/ardia helium-browser chromium google-chrome-stable google-chrome brave microsoft-edge; do
+  if [[ -x $b ]] || command -v "$b" >/dev/null; then exec "$b" --app="$url" >/dev/null 2>&1; fi
 done
 if [[ $(uname) == Darwin ]]; then open "$url"; else xdg-open "$url"; fi
