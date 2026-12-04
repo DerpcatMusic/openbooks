@@ -6,16 +6,23 @@
 #   scripts/app.sh --stop     stop the server
 # Books live in $OPENBOOKS_HOME (default ~/openbooks); logs and the server pid in ~/.local/state/openbooks.
 set -euo pipefail
-root=$(cd "$(dirname "$0")/.." && pwd)
-export PATH="$HOME/.bun/bin:$PATH" # app launchers start without the shell's PATH
+self=$(readlink -f "$0" 2>/dev/null || realpath "$0" 2>/dev/null || echo "$0")
+root=$(cd "$(dirname "$self")/.." && pwd)
+export PATH="$HOME/.local/bin:$HOME/.bun/bin:$PATH" # app launchers start without the shell's PATH
 export OPENBOOKS_HOME=${OPENBOOKS_HOME:-$HOME/openbooks}
-port=${OPENBOOKS_PORT:-8765}
-url=http://127.0.0.1:$port
+base_port=${OPENBOOKS_PORT:-8765}
 state=${XDG_STATE_HOME:-$HOME/.local/state}/openbooks
 mkdir -p "$state" "$OPENBOOKS_HOME"
 # a zombie (exited, not yet reaped by its parent) is not alive: kill -0 alone would make stop wait forever
-alive() { [[ -f $state/server.pid ]] && [[ $(ps -o stat= -p "$(cat "$state/server.pid")" 2>/dev/null) == [^Z]* ]]; }
-stop() { if alive; then kill "$(cat "$state/server.pid")" && while alive; do sleep 0.1; done; fi; rm -f "$state/server.pid"; }
+alive() { [[ -f $state/server.pid ]] && [[ $(ps -o stat= -p "$(cat "$state/server.pid")" 2>/dev/null || true) == [^Z]* ]]; }
+port_free() { ! (exec 3<>/dev/tcp/127.0.0.1/"$1") 2>/dev/null; }
+is_openbooks() { curl -fs -o /dev/null "http://127.0.0.1:$1/api/vault"; }
+stop() {
+  if alive; then
+    kill "$(cat "$state/server.pid")" && while alive; do sleep 0.1; done
+  fi
+  rm -f "$state/server.pid" "$state/server.port"
+}
 
 case ${1:-} in
   --stop) stop && exit ;;
@@ -55,16 +62,33 @@ if [[ $rev != "$(cat "$state/built" 2>/dev/null)" || ! -f apps/web/build/index.h
 fi
 
 # 3. a server on the newest build (a restart locks the vault again: unlock it in the app)
-if alive && [[ $(cat "$state/server.rev" 2>/dev/null) != "$rev" ]]; then stop; fi
-if ! alive; then
-  # in a subshell, so init adopts the server: this script execs the browser below, which would never reap it
-  (nohup bun apps/server/src/main.ts >>"$state/server.log" 2>&1 </dev/null & echo $! >"$state/server.pid")
-  echo "$rev" >"$state/server.rev"
-  for _ in $(seq 100); do curl -fs -o /dev/null "$url" && break; sleep 0.1; done
+port=$(cat "$state/server.port" 2>/dev/null || echo "$base_port")
+if alive && { [[ $(cat "$state/server.rev" 2>/dev/null) != "$rev" ]] || ! is_openbooks "$port"; }; then
+  stop
 fi
+if ! alive; then
+  port=$base_port
+  for p in $(seq "$base_port" $((base_port + 20))); do
+    if port_free "$p"; then
+      port=$p
+      break
+    fi
+  done
+  # in a subshell, so init adopts the server: this script execs the browser below, which would never reap it
+  (OPENBOOKS_PORT="$port" nohup bun apps/server/src/main.ts >>"$state/server.log" 2>&1 </dev/null & echo $! >"$state/server.pid")
+  echo "$rev" >"$state/server.rev"
+  echo "$port" >"$state/server.port"
+  for _ in $(seq 100); do
+    is_openbooks "$port" && break
+    alive || { echo "openbooks: server exited, see $state/server.log" >&2; exit 1; }
+    sleep 0.1
+  done
+  is_openbooks "$port" || { echo "openbooks: server did not answer on :$port, see $state/server.log" >&2; exit 1; }
+fi
+url=http://127.0.0.1:$port
 
 # 4. an app window (any Chromium browser), else the default browser
-for b in helium-browser chromium google-chrome-stable google-chrome brave microsoft-edge; do
+for b in ardia helium-browser chromium google-chrome-stable google-chrome brave microsoft-edge; do
   if command -v "$b" >/dev/null; then exec "$b" --app="$url" >/dev/null 2>&1; fi
 done
 if [[ $(uname) == Darwin ]]; then open "$url"; else xdg-open "$url"; fi
