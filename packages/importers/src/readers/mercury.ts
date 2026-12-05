@@ -44,15 +44,21 @@ function mercuryLink(t: Json): StatementRow["link"] {
   const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const fx = (t.currencyExchangeInfo ?? null) as Json | null,
     det = (t.details ?? null) as Json | null;
-  const bank =
-    s(((det?.electronicRoutingInfo ?? det?.domesticWireRoutingInfo) as Json | null)?.bankName) ||
-    s((((det?.internationalWireRoutingInfo as Json | null)?.bankDetails ?? null) as Json | null)?.bankName);
+  const ach = (det?.electronicRoutingInfo ?? null) as Json | null;
+  const domWire = (det?.domesticWireRoutingInfo ?? null) as Json | null;
+  const intlWire = (det?.internationalWireRoutingInfo ?? null) as Json | null;
+  const bank = s((ach ?? domWire)?.bankName) || s(((intlWire?.bankDetails ?? null) as Json | null)?.bankName);
   const to =
     fx && typeof fx.convertedToAmount === "number" && /^[A-Z]{3}$/.test(s(fx.convertedToCurrency)) && s(fx.convertedToCurrency) !== "USD"
       ? { amount: Math.abs(fx.convertedToAmount), currency: s(fx.convertedToCurrency) }
       : undefined;
   const receipts = Array.isArray(t.attachments) ? (t.attachments as Json[]).filter((a) => a.attachmentType === "receipt").length : 0;
   const party = [s(t.counterpartyName), bank].filter(Boolean).join(" · ");
+  const traceId = s(t.trackingNumber) || s(ach?.traceNumber) || s(domWire?.imad) || s(domWire?.omad);
+  const uetr = s(t.uetr) || s(intlWire?.uetr);
+  const combinedMemo = `${s(t.externalMemo)} ${s(t.bankDescription)} ${s(t.note)}`.trim();
+  const partnerMatch = /\b(OB-[A-Za-z0-9-]+|TRANSFER-\d+|[PT]\d{7,12})\b/i.exec(combinedMemo);
+  const descMatch = /\b(POLAR|STRIPE|TIPALTI|ASCAP|SYMPHONIC|PAYPAL|WISE)\b/i.exec(s(t.bankDescription));
   const link = {
     ...(to ? { to } : {}),
     ...(s(t.externalMemo) ? { ref: s(t.externalMemo) } : {}),
@@ -61,6 +67,10 @@ function mercuryLink(t: Json): StatementRow["link"] {
     ...(s(t.dashboardLink) ? { url: s(t.dashboardLink) } : {}),
     ...(receipts ? { receipts } : {}),
     ...(/^\d{4}-\d{2}-\d{2}/.test(s(t.estimatedDeliveryDate)) ? { eta: s(t.estimatedDeliveryDate).slice(0, 10) } : {}),
+    ...(traceId ? { traceId } : {}),
+    ...(uetr ? { uetr } : {}),
+    ...(partnerMatch ? { partnerRef: partnerMatch[1]!.toUpperCase() } : {}),
+    ...(descMatch ? { descriptor: descMatch[1]!.toUpperCase() } : {}),
   };
   return Object.keys(link).length ? link : undefined;
 }

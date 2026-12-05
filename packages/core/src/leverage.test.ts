@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { levers } from "./leverage.ts";
+import { evaluateIdleUsdToIbkrTbills, evaluatePolarEarlyMemberGuardrail, ibkrSpotCorridorArbitrage, levers } from "./leverage.ts";
 
 const leg = (a: string, b: string) => ({ out: { entity: "x", account: a }, in: { entity: "y", account: b } });
 
@@ -33,4 +33,31 @@ test("year-end: headroom shows only from 80% of the zair ceiling", () => {
     id: "year-end",
     headroom: 12_833,
   });
+});
+
+test("2026 treasury, IBKR 0.002% spot corridor, and Polar Early-Member grandfathering math", () => {
+  const tb = evaluateIdleUsdToIbkrTbills({
+    mercuryUsdBalance: 50_000,
+    monthlyUsdOutflow: 5_000,
+    bufferMonths: 2,
+    isDisregardedSingleMemberLlc: true,
+    tBillApy: 0.0425,
+  });
+  expect(tb.eligibleForMercuryTreasury).toBe(false);
+  expect(tb.blockedByMin250k).toBe(true);
+  expect(tb.blockedByDisregardedSingleMemberLlc).toBe(true);
+  expect(tb.idleUsd).toBe(40_000);
+  expect(tb.ibkrGrossYieldUsd).toBe(1700);
+  expect(tb.usWithholdingUsd).toBe(0);
+  expect(tb.ibkrNetAfterTaxYieldUsd).toBe(1275); // 4.25% * 75% * $40k
+
+  const fx = ibkrSpotCorridorArbitrage({ annualUsdSent: 100_000, transfersPerYear: 12, currentFeesUsd: 650 });
+  expect(fx.ibkrTotalCostUsd).toBe(24); // 12 trades * $2 min, <= 2 free withdrawals/mo
+  expect(fx.annualSavedUsd).toBe(626);
+
+  const polarSub = evaluatePolarEarlyMemberGuardrail({ monthlyVolumeUsd: 2000, monthlyTxns: 40, subscriptionShare: 1, payoutsPerMonth: 4 });
+  expect(polarSub.subscriptionCrossoverMonthlyUsd).toBe(2857.14);
+  expect(polarSub.oneOffCrossoverMonthlyUsd).toBe(10_000);
+  expect(polarSub.safeToUpgradeToPro).toBe(false);
+  expect(polarSub.annualPayoutBatchingSavedUsd).toBe(9);
 });

@@ -201,7 +201,7 @@ describe("Wise", () => {
     });
     expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-secret-1" } }), s.layer)).toEqual({});
     expect(rowsOf("wise-sync.json").rows.map((r) => r.link)).toEqual([
-      { to: { amount: 3610, currency: "ILS" }, ref: "Oct payout", party: "Dolmen One Zero", fee: 4 },
+      { to: { amount: 3610, currency: "ILS" }, ref: "Oct payout", party: "Dolmen One Zero", fee: 4, transferId: "TRANSFER-55" },
       { ref: "DGM 1025", party: "DOLMEN GATE MEDIA LLC" },
     ]);
   });
@@ -249,6 +249,59 @@ describe("Wise", () => {
     expect(r.error).toContain("strong customer authentication");
     expect(r.error).toContain("CSV");
     expect(s.rows().wise).toMatchObject({ lastError: r.error }); // saved, with the reason shown on the connection
+  });
+
+  it("requests type=FLAT statements, splits Wise FLAT fee rows without false TransferLinks, and preserves exchangeDetails", async () => {
+    const s = memStore();
+    const seen: Record<string, number> = {};
+    const calls = fakeFetch((c) => {
+      if (c.url.pathname === "/v1/transfers/88") return { targetValue: 3720, targetCurrency: "ILS", details: { reference: "Wise FLAT wire" } };
+      if (c.url.pathname === "/v1/delivery-estimates/88") return { estimatedDeliveryDate: "2026-10-08T12:00:00Z" };
+      return route((c2) => {
+        if (seen[c2.url.pathname] || !c2.url.pathname.includes("/balance-statements/1/")) return stmt([], 0);
+        seen[c2.url.pathname] = 1;
+        return stmt(
+          [
+            {
+              ...tx("TRANSFER-88", -1000, "Sent money to One Zero"),
+              totalFees: { value: 0, currency: "EUR" },
+              exchangeDetails: { fromAmount: { value: 1000, currency: "EUR" }, toAmount: { value: 3720, currency: "ILS" }, rate: 3.72 },
+            },
+            {
+              ...tx("TRANSFER-88", -4.5, "Wise Charges for: TRANSFER-88", "DEBIT"),
+              details: { type: "FEE", description: "Wise Charges for: TRANSFER-88" },
+            },
+            {
+              ...tx("CONVERSION-12", -200, "Converted 200 EUR to 216 USD"),
+              exchangeDetails: { fromAmount: { value: 200, currency: "EUR" }, toAmount: { value: 216, currency: "USD" }, rate: 1.08 },
+            },
+          ],
+          -1204.5,
+        );
+      })(c);
+    });
+
+    expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-flat-1" } }), s.layer)).toEqual({});
+    const stmtCalls = calls.filter((c) => c.url.pathname.endsWith("/statement.json"));
+    expect(stmtCalls.length).toBeGreaterThan(0);
+    for (const sc of stmtCalls) expect(sc.url.searchParams.get("type")).toBe("FLAT");
+
+    // Transfer lookup called only ONCE for the principal row, NEVER for the FLAT fee row
+    expect(calls.filter((c) => c.url.pathname === "/v1/transfers/88")).toHaveLength(1);
+
+    const { rows } = rowsOf("wise-sync.json");
+    expect(rows.map((r) => [r.amount, r.desc, r.link ?? null])).toEqual([
+      [
+        -1000,
+        "Sent money to One Zero",
+        { to: { amount: 3720, currency: "ILS" }, ref: "Wise FLAT wire", party: "One Zero", fee: 4.5, eta: "2026-10-08", transferId: "TRANSFER-88" },
+      ],
+      [-4.5, "Wise Charges for: TRANSFER-88", null],
+      [-200, "Converted 200 EUR to 216 USD", { to: { amount: 216, currency: "USD" } }],
+    ]);
+    expect(rows[0]!.memo).toContain("fx=1000_EUR->3720_ILS");
+    expect(rows[0]!.memo).toContain("rate=3.72");
+    expect(rows[2]!.memo).toContain("rate=1.08");
   });
 
   it("a refused token is rejected before anything is saved", async () => {

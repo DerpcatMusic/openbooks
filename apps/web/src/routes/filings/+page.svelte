@@ -10,6 +10,7 @@
   import { calendar, download, hasCalendar, il, isIL, markFiled, patchIl, unmarkFiled, vatBooks } from "#lib/filings.svelte.ts";
   import { bizType } from "#lib/stores/books.svelte.ts";
   import { entityForm, foreignOwned, numOf, stateName, stateRate, textOf, track } from "#lib/ustax/books.ts";
+  import ZeroCpaWizard from "#lib/filings/ZeroCpaWizard.svelte";
 
   const todayIso = () => new Date().toLocaleDateString("sv");
   const now = new Date();
@@ -121,6 +122,8 @@
         </ul>
       {/if}
     </Card>
+    <ZeroCpaWizard {year} />
+
     <p class="text-[12px] text-faint">{t("filings.disclaimer")}</p>
 
     {#if isIL()}

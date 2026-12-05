@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { bankFees, burn, cashAt, cashDelta, cashFlow, margins, pctLabel, spendVsNormal } from "./insights.ts";
+import { bankFees, burn, cashAt, cashDelta, cashFlow, margins, pctLabel, spendVsNormal, type InsightRow } from "./insights.ts";
 
 const tx = (date: string, amount: number, category = "expense:software", account = "Checking") => ({ date, amount, category, account });
 
@@ -91,4 +91,82 @@ test("spending against its own normal: average of the prior periods the books re
     { key: "expense:travel", value: 40, avg: 0, change: null },
   ]);
   expect(bankFees([r("2026-03-01", -12, "expense:bank-fees"), r("2026-03-02", -3, "cogs:platform-fees"), r("2026-03-02", -50)])).toBe(15);
+});
+
+test("multi-currency safety: converts USD + ILS accurately via fx callback and baseAmount across cashFlow, burn, margins, spendVsNormal, and bankFees", () => {
+  // Date-sensitive FX converter: Jan = 3.60 ILS/USD, Feb = 3.65 ILS/USD, Mar = 3.70 ILS/USD
+  const fxToIls = (date: string, currency: string): number => {
+    if (currency === "ILS") return 1;
+    if (currency === "USD") {
+      if (date.startsWith("2025-12")) return 3.55;
+      if (date.startsWith("2026-01")) return 3.6;
+      if (date.startsWith("2026-02")) return 3.65;
+      if (date.startsWith("2026-03")) return 3.7;
+    }
+    return 1;
+  };
+
+  const multiRows: InsightRow[] = [
+    // Opening ILS equity: 30,000 ILS
+    { date: "2025-12-31", amount: 30000, currency: "ILS", category: "equity:owner", account: "One Zero ILS" },
+    // Jan: +$1,000 USD (3,600 ILS) revenue, -$500 USD (-1,800 ILS) software, -5,400 ILS rent => net -3,600 ILS
+    { date: "2026-01-10", amount: 1000, currency: "USD", category: "revenue:plugins", account: "Mercury USD" },
+    { date: "2026-01-12", amount: -500, currency: "USD", category: "expense:software", account: "Mercury USD" },
+    { date: "2026-01-15", amount: -5400, currency: "ILS", category: "expense:rent", account: "One Zero ILS" },
+    // Feb: +$1,000 USD (3,650 ILS) revenue, -$500 USD (-1,825 ILS) software, -5,425 ILS rent => net -3,600 ILS
+    { date: "2026-02-10", amount: 1000, currency: "USD", category: "revenue:plugins", account: "Mercury USD" },
+    { date: "2026-02-12", amount: -500, currency: "USD", category: "expense:software", account: "Mercury USD" },
+    { date: "2026-02-15", amount: -5425, currency: "ILS", category: "expense:rent", account: "One Zero ILS" },
+    // Mar: +$1,000 USD (3,700 ILS) revenue, -$800 USD (-2,960 ILS) software, -4,340 ILS rent, -$10 USD (-37 ILS) Stripe fee => net -3,637 ILS
+    { date: "2026-03-10", amount: 1000, currency: "USD", category: "revenue:plugins", account: "Mercury USD" },
+    { date: "2026-03-12", amount: -800, currency: "USD", category: "expense:software", account: "Mercury USD" },
+    { date: "2026-03-15", amount: -4340, currency: "ILS", category: "expense:rent", account: "One Zero ILS" },
+    { date: "2026-03-18", amount: -10, currency: "USD", category: "cogs:platform-fees", account: "Mercury USD" },
+    { date: "2026-03-19", amount: -23, currency: "ILS", category: "expense:bank-fees", account: "One Zero ILS" },
+  ];
+
+  // 1. cashFlow in ILS (never blindly adds 3000 USD + ILS!)
+  const cf = cashFlow(multiRows.slice(1), fxToIls);
+  // Inflows: 3600 + 3650 + 3700 = 10,950 ILS
+  // Outflows: (1800 + 5400) + (1825 + 5425) + (2960 + 4340 + 37 + 23) = 7200 + 7250 + 7360 = 21,810 ILS
+  expect(cf).toEqual({ in: 10950, out: 21810, net: -10860 });
+
+  // 2. burn in ILS across Jan-Mar 2026
+  const b = burn(multiRows, "2026-04-05", fxToIls)!;
+  // Avg monthly net change = -10,860 / 3 = -3,620 ILS; ending cash = 30,000 - 10,860 = 19,140 ILS; runway = floor(19140 / 3620) = 5
+  expect(b).toEqual({
+    kind: "burn",
+    avg: -3620,
+    cash: 19140,
+    runway: 5,
+    coverage: null,
+    months: ["2026-01", "2026-03"],
+  });
+
+  // 3. margins over multi-currency rows directly
+  const m = margins(multiRows.slice(1), fxToIls)!;
+  // Revenue = 10,950; Expenses = 21,810 -> expenseRatio = (21810 / 10950) * 100
+  expect(m.expenseRatio).toBeCloseTo((21810 / 10950) * 100, 6);
+  expect(m.net).toBeCloseTo(100 - (21810 / 10950) * 100, 6);
+
+  // 4. spendVsNormal for March 2026 vs Jan-Feb 2026 in ILS
+  const sp = spendVsNormal(multiRows, { from: "2026-03", to: "2026-03" }, 2, fxToIls);
+  const sw = sp.find((x) => x.key === "expense:software")!;
+  // Jan software = 1800, Feb software = 1825 -> avg = 1812.5; Mar software = 2960
+  expect(sw.value).toBe(2960);
+  expect(sw.avg).toBe(1812.5);
+  expect(sw.change).toBeCloseTo((2960 - 1812.5) / 1812.5, 6);
+
+  // 5. bankFees in ILS: $10 * 3.70 + 23 ILS = 60 ILS
+  expect(bankFees(multiRows, fxToIls)).toBe(60);
+
+  // 6. Pre-populated baseAmount works seamlessly across burn, spendVsNormal, and bankFees even when fx is omitted
+  const hydratedRows: InsightRow[] = multiRows.map((r) => ({
+    ...r,
+    baseAmount: r.amount * fxToIls(r.date, r.currency ?? "ILS"),
+  }));
+  expect(cashFlow(hydratedRows.slice(1))).toEqual({ in: 10950, out: 21810, net: -10860 });
+  expect(burn(hydratedRows, "2026-04-05")).toEqual(b);
+  expect(bankFees(hydratedRows)).toBe(60);
+  expect(spendVsNormal(hydratedRows, { from: "2026-03", to: "2026-03" }, 2)[0]).toEqual(sp[0]);
 });

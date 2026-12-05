@@ -1,6 +1,7 @@
 // Typed client for the local server's HTTP API (identical in books.py and apps/server; docs/architecture.md § HTTP API).
 // Stateless: the books store (stores/books.svelte.ts) decides which entity and what to do with the State that comes back.
 import type { AssetAccount, AssetKind, AssetValuation, CryptoChain, EntityMeta, RuleInput, StatementCheck, Txn } from "@openbooks/schema";
+import type { OpportunitiesStore, OpportunityFront, OpportunityKind, OpportunityStatus } from "@openbooks/core";
 
 export type Entity = { id: string } & EntityMeta;
 export type NeedsYouReason = "otp" | "auth" | "expired" | "password" | "blocked" | "link";
@@ -237,6 +238,21 @@ export const api = {
   },
   refreshLaws: (body: { primaryOnly?: boolean; jurisdiction?: "il" | "us" | "treaty"; urls?: string[] } = {}) =>
     request<{ summary: Record<string, any>; sources: Record<string, any>[] }>("/api/laws/refresh", body),
+  opportunities: () => request<OpportunitiesStore & { syncing: boolean }>("/api/opportunities"),
+  syncOpportunities: () => request<OpportunitiesStore & { syncing: boolean; addedCount: number }>("/api/opportunities/sync", {}),
+  aiDiscoverOpportunities: (prompt: string) =>
+    request<OpportunitiesStore & { addedCount: number; usedAiModel: string | null; query: string }>("/api/opportunities/ai-discover", { prompt }),
+  setOpportunityStatus: (id: string, status: OpportunityStatus) => request<OpportunitiesStore>("/api/opportunities/status", { id, status }),
+  addCustomOpportunity: (body: {
+    front: OpportunityFront;
+    kind?: OpportunityKind;
+    title: string;
+    url: string;
+    summary?: string;
+    valueLabel?: string;
+    deadline?: string;
+    actionNote?: string;
+  }) => request<OpportunitiesStore>("/api/opportunities/custom", body),
   fileUrl: (e: string, name: string, sub = "inbox") => `/files/${e}/${sub}/${encodeURIComponent(name)}`,
 };
 

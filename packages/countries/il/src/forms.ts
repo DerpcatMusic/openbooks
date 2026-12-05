@@ -6,8 +6,18 @@ import { group, isBiz, plOf, type Facts } from "@openbooks/core";
 import type { Txn } from "@openbooks/schema";
 import { extraPoints } from "./advisor.ts";
 import { bands, soldierPoints } from "./calc.ts";
-import { foreignTaxCreditCap } from "./crossborder.ts";
+import {
+  foreignTaxCreditByBasket,
+  foreignTaxCreditCap,
+  isZairLockout,
+  zairOptionsFromFacts,
+  type ForeignBasketInput,
+  type FtcCalculationResult,
+  type PriorExcessFtcEntry,
+} from "./crossborder.ts";
 import type { IlTable } from "./schema.ts";
+
+export * from "./withholding.ts";
 
 export interface Profile {
   first?: string;
@@ -15,7 +25,16 @@ export interface Profile {
   id?: string;
   discharge?: string;
   serviceMonths?: number;
+  isWoman?: boolean;
   bitName?: string;
+  /** Tax year the taxpayer voluntarily/involuntarily exited Osek Zair (3-year lockout under ITO §87E: exitYear .. exitYear + 2). */
+  zairExitYear?: number;
+  /** Statutory ITO §87D disqualifiers from Osek Zair. */
+  hasEmployees?: boolean;
+  disqualifiedBooks?: boolean;
+  relatedOrFormerEmployerOver25Pct?: boolean;
+  relatedRevenuePct?: number;
+  controllingShareholder?: boolean;
 }
 export interface Form1301Input {
   y: number;
@@ -40,10 +59,17 @@ export interface Form1301Input {
   /** Osek zair is closed to the person (crossborder.ts zairExclusion): no zair box, actual expenses instead of the 30% deemed. */
   zairExcluded?: boolean;
   /**
-   * Foreign business income attributed to the person (a transparent foreign entity's profit, ₪ at each transaction's Bank of Israel rate)
-   * and the foreign tax paid on it in ₪: reported on appendix 1324, taxed with the personal-exertion income, credited up to the Israeli tax.
+   * Foreign income attributed to the person (e.g. a transparent foreign entity's profit in ₪, or foreign royalties)
+   * and foreign tax paid in ₪: reported on Appendix 1324 / Form D, credited per basket under ITO §§199–210.
    */
-  foreign?: { income: number; taxPaid: number };
+  foreign?: {
+    income: number;
+    taxPaid: number;
+    /** Optional per-basket breakdown (business vs royalty vs dividend/capital, ITO §4A source flags, US Treaty Art. 14 10% cap). */
+    baskets?: readonly ForeignBasketInput[];
+    /** Optional 5-year prior excess FTC carryforward pool (ITO §204A). */
+    priorExcessFtc?: readonly PriorExcessFtcEntry[];
+  };
   /**
    * Automatic boxes derived from tagged expenses (form1301FromBooks: donations 037, study fund 136, life 036, disability 112).
    * Merged BEFORE calculating tax so displayed boxes and calculated tax always agree 100%; user overrides in `form` still win.
@@ -65,29 +91,68 @@ export function bracketRows(income: number, brackets: IlTable["brackets"]) {
   return rows;
 }
 
+function isStatutorilyExcludedFromZair(args: {
+  y?: number;
+  turnover: number;
+  T?: Partial<Pick<IlTable, "zairCeiling">>;
+  profile?: Profile;
+  facts?: Facts;
+  zairExcluded?: boolean;
+  hasAttributedTransparentIncome?: boolean;
+}): boolean {
+  if (args.zairExcluded) return true;
+  if (args.T?.zairCeiling !== undefined && args.turnover > args.T.zairCeiling) return true;
+  if (args.hasAttributedTransparentIncome) return true;
+  const p = args.profile ?? {};
+  const zOpts = zairOptionsFromFacts(args.facts, {
+    year: args.y,
+    zairExitYear: p.zairExitYear,
+    hasEmployees: p.hasEmployees,
+    disqualifiedBooks: p.disqualifiedBooks,
+    relatedOrFormerEmployerOver25Pct: p.relatedOrFormerEmployerOver25Pct,
+    relatedRevenuePct: p.relatedRevenuePct,
+    controllingShareholder: p.controllingShareholder,
+  });
+  if (zOpts.controllingShareholder || zOpts.hasEmployees || zOpts.disqualifiedBooks || zOpts.relatedOrFormerEmployerOver25Pct) return true;
+  if ((zOpts.relatedRevenuePct ?? 0) > 25) return true;
+  if (args.y !== undefined && isZairLockout(args.y, zOpts.zairExitYear)) return true;
+  return false;
+}
+
 /** The automatic 1301 field values (strings, as printed). */
 export function form1301Auto({
+  y,
   txns,
   type,
+  T,
   profile: p = {},
   disallowed = 0,
   vat,
   capital,
   zairExcluded,
+  foreign,
   bookBoxes,
-}: Pick<Form1301Input, "txns" | "type" | "profile" | "disallowed" | "vat" | "capital" | "zairExcluded" | "bookBoxes">): Record<string, string> {
+  facts,
+}: Pick<Form1301Input, "txns" | "type" | "profile" | "disallowed" | "vat" | "capital" | "zairExcluded" | "bookBoxes"> &
+  Partial<Pick<Form1301Input, "y" | "T" | "foreign" | "facts">>): Record<string, string> {
   const turnover = vat ? vat.turnover : txns.filter((t) => isBiz(t.category)).reduce((a, t) => a + t.amount, 0);
-  // Tagged Keren Hishtalmut (box 136) is a personal deduction applied AFTER box 150, never a business expense inside box 150.
-  const khInExpenses = Math.max(0, +(bookBoxes?.["136"] ?? 0) || 0);
-  const zair = type === "osek-zair" && !zairExcluded,
-    expenses = Math.max(
-      0,
-      -txns.filter((t) => ["cogs", "expense"].includes(plOf(t.category) ?? "")).reduce((a, t) => a + t.amount, 0) -
-        disallowed -
-        khInExpenses -
-        (vat?.reclaimed ?? 0) -
-        (capital ? capital.cost - capital.depreciation : 0),
-    );
+  const rawExpenseOutflows = -txns.filter((t) => ["cogs", "expense"].includes(plOf(t.category) ?? "")).reduce((a, t) => a + t.amount, 0);
+  // Tagged Keren Hishtalmut (box 136) booked inside expense/cogs accounts is stripped out of box 150 so it is deducted ONCE in box 136 (§17(5A)),
+  // never double-subtracted, and bounded by actual expense outflows so synthetic `bookBoxes` on empty/non-KH ledgers cannot wipe unrelated expenses.
+  const khInBooks = Math.max(0, +(bookBoxes?.["136"] ?? 0) || 0);
+  const khInExpenses = rawExpenseOutflows > 0 ? Math.min(khInBooks, Math.max(0, rawExpenseOutflows - disallowed)) : 0;
+
+  const statutorilyBlocked = isStatutorilyExcludedFromZair({
+    y,
+    turnover,
+    T,
+    profile: p,
+    facts,
+    zairExcluded,
+    hasAttributedTransparentIncome: (foreign?.income ?? 0) > 0 && (foreign?.baskets ? foreign.baskets.some((b) => b.basket === "business") : true),
+  });
+  const zair = type === "osek-zair" && !statutorilyBlocked,
+    expenses = Math.max(0, rawExpenseOutflows - disallowed - khInExpenses - (vat?.reclaimed ?? 0) - (capital ? capital.cost - capital.depreciation : 0));
   return {
     last: p.last ?? "",
     first: p.first ?? "",
@@ -145,12 +210,17 @@ export function form1301(i: Form1301Input) {
     T = i.T;
   const v = (k: string) => f[k] ?? auto[k] ?? "";
   const n = (k: string) => +String(v(k)).replace(/,/g, "") || 0;
+  const pos = (k: string) => Math.max(0, n(k));
   const turnover = i.vat ? i.vat.turnover : i.txns.filter((t) => isBiz(t.category)).reduce((a, t) => a + t.amount, 0);
   const capital = i.txns.filter((t) => group(t.category) === "capital");
   const sum = (ks: readonly string[]) => ks.reduce((a, k) => a + n(k), 0);
   const foreign = Math.max(0, i.foreign?.income ?? 0);
+  // Passive foreign royalties (basket === "royalty") are ordinary bracketed income under ITO §121, NOT personal-exertion income for §39A soldier points.
+  const foreignPersonalExertion = i.foreign?.baskets
+    ? i.foreign.baskets.filter((b) => b.basket === "business" || b.basket === "israeli_source").reduce((s, b) => s + Math.max(0, b.foreignIncome), 0)
+    : foreign;
   const ord = sum(ORDINARY) + foreign,
-    personal = sum(PERSONAL) + foreign,
+    personal = sum(PERSONAL) + foreignPersonalExertion,
     // every special-rate box with a value; 060's rate stays editable in Settings (capitalRate)
     special = RATED.filter((d) => n(d.no!)).map((d) => {
       const rate = d.no === "060" ? (T.capitalRate ?? d.rate!) : d.rate!;
@@ -161,23 +231,25 @@ export function form1301(i: Form1301Input) {
     cap = special.reduce((a, x) => a + x.amount, 0);
   // Personal deductions the site computes from the amounts paid (1301 guide 2025 rows 49, 51, 53, 54), on business income (150 + attributed):
   // 135 pension §47 up to depositPct of qualifying income (the rest moves to the 268 credit), 136 study fund §17(5א), 112 loss of work capacity,
-  // 030 52% of BL paid. A year table without these rates (2024) deducts nothing.
+  // 030 52% of BL paid. Note: under ITO §§87B–87E (Amendment 265; ITA Osek Zair FAQ Feb 2026 — NOT Circular 07/2025, which governs §§81A–81F
+  // undistributed corporate profits), Osek Zair's 30% deemed expense deduction replaces business expenses and §47A (52% BL), while preserving
+  // §17(5A) Keren Hishtalmut (box 136) and §47 pension (box 135) on the 70% net business income.
   const zairActive = v("zair") === "X";
-  const business = n("150") + foreign,
+  const business = Math.max(0, n("150") + foreignPersonalExertion),
     qualifying = Math.min(business, (T.mezakaMonthly ?? 0) * 24),
-    pensionDed = Math.min(n("135"), (T.depositPct ?? 0) * qualifying),
-    disability = Math.min(n("112"), (T.disabilityPct ?? 0) * Math.min(business, T.disabilityIncomeCap ?? 0)),
+    pensionDed = Math.min(pos("135"), (T.depositPct ?? 0) * qualifying),
+    disability = Math.min(pos("112"), (T.disabilityPct ?? 0) * Math.min(business, T.disabilityIncomeCap ?? 0)),
     deductions = {
       "135": pensionDed,
-      "136": Math.min(n("136"), (T.khPct ?? 0) * Math.min(business, T.khIncomeCap ?? 0)),
+      "136": Math.min(pos("136"), (T.khPct ?? 0) * Math.min(business, T.khIncomeCap ?? 0)),
       "112": disability,
-      // Under osek-zair (§87ד / Circular 7/2025), 30% deemed expenses replace ALL deductions including §47א (52% BL).
-      "030": zairActive ? 0 : Math.min((T.blDeductPct ?? 0) * n("030"), Math.max(0, business - pensionDed)),
+      "030": zairActive ? 0 : Math.min((T.blDeductPct ?? 0) * pos("030"), Math.max(0, business - pensionDed)),
     },
     deducted = Object.values(deductions).reduce((a, x) => a + x, 0),
     taxable = Math.max(0, ord - deducted);
+  const isWoman = Boolean(p.isWoman ?? i.facts?.isWoman);
   const resident = v("020") ? 2.25 : 0,
-    soldier = v("224") ? soldierPoints(p.discharge, p.serviceMonths, i.y) : 0,
+    soldier = v("224") ? soldierPoints(p.discharge, p.serviceMonths, i.y, isWoman) : 0,
     extraPts = i.facts ? Object.values(extraPoints(i.facts, i.y)).reduce((a, x) => a + x, 0) : 0,
     points = resident + soldier + extraPts;
   const ordTax = bands(taxable, T.brackets);
@@ -201,22 +273,41 @@ export function form1301(i: Form1301Input) {
   // 036 life insurance 25%, base up to 5% of qualifying income.
   const rate = T.creditRate ?? 0,
     paymentCredits = {
-      "268": rate * Math.min(n("268") + n("135") - pensionDed, (disability ? (T.creditPctDisability ?? 0) : (T.creditPct ?? 0)) * qualifying),
-      "037": n("037") >= (T.donationMin ?? Infinity) ? rate * Math.min(n("037"), 0.3 * taxable) : 0,
-      "036": (T.lifeCreditRate ?? 0) * Math.min(n("036"), 0.05 * qualifying),
+      "268": rate * Math.min(pos("268") + pos("135") - pensionDed, (disability ? (T.creditPctDisability ?? 0) : (T.creditPct ?? 0)) * qualifying),
+      "037": pos("037") >= (T.donationMin ?? Infinity) ? rate * Math.min(pos("037"), 0.3 * taxable) : 0,
+      "036": (T.lifeCreditRate ?? 0) * Math.min(pos("036"), 0.05 * qualifying),
     },
     otherCredits = Math.min(
       Object.values(paymentCredits).reduce((a, x) => a + x, 0),
       ordTax - credits,
     );
-  // Foreign tax credit (appendix 1324): uses the exact same shared Ordinance §204 cap formula as ilCrossBorder().
-  const foreignTaxCredit = foreignTaxCreditCap({
-    netOrdinaryTax: ordTax - credits - otherCredits,
-    ordinaryIncome: ord,
-    foreignIncome: foreign,
-    foreignTaxPaid: i.foreign?.taxPaid ?? 0,
-  });
-  const due = Math.round(ordTax - credits - otherCredits - foreignTaxCredit) + Math.round(capTax),
+
+  // Foreign tax credit (Appendix 1324 / Form D): per-basket ITO §§199–210 + 5-year carryforward when `baskets` or `priorExcessFtc` provided,
+  // otherwise shared single-basket ITO §204 formula matching `ilCrossBorder()`.
+  let foreignTaxCredit: number;
+  let passiveForeignCredit = 0;
+  let ftcBreakdown: FtcCalculationResult | undefined;
+  if (i.foreign?.baskets?.length || i.foreign?.priorExcessFtc?.length) {
+    ftcBreakdown = foreignTaxCreditByBasket({
+      currentYear: i.y,
+      netOrdinaryTax: ordTax - credits - otherCredits,
+      ordinaryIncome: ord,
+      baskets: i.foreign.baskets ?? [{ basket: "business", foreignIncome: foreign, foreignTaxPaid: i.foreign.taxPaid }],
+      priorExcessFtc: i.foreign.priorExcessFtc,
+    });
+    foreignTaxCredit = ftcBreakdown.totalOrdinaryCredit;
+    passiveForeignCredit = Math.min(capTax, ftcBreakdown.totalPassiveSpecialCredit);
+  } else {
+    foreignTaxCredit = foreignTaxCreditCap({
+      netOrdinaryTax: ordTax - credits - otherCredits,
+      ordinaryIncome: ord,
+      foreignIncome: foreign,
+      foreignTaxPaid: i.foreign?.taxPaid ?? 0,
+    });
+  }
+
+  const totalFtc = foreignTaxCredit + passiveForeignCredit;
+  const due = Math.round(ordTax - credits - otherCredits - foreignTaxCredit) + Math.round(Math.max(0, capTax - passiveForeignCredit)),
     withheld = sum(WITHHELD),
     advances = Math.round(i.advances ?? 0);
   return {
@@ -233,8 +324,13 @@ export function form1301(i: Form1301Input) {
     deductions,
     paymentCredits,
     otherCredits,
-    /** Appendix 1324: attributed foreign income, the foreign tax paid on it and the credit allowed. */
-    f1324: { income: foreign, taxPaid: i.foreign?.taxPaid ?? 0, credit: foreignTaxCredit },
+    /** Appendix 1324: attributed foreign income, the foreign tax paid on it, and the credit allowed (including per-basket breakdown when used). */
+    f1324: {
+      income: foreign,
+      taxPaid: i.foreign?.taxPaid ?? 0,
+      credit: totalFtc,
+      ...(ftcBreakdown ? { breakdown: ftcBreakdown } : {}),
+    },
     /** Documents the guide asks for, per box with a value. */
     proofs: proofsNeeded(n),
     ordTax,

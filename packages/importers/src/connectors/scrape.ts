@@ -133,6 +133,7 @@ async function exec(cmd: ScrapeCmd): Promise<ScrapeResult> {
     startDate: new Date(cmd.startDate || Date.now() - 365 * 864e5),
     combineInstallments: false,
     additionalTransactionInformation: true,
+    includeRawTransaction: true,
     defaultTimeout: 45_000,
   } as ScraperOptions;
   if (id !== ONE_ZERO) {

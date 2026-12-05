@@ -132,7 +132,7 @@ describe("openbooks mcp (stdio)", () => {
     expect((await s.rpc("nope", modern)).error.code).toBe(-32601);
 
     const tools = Object.fromEntries(((await s.rpc("tools/list", modern)).result.tools as J[]).map((t) => [t.name, t]));
-    expect(Object.keys(tools)).toHaveLength(32);
+    expect(Object.keys(tools)).toHaveLength(39);
     expect(Object.keys(tools).filter((n) => /secret|token|credential|connect/.test(n))).toEqual([]);
     s.out = Object.fromEntries((Object.entries(tools) as [string, J][]).map(([n, t]) => [n, t.outputSchema]));
     for (const [n, t] of Object.entries(tools) as [string, J][]) {
@@ -275,11 +275,11 @@ describe("openbooks mcp (stdio)", () => {
     expect(us.ownerContributions).toEqual({ count: 2, total: 510 }); // 500 wire + 10 journal
     expect(us.obligations[0].due).toBe("2027-04-15");
     const il = await s.tool("tax_summary", { entity: "zz-il", year: 2026 });
-    // These books also hold a US disregarded LLC whose year-specific Israeli tax treatment has not been resolved yet:
-    // the return keeps books reconciled, does NOT silently inherit the US entity classification to block osek zair or invent
-    // attributed income, and flags the unresolved holding + Form 150 obligation clearly.
-    expect(il).toMatchObject({ businessType: "osek-zair", turnover: 10000, taxable: 7000, grossTax: 700, credits: 700, due: 0 });
-    expect(il.zairExcluded).toBeNull();
+    // These books also hold a 100%-owned US LLC: under ITO §87ד(א)(2) & §32(9), controlling (≥10%) ownership of a foreign
+    // company/LLC disqualifies Osek Zair even before Circular 5/2004 transparency is resolved (while not inventing attributed income),
+    // and flags the unresolved holding + Form 150 obligation clearly.
+    expect(il).toMatchObject({ businessType: "osek-zair", turnover: 10000, taxable: 10000, grossTax: 1000, credits: 1000, due: 0 });
+    expect(il.zairExcluded).toMatchObject({ why: ["controls a closely held company"] });
     expect(il.crossBorder).toMatchObject({
       onReturn: false,
       unresolvedHoldings: [{ entity: "acme", country: "us", type: "llc-disregarded" }],
@@ -356,6 +356,11 @@ describe("openbooks mcp (stdio)", () => {
     expect(ded.missingReceipts).toEqual({ count: 3, deductible: 60 });
     expect((await s.tool("suggest_tax_tags", { year: 2026 })).suggestions).toBeInstanceOf(Array);
 
+    expect((await s.tool("cross_border_tax_audit", { year: 2026 })).ready).toBe(false);
+    expect(typeof (await s.tool("tax_reserve_summary", { year: 2026, as_of: "2026-12-31" })).unencumberedSpendableCash).toBe("number");
+    expect((await s.tool("capital_declaration_summary", { from_date: "2026-01-01", as_of: "2026-12-31" })).currency).toBe("ILS");
+    expect((await s.tool("list_filing_receipts", { entity: "acme" })).receipts).toEqual([]);
+    expect((await s.tool("zero_cpa_portal_playbook", { year: 2026 })).year).toBe(2026);
     expect((await s.tool("bank_status")).connections).toEqual([]);
     const rec = await s.tool("recurring", { includeDismissed: true });
     expect(Array.isArray(rec.recurring) && typeof rec.monthlyOut === "number").toBe(true);
@@ -451,7 +456,7 @@ describe("/mcp (Streamable HTTP)", () => {
     expect((await modern(6, "nope/nope"))[0]).toBe(404);
     [code, r] = await modern(7, "tools/list", {}, undefined, { Origin: `http://localhost:${port}` });
     expect(code).toBe(200);
-    expect(r!.result.tools).toHaveLength(32);
+    expect(r!.result.tools).toHaveLength(39);
     [code, r] = await modern(8, "tools/list", {}, undefined, { Origin: "http://evil.example" });
     expect([code, r!.error.code]).toEqual([403, -32600]);
     expect((await modern(9, "tools/list", {}, undefined, { Host: `evil.example:${port}` }))[0]).toBe(403); // DNS rebinding
@@ -488,7 +493,7 @@ describe("/mcp (Streamable HTTP)", () => {
         return { action: "accept", content: { confirm: true } };
       });
       await c.connect(new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`)));
-      expect((await c.listTools()).tools).toHaveLength(32);
+      expect((await c.listTools()).tools).toHaveLength(39);
       const lt = (await c.callTool({ name: "list_transactions", arguments: { entity: "acme" } })).structuredContent as J;
       const id = (lt.transactions as J[]).find((t) => !t.id.startsWith("je"))!.id;
       const args = { entity: "acme", ids: Array(21).fill(id), category: "ask" };

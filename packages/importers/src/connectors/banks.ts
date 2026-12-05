@@ -1,13 +1,10 @@
-// SimpleFIN (incl. SimpleFIN Bridge and Lunch Flow), Wise and Enable Banking connectors.
-// Every sync writes the israeli-bank-scrapers file shape (`source: "scraper"`, accounts[{accountNumber, balance, currency, txns}]) like
-// Plaid does, so the scraper reader ingests it and reconciles each account against its balance with no reader of its own.
-// Docs read 2026-11-18:
-//   SimpleFIN protocol  https://www.simplefin.org/protocol.html
-//   Wise                https://docs.wise.com/api-reference/balance/balancelist.md ,
-//                       https://docs.wise.com/api-reference/balance-statement/balancestatementget.md
-//   Enable Banking      https://enablebanking.com/docs/api/reference/
+// SimpleFIN (incl. SimpleFIN Bridge and Lunch Flow), Wise, Enable Banking, Stripe, and Polar.sh connectors.
+// SimpleFIN, Wise, and Enable Banking write the israeli-bank-scrapers file shape (`source: "scraper"`);
+// Stripe (`source: "stripe"`) and Polar (`source: "polar"`) write dedicated double-entry / MoR inbox JSON files read by
+// `readers/stripe.ts` and `readers/polar.ts`.
 // Secrets (access URL, token, private key, session) live in the vault-sealed `secret` field of the row and never reach errors or logs.
 import { createPrivateKey, createSign, randomBytes, timingSafeEqual } from "node:crypto";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { Effect } from "effect";
 import { fail, last4, now, readJson, str, writeInbox, type Json } from "./index.ts";
@@ -21,7 +18,19 @@ type Txn = {
   identifier?: string;
   status: "completed";
   /** What the bank says about the other side (see TransferLink in @openbooks/schema). */
-  link?: { to?: { amount: number; currency: string }; ref?: string; party?: string; fee?: number };
+  link?: {
+    to?: { amount: number; currency: string };
+    ref?: string;
+    party?: string;
+    fee?: number;
+    eta?: string;
+    traceId?: string;
+    uetr?: string;
+    payoutId?: string;
+    transferId?: string;
+    descriptor?: string;
+    partnerRef?: string;
+  };
 };
 type Acct = { accountNumber: string; balance: number | null; currency: string; txns: Txn[] };
 
@@ -38,7 +47,19 @@ const amount = (v: unknown) => {
   return Number.isFinite(n) ? n : null;
 };
 
-/** One HTTP call; only the status, headers and parsed JSON (or {}) come back. Never puts the URL in an error (it may carry credentials). */
+/** Resolve API base URL allowing test overrides either at root (`http://127.0.0.1:9999`) or versioned (`http://127.0.0.1:9999/v1`). */
+const apiVersionBase = (envVal: string | undefined, defaultUrl: string): string => {
+  const raw = (envVal ?? defaultUrl).trim().replace(/\/+$/, "");
+  try {
+    const u = new URL(raw);
+    if (u.pathname === "" || u.pathname === "/") return `${raw}/v1`;
+  } catch {
+    // keep raw
+  }
+  return raw;
+};
+
+/** One HTTP call; only the status, headers and parsed JSON (or {}) come back. Never puts the URL or token in an error. */
 const call = (label: string, url: string, init: RequestInit = {}) =>
   Effect.tryPromise({
     try: async () => {
@@ -166,13 +187,13 @@ export const simplefinSync = (dir: string, s: Record<string, string>, fileName =
   });
 
 // ---------- Wise ----------
-const WISE = "https://api.wise.com";
+const wiseBase = () => (process.env.OPENBOOKS_WISE_API ?? "https://api.wise.com").replace(/\/+$/, "");
 const SCA =
   "Wise wouldn't release balance statements to a personal API token. Profiles in the UK and the EEA need strong customer authentication for statements, which a personal token can't give. Download a CSV statement from Wise (Account → Statements) and import it with “Import a CSV”.";
 const wiseGet = (token: string, p: string, params: Record<string, string> = {}) =>
   Effect.gen(function* () {
     const q = new URLSearchParams(params).toString();
-    const r = yield* call("Wise", `${WISE}${p}${q ? `?${q}` : ""}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+    const r = yield* call("Wise", `${wiseBase()}${p}${q ? `?${q}` : ""}`, { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
     return r;
   });
 const wiseOk = (r: { status: number; ok: boolean }, p: string) =>
@@ -187,16 +208,43 @@ const money = (x: unknown) => {
     c = str(m?.currency).toUpperCase();
   return v !== null && /^[A-Z]{3}$/.test(c) ? { amount: Math.abs(v), currency: c } : undefined;
 };
+
+/** Detect Wise `type=FLAT` split fee rows (`FEE`, `ISSUED_FEE`, `CONVERSION_FEE`, `TRANSFER_FEE`, or `"Wise Charges for: ..."`). */
+const isWiseFlatFeeRow = (t: Json): boolean => {
+  const txType = str(t.type).toUpperCase();
+  const d = (t.details ?? null) as Json | null;
+  const detType = str(d?.type).toUpperCase();
+  const desc = str(d?.description);
+  return txType === "FEE" || detType.includes("FEE") || /^wise charges for\b/i.test(desc);
+};
+
+/** Build structured `exchangeDetails` memo note when Wise provides conversion rate/amounts. */
+const wiseExchangeMemo = (t: Json): string => {
+  const ex = (t.exchangeDetails ?? null) as Json | null;
+  if (!ex) return "";
+  const parts: string[] = [];
+  const fromAmt = money(ex.fromAmount);
+  const toAmt = money(ex.toAmount);
+  const rate = amount(ex.rate);
+  if (fromAmt && toAmt) parts.push(`fx=${fromAmt.amount}_${fromAmt.currency}->${toAmt.amount}_${toAmt.currency}`);
+  if (rate !== null && rate > 0) parts.push(`rate=${rate}`);
+  return parts.join(" ");
+};
+
 /**
- * What Wise says about a statement line: its fee, who sent it (deposits) and their reference, the target amount of a conversion, and
- * for money sent out (TRANSFER-<id>) the exact amount and currency the recipient got, from the transfer itself. A transfer Wise won't
- * show is left without it (the amount match still works).
+ * What Wise says about a statement line: its fee (from `totalFees` or sibling `type=FLAT` fee row), who sent it (deposits) and their
+ * reference, the target amount of a conversion (`details.targetAmount` or `exchangeDetails.toAmount`), and for money sent out
+ * (`TRANSFER-<id>`) the exact amount and currency the recipient got, from the transfer itself. `type=FLAT` fee rows never trigger
+ * transfer lookups or carry `TransferLink`.
  */
-const wiseLink = (token: string, t: Json, v: number, budget: { lookups: boolean; eta: boolean }) =>
+const wiseLink = (token: string, t: Json, v: number, siblingFee: number | null, budget: { lookups: boolean; eta: boolean }) =>
   Effect.gen(function* () {
+    if (isWiseFlatFeeRow(t)) return undefined;
     const d = (t.details ?? null) as Json | null,
-      ref = str(t.referenceNumber);
-    let to = v < 0 ? money(d?.targetAmount) : undefined;
+      ex = (t.exchangeDetails ?? null) as Json | null,
+      ref = str(t.referenceNumber),
+      rowCur = str((t.amount as Json | undefined)?.currency).toUpperCase();
+    let to = v < 0 ? (money(d?.targetAmount) ?? money(ex?.toAmount)) : undefined;
     let reference = str(d?.paymentReference).trim();
     let party = str(d?.senderName).trim();
     let eta = "";
@@ -218,17 +266,21 @@ const wiseLink = (token: string, t: Json, v: number, budget: { lookups: boolean;
         if (/^\d{4}-\d{2}-\d{2}/.test(when)) eta = when.slice(0, 10);
       }
     }
-    if (!party && v < 0)
+    if (!party && v < 0 && !/^CONVERSION-/i.test(ref))
       party = str(d?.description)
         .replace(/^Sent money to\s+/i, "")
         .trim();
-    const fee = amount((t.totalFees as Json | undefined)?.value);
+    const directFee = amount((t.totalFees as Json | undefined)?.value);
+    const fee = directFee !== null && Math.abs(directFee) > 0 ? Math.abs(directFee) : siblingFee !== null && siblingFee > 0 ? siblingFee : null;
+    const partnerMatch = /\b(OB-[A-Za-z0-9-]+|[PT]\d{7,12})\b/i.exec(`${reference} ${str(d?.description)}`);
     const link = {
-      ...(to && to.currency !== str((t.amount as Json | undefined)?.currency).toUpperCase() ? { to } : {}),
+      ...(to && to.currency !== rowCur ? { to } : {}),
       ...(reference ? { ref: clean(reference, 140) } : {}),
       ...(party ? { party: clean(party, 140) } : {}),
       ...(fee !== null && fee > 0 ? { fee: Math.abs(fee) } : {}),
       ...(eta ? { eta } : {}),
+      ...(m ? { transferId: ref } : {}),
+      ...(partnerMatch ? { partnerRef: partnerMatch[1]!.toUpperCase() } : {}),
     };
     return Object.keys(link).length ? link : undefined;
   });
@@ -256,7 +308,7 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
             currency: c,
             intervalStart: new Date(start).toISOString(),
             intervalEnd: new Date(end).toISOString(),
-            type: "COMPACT",
+            type: "FLAT",
           });
           if (r.status === 403) return yield* fail(SCA);
           yield* wiseOk(r, "/statement");
@@ -265,6 +317,20 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
             const eb = amount((r.json.endOfStatementBalance as Json | undefined)?.value);
             if (eb !== null) acct.balance = eb;
           }
+
+          // Collect explicit `type=FLAT` fee rows per referenceNumber so sibling transfer/conversion rows know their fee
+          // AND if a server returned COMPACT-style bundled rows (totalFees > 0 without a separate fee row) and caller opted into splitting,
+          // both shapes work seamlessly without double-counting.
+          const flatFeesByRef = new Map<string, number>();
+          for (const t of txs) {
+            if (!isWiseFlatFeeRow(t)) continue;
+            const ref = str(t.referenceNumber);
+            const fv = amount((t.amount as Json | undefined)?.value);
+            if (ref && fv !== null && fv !== 0) {
+              flatFeesByRef.set(ref, Math.round(((flatFeesByRef.get(ref) ?? 0) + Math.abs(fv)) * 100) / 100);
+            }
+          }
+
           for (const t of txs) {
             const a = t.amount as Json | undefined,
               d = t.details as Json | undefined,
@@ -274,12 +340,15 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
               n = seen.get(ref) ?? 0;
             seen.set(ref, n + 1);
             // a conversion shows in both balances (out in one, in in the other), each under its own account
-            const link = yield* wiseLink(token, t, v, budget);
+            const siblingFee = ref ? (flatFeesByRef.get(ref) ?? null) : null;
+            const link = yield* wiseLink(token, t, v, siblingFee, budget);
+            const fxMemo = wiseExchangeMemo(t);
             acct.txns.push({
               date: str(t.date).slice(0, 10),
               chargedAmount: v,
               chargedCurrency: cur(a?.currency ?? c),
               description: clean(d?.description || d?.type || "Wise", 300),
+              ...(fxMemo ? { memo: fxMemo } : {}),
               identifier: ref ? (n ? `${ref}#${n + 1}` : ref) : undefined,
               status: "completed",
               ...(link ? { link } : {}),
@@ -293,6 +362,217 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
     }
     yield* writeInbox(dir, fileName, file("Wise", "wise", accts));
     return labels("Wise", accts);
+  });
+
+// ---------- Stripe (Balance Transactions + Multi-Currency Balances) ----------
+const stripeBase = () => apiVersionBase(process.env.OPENBOOKS_STRIPE_API, "https://api.stripe.com/v1");
+
+const stripeGet = (token: string, p: string, params: Record<string, string | number> = {}) =>
+  Effect.gen(function* () {
+    const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+    const r = yield* call("Stripe", `${stripeBase()}${p}${q ? `?${q}` : ""}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    });
+    if (r.status === 401 || r.status === 403) {
+      return yield* fail(`Stripe refused the API key (${r.status}). Check it's an active read-only restricted key (rk_live_…).`);
+    }
+    if (!r.ok) {
+      const errMsg = clean(((r.json.error as Json | undefined)?.message as string | undefined) ?? "", 140);
+      return yield* fail(`Stripe API ${r.status} on ${p}${errMsg && !errMsg.includes(token) ? `: ${errMsg}` : ""}`);
+    }
+    return r.json;
+  });
+
+/** Connect-time validation: verifies the Stripe key can read `/v1/balance` (or `/v1/balance_transactions?limit=1` if balance scope omitted). */
+export const stripeCheck = (token: string) =>
+  stripeGet(token, "/balance").pipe(
+    Effect.catchTag("ConnectorError", (e) =>
+      e.message.includes("403") ? stripeGet(token, "/balance_transactions", { limit: 1 }).pipe(Effect.asVoid) : Effect.fail(e),
+    ),
+    Effect.asVoid,
+  );
+
+/**
+ * Sync Stripe `/v1/balance` + cursor-paginated `/v1/balance_transactions` (`limit=100` + `starting_after`) + optional `/v1/payouts`.
+ * Writes `inbox/stripe[-N]-sync.json` (`source: "stripe"`), ingested with exact Gross - Fee = Net accounting by `readers/stripe.ts`.
+ */
+export const stripeSync = (dir: string, s: Record<string, string>, fileName = "stripe-sync.json") =>
+  Effect.gen(function* () {
+    const token = s.token ?? "";
+    const prev = yield* Effect.promise(() => readJson(path.join(dir, "inbox", fileName)));
+    const byId = new Map<string, Json>(
+      (Array.isArray(prev?.transactions) ? (prev.transactions as Json[]) : []).filter((t) => t && typeof t.id === "string").map((t) => [str(t.id), t]),
+    );
+
+    // 1. Live available + pending multi-currency balances
+    const balance = yield* stripeGet(token, "/balance").pipe(
+      Effect.catchTag("ConnectorError", (e) => (e.message.includes("403") ? Effect.succeed(null) : Effect.fail(e))),
+    );
+
+    // 2. Cursor-paginate `/v1/balance_transactions` (`starting_after` + `limit=100`)
+    let startingAfter = "";
+    for (let page = 0; page < 500; page++) {
+      const d = yield* stripeGet(token, "/balance_transactions", {
+        limit: 100,
+        ...(startingAfter ? { starting_after: startingAfter } : {}),
+      });
+      const data = (Array.isArray(d.data) ? d.data : []) as Json[];
+      let allKnown = data.length > 0;
+      for (const bt of data) {
+        const id = str(bt.id);
+        if (!id) continue;
+        if (!byId.has(id)) allKnown = false;
+        byId.set(id, bt);
+      }
+      const lastId = data.length ? str(data.at(-1)?.id) : "";
+      // Stop when Stripe indicates no more pages, or when incremental sync reaches already-persisted history
+      if (!d.has_more || !lastId || lastId === startingAfter || (prev && allKnown)) break;
+      startingAfter = lastId;
+    }
+
+    // 3. Optional `/v1/payouts` enrichment for exact arrival_date / statement_descriptor if restricted key permits it
+    const payouts = yield* stripeGet(token, "/payouts", { limit: 100 }).pipe(
+      Effect.map((d) => (Array.isArray(d.data) ? (d.data as Json[]) : [])),
+      Effect.catchTag("ConnectorError", () => Effect.succeed([] as Json[])),
+    );
+
+    const transactions = [...byId.values()].sort((a, b) => Number(a.created ?? 0) - Number(b.created ?? 0) || str(a.id).localeCompare(str(b.id)));
+
+    const currencies = new Set<string>();
+    if (balance && typeof balance === "object") {
+      for (const bucket of ["available", "pending"] as const) {
+        const arr = (balance as Json)[bucket];
+        if (Array.isArray(arr)) for (const x of arr as Json[]) if (typeof x?.currency === "string") currencies.add(cur(x.currency));
+      }
+    }
+    for (const t of transactions) if (typeof t.currency === "string") currencies.add(cur(t.currency));
+    if (!currencies.size) currencies.add("USD");
+
+    yield* writeInbox(dir, fileName, {
+      source: "stripe",
+      syncedAt: now(),
+      ...(balance ? { balance } : {}),
+      ...(payouts.length ? { payouts } : {}),
+      transactions,
+    });
+
+    // Archive manual `stripe-*.json` dumps whose transaction IDs are completely covered by the live sync
+    yield* Effect.promise(async () => {
+      const inboxDir = path.join(dir, "inbox");
+      const entries = await fs.readdir(inboxDir).catch(() => [] as string[]);
+      for (const f of entries) {
+        if (!/^stripe-.*\.json$/.test(f) || f.endsWith("-sync.json")) continue;
+        const old = await readJson(path.join(inboxDir, f));
+        const ts = old?.transactions;
+        if (!Array.isArray(ts) || !ts.length || !ts.every((t: Json) => t && "id" in t)) continue;
+        if (ts.every((t: Json) => byId.has(str(t.id)))) {
+          await fs.mkdir(path.join(dir, "archive"), { recursive: true });
+          await fs.rename(path.join(inboxDir, f), path.join(dir, "archive", f));
+        }
+      }
+    });
+
+    return [...currencies].sort().map((c) => `Stripe ${c}`);
+  });
+
+// ---------- Polar.sh (Merchant of Record API) ----------
+const polarBase = () => apiVersionBase(process.env.OPENBOOKS_POLAR_API, "https://api.polar.sh/v1");
+
+const polarGet = (token: string, p: string, params: Record<string, string | number> = {}) =>
+  Effect.gen(function* () {
+    const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+    const r = yield* call("Polar", `${polarBase()}${p}${q ? `?${q}` : ""}`, {
+      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+    });
+    return r;
+  });
+
+const polarFail = (r: { status: number; json: Json }, p: string, token: string) => {
+  if (r.status === 401 || r.status === 403) {
+    return fail(`Polar refused the API token (${r.status}). Check it's an active Polar token (polar_oat_… or polar_pat_…).`);
+  }
+  const detail = clean((r.json.detail as string | undefined) ?? (r.json.error_description as string | undefined) ?? "", 140);
+  return fail(`Polar API ${r.status} on ${p}${detail && !detail.includes(token) ? `: ${detail}` : ""}`);
+};
+
+/** Connect-time validation via `/v1/organizations` (falling back to `/v1/orders?limit=1` for order-scoped tokens). */
+export const polarCheck = (token: string) =>
+  Effect.gen(function* () {
+    const orgRes = yield* polarGet(token, "/organizations", { limit: 1 });
+    if (orgRes.ok) return;
+    if (orgRes.status === 403 || orgRes.status === 404) {
+      const ordRes = yield* polarGet(token, "/orders", { limit: 1 });
+      if (ordRes.ok) return;
+      return yield* polarFail(ordRes, "/orders", token);
+    }
+    return yield* polarFail(orgRes, "/organizations", token);
+  });
+
+const polarPaginate = (token: string, endpoint: string, optional = false) =>
+  Effect.gen(function* () {
+    const items: Json[] = [];
+    for (let page = 1; page <= 200; page++) {
+      const r = yield* polarGet(token, endpoint, { page, limit: 100 });
+      if (!r.ok) {
+        if (optional && (r.status === 403 || r.status === 404 || r.status === 405)) return items;
+        return yield* polarFail(r, endpoint, token);
+      }
+      const batch = (Array.isArray(r.json.items) ? r.json.items : Array.isArray(r.json.data) ? r.json.data : Array.isArray(r.json) ? r.json : []) as Json[];
+      items.push(...batch);
+      const pagination = r.json.pagination as Json | undefined;
+      const maxPage = typeof pagination?.max_page === "number" ? pagination.max_page : null;
+      if (!batch.length || (maxPage !== null ? page >= maxPage : batch.length < 100 && !r.json.has_more)) break;
+    }
+    return items;
+  });
+
+/**
+ * Sync Polar.sh Merchant-of-Record `/v1/organizations`, `/v1/orders`, `/v1/transactions/search` (or `/v1/transactions`), and `/v1/payouts`.
+ * Writes `inbox/polar[-N]-sync.json` (`source: "polar"`), booked on strict ex-tax reseller basis by `readers/polar.ts`.
+ */
+export const polarSync = (dir: string, s: Record<string, string>, fileName = "polar-sync.json") =>
+  Effect.gen(function* () {
+    const token = s.token ?? "";
+    const prev = yield* Effect.promise(() => readJson(path.join(dir, "inbox", fileName)));
+
+    const organizations = yield* polarPaginate(token, "/organizations", true);
+    const freshOrders = yield* polarPaginate(token, "/orders", false);
+
+    // Fetch `/v1/transactions/search` or `/v1/transactions` if available on this Polar API version / token scope
+    let freshTxns = yield* polarPaginate(token, "/transactions/search", true);
+    if (!freshTxns.length) {
+      freshTxns = yield* polarPaginate(token, "/transactions", true);
+    }
+    const freshPayouts = yield* polarPaginate(token, "/payouts", true);
+
+    const mergeById = (oldArr: unknown, freshArr: Json[]) => {
+      const m = new Map<string, Json>();
+      if (Array.isArray(oldArr)) {
+        for (const x of oldArr as Json[]) if (x && typeof x.id === "string") m.set(x.id, x);
+      }
+      for (const x of freshArr) if (x && typeof x.id === "string") m.set(x.id, x);
+      return [...m.values()];
+    };
+
+    const orders = mergeById(prev?.orders, freshOrders).sort((a, b) => str(a.created_at).localeCompare(str(b.created_at)));
+    const transactions = mergeById(prev?.transactions, freshTxns).sort((a, b) => str(a.created_at).localeCompare(str(b.created_at)));
+    const payouts = mergeById(prev?.payouts, freshPayouts).sort((a, b) => str(a.created_at).localeCompare(str(b.created_at)));
+
+    const currencies = new Set<string>();
+    for (const o of orders) if (typeof o.currency === "string") currencies.add(cur(o.currency));
+    for (const p of payouts) if (typeof p.currency === "string") currencies.add(cur(p.currency));
+    if (!currencies.size) currencies.add("USD");
+
+    yield* writeInbox(dir, fileName, {
+      source: "polar",
+      syncedAt: now(),
+      ...(organizations.length ? { organizations } : {}),
+      orders,
+      ...(transactions.length ? { transactions } : {}),
+      ...(payouts.length ? { payouts } : {}),
+    });
+
+    return [...currencies].sort().map((c) => `Polar ${c}`);
   });
 
 // ---------- Enable Banking ----------

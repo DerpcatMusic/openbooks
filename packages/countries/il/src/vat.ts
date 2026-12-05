@@ -1,17 +1,7 @@
-// Israeli VAT periodic report (דוח תקופתי / PCN874 summary) from the books. Pure: issued documents and bank-expense rows in, the report's
-// fields, the PCN874 detail lines and the problems the Tax Authority's simulator would raise out.
-//
-// Sources: VAT Law 1975 s.67 (report and payment within 15 days after the period, see calendar.ts); the Tax Authority's PCN874 file layout
-// ("Clarifications regarding the structure of the PCN874 invoices file", Appendix A/C, gov.il software-houses page, English version, read
-// 2026-10-29); allocation numbers: Income Tax Reg. / the Tax Authority's "Israel Invoices" thresholds as stored in tables/deductions.json
-// (il.recordkeeping.allocationThreshold).
-//
-// What counts, and its limits (shown in the UI, docs/filings-il.md):
-//  - Output VAT: documents of kind "tax" (חשבונית מס) by issue date, plus receipts that do not point at a tax invoice (a receipt for a tax invoice only
-//    documents the payment). Bills (חשבון עסקה) are not tax documents. Drafts are left out.
-//  - Input VAT: bank expenses by transaction date, using the deduction engine's vatReclaimable (the rule's vatPct). The tax-invoice date is what the
-//    law uses; the bank date is the books' proxy. Equipment (fixed-asset rules) goes to its own line.
-//  - Whole shekels: the form and the PCN874 file take whole shekels, so every figure here is the sum of the per-document rounded values.
+// Israeli VAT periodic report (דוח תקופתי / PCN874 summary) and statutory VAT compliance gates:
+//  - Periodic VAT report & PCN874 line generation (VAT Law 1975 s.67; Israel Invoice allocation thresholds under s.38 & s.47(a2))
+//  - VAT Law §60 B2C Nexus Gate for foreign entities selling services consumed in Israel (e.g., US LLC -> Israeli consumers)
+//  - Osek Patur turnover ceiling proximity gates (80% warning, 95% critical, 100% breach, including §30(a)(5) zero-rated exports)
 import { reportDue, type Period } from "./calendar.ts";
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -32,7 +22,7 @@ export function validVatId(id: string): boolean {
 
 /** A customer must be identified on a sale above this amount before VAT (PCN874 spec Appendix C note A; the spec says the amount can change). */
 export const IDENTIFY_ABOVE = 5000;
-/** The allocation number (מספר הקצאה) is required above this net amount, by invoice date (tables/deductions.json il.recordkeeping). */
+/** The allocation number (מספר הקצאה) is required above this net amount, by invoice date (2025: >₪20k; Jan–May 2026: >₪10k; Jun 2026+: >₪5k). */
 export const allocationThreshold = (date: string) => (date < "2026-01-01" ? 20000 : date < "2026-06-01" ? 10000 : 5000);
 
 export interface VatSaleDoc {
@@ -68,6 +58,10 @@ export interface VatInputRow {
   rule?: string;
   /** Whom it was paid to (the transaction's payer), the key of `supplierIds`. */
   supplier?: string;
+  /** Optional supplier invoice reference number (for PCN874 `T` records). */
+  ref?: string | null;
+  /** Optional 9-digit ITA Israel Invoice allocation number (`מספר הקצאה`) on the supplier's tax invoice. */
+  alloc?: string | null;
 }
 export interface VatReportInput {
   period: Pick<Period, "key" | "from" | "to" | "months">;
@@ -191,16 +185,25 @@ export function vatReport(inp: VatReportInput): VatReport {
     if (id && !validVatId(id)) issues.push({ level: "warn", code: "badCustomerId", ref: doc, receipt });
     if (!id && absNet > IDENTIFY_ABOVE && !d.noVat) issues.push({ level: "error", code: "customerIdNeeded", ref: doc, receipt, v: IDENTIFY_ABOVE });
     // VAT Law §47(א2) ("Israel Invoices"): a tax invoice to a dealer whose amount before VAT *exceeds* the threshold needs an ITA-issued
-    // 9-digit allocation number (above ₪5,000 from 2026-06-01). Checking 9 non-zero digits catches truncated/placeholder entries, though it
-    // does not verify online issuance with the ITA API.
-    const allocDigits = digits(d.alloc),
-      alloc9 = allocDigits.slice(-9),
-      allocValid = allocDigits.length >= 9 && !/^0+$/.test(alloc9);
-    if (taxable && absNet > allocationThreshold(d.issued) && id && validVatId(id)) {
-      if (!allocDigits) issues.push({ level: "warn", code: "allocationNeeded", ref: doc, receipt, v: allocationThreshold(d.issued) });
+    // 9-digit allocation number (above ₪5,000 from 2026-06-01).
+    const rawAlloc = (d.alloc ?? "").trim(),
+      allocDigits = digits(rawAlloc),
+      allocValid = /^\d{9}$/.test(allocDigits) && !/^0+$/.test(allocDigits) && !/[A-Za-z]/.test(rawAlloc);
+    if (taxable && net > allocationThreshold(d.issued) && id && validVatId(id)) {
+      if (!rawAlloc) issues.push({ level: "warn", code: "allocationNeeded", ref: doc, receipt, v: allocationThreshold(d.issued) });
       else if (!allocValid) issues.push({ level: "warn", code: "allocationInvalid", ref: doc, receipt });
     }
-    const common = { side: "sale" as const, group: "0000", alloc: allocValid ? alloc9 : "", taxable, equipment: false, label, doc, receipt, src: [d.id] };
+    const common = {
+      side: "sale" as const,
+      group: "0000",
+      alloc: allocValid ? allocDigits : "",
+      taxable,
+      equipment: false,
+      label,
+      doc,
+      receipt,
+      src: [d.id],
+    };
     if (d.noVat && !id) {
       // Export of services / goods: counterparty 999999999 (spec note D), no VAT
       lines.push({ ...common, type: "Y", party: "999999999", date: d.issued, ref: refOf(d.number), vat: 0, net: nShekel });
@@ -225,18 +228,27 @@ export function vatReport(inp: VatReportInput): VatReport {
     if (!inPeriod(r.date) || !(r.vatReclaimable > 0)) continue;
     const full = r2((r.gross * rate) / (1 + rate)),
       id = digits(inp.supplierIds?.[r.supplier ?? ""]),
-      known = id.length > 0;
+      known = id.length > 0,
+      netShekel = shekel(r.gross - full),
+      vatShekel = shekel(r.vatReclaimable);
     if (known && !validVatId(id)) issues.push({ level: "warn", code: "badSupplierId", ref: r.supplier });
+    const rawInAlloc = (r.alloc ?? "").trim(),
+      inAllocDigits = digits(rawInAlloc),
+      inAllocValid = /^\d{9}$/.test(inAllocDigits) && !/^0+$/.test(inAllocDigits) && !/[A-Za-z]/.test(rawInAlloc);
+    if (known && r.alloc !== undefined && netShekel > allocationThreshold(r.date)) {
+      if (!rawInAlloc) issues.push({ level: "warn", code: "allocationNeeded", ref: r.ref ?? r.supplier ?? r.id, v: allocationThreshold(r.date) });
+      else if (!inAllocValid) issues.push({ level: "warn", code: "allocationInvalid", ref: r.ref ?? r.supplier ?? r.id });
+    }
     lines.push({
       side: "input",
       type: known ? "T" : "K",
       party: known ? id.padStart(9, "0") : "000000000",
       date: r.date,
       group: "0000",
-      ref: known ? "0" : "1",
-      vat: shekel(r.vatReclaimable),
-      net: shekel(r.gross - full),
-      alloc: "",
+      ref: known ? refOf(r.ref) : "1",
+      vat: vatShekel,
+      net: netShekel,
+      alloc: inAllocValid ? inAllocDigits : "",
       taxable: true,
       equipment: !!r.rule && fixed.has(r.rule),
       label: r.desc,
@@ -286,4 +298,176 @@ export function vatReport(inp: VatReportInput): VatReport {
 
   const due = (day: 15 | 19 | 23) => reportDue(period, day);
   return { period, lines, totals, issues, due: { statutory: due(15), online: due(19), detailed: due(23) } };
+}
+
+// ---------- VAT LAW §60 B2C NEXUS GATE FOR FOREIGN ENTITIES ----------
+
+export interface ForeignEntityIsraeliB2CVatInput {
+  /** ISO country of incorporation of the billing entity (e.g. "US" for a Delaware/Wyoming LLC). */
+  readonly entityCountry: string;
+  /** Entity type (e.g. "llc-disregarded", "llc-ccorp", "foreign-corp", "sole-prop"). */
+  readonly entityType?: string;
+  /** Gross turnover from Israeli private consumers (B2C) in ₪ (or converted to ₪). */
+  readonly israeliB2CTurnoverIls: number;
+  /** Billing currency presented/charged to Israeli consumers (e.g. "ILS"). */
+  readonly billingCurrency?: string;
+  /** True when the service is consumed in Israel or delivered to Israeli residents in Israel (e.g. AnatoMe Pilates). Default true when B2C turnover > 0. */
+  readonly servicesConsumedInIsrael?: boolean;
+  /** True if the foreign entity has already registered an Israeli VAT fiscal representative (נציג פיסקלי) under VAT Law §60 and remits 18% VAT. */
+  readonly registeredUnderSection60?: boolean;
+  /** Israeli standard VAT rate (default 0.18). */
+  readonly vatRate?: number;
+}
+
+export interface ForeignEntityIsraeliB2CVatResult {
+  readonly triggered: boolean;
+  readonly severity: "P0" | "ok";
+  readonly statute: string;
+  readonly vatRate: number;
+  /** VAT Law §30(a)(5) 0% export rate NEVER applies when services are provided to or consumed by Israeli residents in Israel. */
+  readonly zeroRateExportApplies: boolean;
+  /** Private B2C consumers cannot self-assess reverse charge; the supplier conducting activity in Israel owes the VAT. */
+  readonly reverseChargeApplies: boolean;
+  /** Corporate entities (including foreign LLCs) are legally barred from registering as Osek Patur (individuals only). */
+  readonly osekPaturEligible: boolean;
+  readonly registrationRequired: boolean;
+  readonly fiscalRepresentativeRequiredSection60: boolean;
+  /** Embedded 18% VAT exposure (`turnover * 0.18 / 1.18`) when consumer prices are VAT-inclusive under Israeli Consumer Protection Law. */
+  readonly embeddedVatExposureIls: number;
+  readonly warning: string;
+  readonly remediation: readonly string[];
+}
+
+/**
+ * Evaluate Israeli VAT Law §60 nexus risk when a foreign entity (such as a US LLC) sells services consumed in Israel
+ * by Israeli B2C customers (e.g. an Israeli consumer subscription platform billed in ILS).
+ */
+export function checkForeignEntityIsraeliB2CVatRisk(input: ForeignEntityIsraeliB2CVatInput): ForeignEntityIsraeliB2CVatResult {
+  const isForeign = input.entityCountry.trim().toLowerCase() !== "il";
+  const b2cTurnover = Math.max(0, input.israeliB2CTurnoverIls);
+  const consumedInIl = input.servicesConsumedInIsrael ?? b2cTurnover > 0;
+  const vatRate = input.vatRate ?? 0.18;
+  const isCorporateBody = !input.entityType || (!input.entityType.startsWith("osek-") && input.entityType !== "sole-prop" && input.entityType !== "individual");
+
+  const nexusActive = isForeign && b2cTurnover > 0 && consumedInIl;
+  const triggered = nexusActive && !input.registeredUnderSection60;
+  const embeddedVatExposureIls = triggered ? Math.round((b2cTurnover * vatRate) / (1 + vatRate)) : 0;
+
+  return {
+    triggered,
+    severity: triggered ? "P0" : "ok",
+    statute: "Israeli VAT Law, 5736-1975 §§1, 15, 30(a)(5), 60",
+    vatRate,
+    zeroRateExportApplies: !consumedInIl,
+    reverseChargeApplies: false,
+    osekPaturEligible: !isCorporateBody,
+    registrationRequired: nexusActive,
+    fiscalRepresentativeRequiredSection60: isForeign && nexusActive,
+    embeddedVatExposureIls,
+    warning: triggered
+      ? `P0 VAT COMPLIANCE BLOCK (VAT Law §60): Foreign entity (${input.entityCountry.toUpperCase()}) is selling services consumed in Israel to Israeli B2C customers${input.billingCurrency === "ILS" ? " in ILS" : ""}. Zero-rated export (§30(a)(5)) and B2B reverse charge do NOT apply, corporate/LLC entities CANNOT be Osek Patur, and 18% Israeli VAT registration (via a §60 fiscal representative or domestic Israeli entity) is mandatory from the first shekel.`
+      : "No unmitigated VAT Law §60 foreign B2C nexus breach detected.",
+    remediation: triggered
+      ? [
+          "Route Israeli B2C consumer subscriptions through a registered Israeli entity (Osek Murshe / Israeli Ltd) issuing Israeli tax invoices, OR",
+          "Register the foreign entity for Israeli VAT via an Israeli resident fiscal representative (נציג פיסקלי) under VAT Law §60 within 30 days of commencing Israeli activity and collect 18% VAT.",
+        ]
+      : [],
+  };
+}
+
+// ---------- OSEK PATUR CEILING PROXIMITY GATES (₪122,833 IN 2026 / ₪120,000 IN 2025) ----------
+
+export type OsekPaturGateStatus = "ok" | "warning" | "critical" | "breach";
+
+export interface OsekPaturCeilingInput {
+  /** Domestic exempt turnover (₪). */
+  readonly domesticTurnover: number;
+  /** Zero-rated export turnover under VAT Law §30(a)(5) (₪) — counts in full toward the Osek Patur turnover ceiling! */
+  readonly zeroRatedExportTurnover?: number;
+  /** Capital fixed-asset sale proceeds excluded from `מחזור עסקאות` under VAT Law §1 (₪). */
+  readonly excludedCapitalAssetSales?: number;
+  /** Annual statutory ceiling (default ₪122,833 for 2026; pass ₪120,000 for 2025). */
+  readonly ceiling?: number;
+  /** Standard VAT rate owed on domestic excess above the ceiling (default 0.18). */
+  readonly vatRate?: number;
+}
+
+export interface OsekPaturCeilingResult {
+  readonly status: OsekPaturGateStatus;
+  readonly ceiling: number;
+  /** 80% proximity warning gate (`Math.floor(ceiling * 0.8)` = ₪98,266 in 2026). */
+  readonly warningThreshold: number;
+  /** 95% proximity critical gate (`Math.floor(ceiling * 0.95)` = ₪116,691 in 2026). */
+  readonly criticalThreshold: number;
+  /** 100% ceiling gate (₪122,833 in 2026). */
+  readonly breachThreshold: number;
+  readonly domesticTurnover: number;
+  readonly zeroRatedExportTurnover: number;
+  /** Combined countable turnover (`domesticTurnover + zeroRatedExportTurnover`). */
+  readonly countableTurnover: number;
+  readonly utilizationRatio: number;
+  readonly utilizationPct: number;
+  readonly remainingHeadroom: number;
+  /** True strictly when `countableTurnover > ceiling` (statutory breach requiring transition to Osek Murshe). */
+  readonly exceededStatutoryLimit: boolean;
+  /** Turnover exceeding the statutory ceiling (`Math.max(0, countableTurnover - ceiling)`). */
+  readonly excessTurnover: number;
+  /** Estimated 18% output VAT triggered on domestic non-export excess above the ceiling. */
+  readonly vatOnDomesticExcess: number;
+  readonly exportsIncludedInCeiling: true;
+  readonly exportInclusionReminder: string;
+  readonly statute: string;
+}
+
+/**
+ * Evaluate Osek Patur (`עוסק פטור`) annual turnover proximity gates:
+ *  - 80% warning gate (`₪98,266` in 2026)
+ *  - 95% critical gate (`₪116,691` in 2026)
+ *  - 100% breach gate (`₪122,833` in 2026)
+ * Explicitly includes 0%-rated exports under VAT Law §30(a)(5) inside countable turnover (`מחזור עסקאות` under VAT Law §1).
+ */
+export function checkOsekPaturCeiling(input: OsekPaturCeilingInput): OsekPaturCeilingResult {
+  const ceiling = input.ceiling ?? 122833;
+  const vatRate = input.vatRate ?? 0.18;
+  const warningThreshold = Math.floor(ceiling * 0.8); // 98,266 for 122,833
+  const criticalThreshold = Math.floor(ceiling * 0.95); // 116,691 for 122,833
+  const breachThreshold = ceiling; // 122,833
+
+  const domesticTurnover = r2(Math.max(0, input.domesticTurnover));
+  const zeroRatedExportTurnover = r2(Math.max(0, input.zeroRatedExportTurnover ?? 0));
+  const countableTurnover = r2(domesticTurnover + zeroRatedExportTurnover);
+  const utilizationRatio = ceiling > 0 ? countableTurnover / ceiling : 0;
+  const remainingHeadroom = r2(Math.max(0, ceiling - countableTurnover));
+  const exceededStatutoryLimit = countableTurnover > ceiling;
+  const excessTurnover = r2(Math.max(0, countableTurnover - ceiling));
+  // Zero-rated exports stay 0% VAT even after transition to Osek Murshe; domestic excess bears standard VAT
+  const domesticPortionOfExcess = Math.min(domesticTurnover, excessTurnover);
+  const vatOnDomesticExcess = Math.round(domesticPortionOfExcess * vatRate);
+
+  let status: OsekPaturGateStatus = "ok";
+  if (countableTurnover >= breachThreshold) status = "breach";
+  else if (countableTurnover >= criticalThreshold) status = "critical";
+  else if (countableTurnover >= warningThreshold) status = "warning";
+
+  return {
+    status,
+    ceiling,
+    warningThreshold,
+    criticalThreshold,
+    breachThreshold,
+    domesticTurnover,
+    zeroRatedExportTurnover,
+    countableTurnover,
+    utilizationRatio: Math.round(utilizationRatio * 10000) / 10000,
+    utilizationPct: r2(utilizationRatio * 100),
+    remainingHeadroom,
+    exceededStatutoryLimit,
+    excessTurnover,
+    vatOnDomesticExcess,
+    exportsIncludedInCeiling: true,
+    exportInclusionReminder:
+      "Under Israeli VAT Law §1 ('מחזור עסקאות של עוסק'), 0%-rated export services under §30(a)(5) count in full toward the ₪122,833 Osek Patur ceiling even though they carry 0% VAT.",
+    statute: "Israeli VAT Law §§1, 31(3); VAT Registration Regulations",
+  };
 }

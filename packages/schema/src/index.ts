@@ -26,6 +26,20 @@ export const TransferLink = Schema.Struct({
   receipts: Schema.optionalKey(Schema.Int),
   /** When the bank said the money lands on the other side (YYYY-MM-DD): Mercury estimatedDeliveryDate, Wise delivery estimate. */
   eta: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/))),
+  /** 15-digit NACHA ACH trace number (Stripe payout.trace_id.value <-> Mercury trackingNumber) or Fedwire IMAD/OMAD. */
+  traceId: Schema.optionalKey(Schema.String),
+  /** SWIFT GPI Unique End-to-End Transaction Reference (UUID v4, MT103 Field 121). */
+  uetr: Schema.optionalKey(Schema.String),
+  /** Processor payout identifier (e.g. Stripe po_..., Polar payout/transaction UUID). */
+  payoutId: Schema.optionalKey(Schema.String),
+  /** Bridge transfer identifier (e.g. Wise TRANSFER-<id>, Stripe Connect tr_...). */
+  transferId: Schema.optionalKey(Schema.String),
+  /** 10-char NACHA Company Entry Description / bank statement_descriptor (e.g. "POLAR", "STRIPE"). */
+  descriptor: Schema.optionalKey(Schema.String),
+  /** Cross-rail correlation token (e.g. Wise P.../T..., OpenBooks OB-...). */
+  partnerRef: Schema.optionalKey(Schema.String),
+  /** Child order or balance_transaction IDs settled inside this payout batch. */
+  batchItemIds: Schema.optionalKey(Schema.Array(Schema.String)),
 });
 export type TransferLink = typeof TransferLink.Type;
 

@@ -64,7 +64,7 @@
   "taxximizer.note.murshePlus": "Charges VAT; can still take the 30% zair track under the ceiling.",
   "taxximizer.note.murshe": "Charges VAT, recovers input VAT, actual expenses.",
   "taxximizer.note.ltd": "23% company tax, then salary and/or 30% dividend. From 2025 §62א(א1) can tax a one-person service company's profit as your salary once it has 750k accumulated profit or you hold other companies.",
-  "taxximizer.note.llc": "Taxed in Israel as your own business income (actual expenses; §87ה blocks the zair 30%). No US tax without US-effectively-connected income. 5472 every year.",
+  "taxximizer.note.llc": "Taxed in Israel as your own business income (actual expenses under Israeli §17/§32 caps; §87ד blocks the zair 30%). No US tax without US-effectively-connected income. Form 150 + 5472 every year.",
   "taxximizer.note.ccorp": "21% US tax, topped up to Israel's 23% because it's managed from Israel; dividends 25% US withholding credited against Israel's 30%. §75ב1 (foreign professional company) can tax programmers/consultants as if paid out.",
   "taxximizer.lever.zair": "30% deemed expenses (osek zair)",
   "taxximizer.lever.actual": "Actual expenses",
@@ -119,5 +119,18 @@
   "biz.osek-murshe": "Osek murshe",
   "biz.osek-murshe.sub": "Charges VAT · actual expenses",
   "biz.ltd": "Company · Ltd (בע״מ)",
-  "biz.ltd.sub": "Corporate tax · salary and dividends"
+  "biz.ltd.sub": "Corporate tax · salary and dividends",
+  "compliance.zair.zair": "Business income attributed from a transparent entity or partnership (§87D(a))",
+  "compliance.zair.zairCompany": "Controlling shareholder (≥10%) in a domestic or foreign company/LLC (§87D(a)(2), §32(9))",
+  "compliance.zair.zairCeiling": "Turnover exceeds the Osek Zair statutory ceiling ({amount}) (§87B)",
+  "compliance.zair.zairEmployees": "Business employs salaried workers (§87D(a)(1))",
+  "compliance.zair.zairBooks": "Disqualified or incomplete bookkeeping (§87D(a)(3))",
+  "compliance.zair.zairRelatedRevenue": "Over 25% of turnover derives from a relative or recent former employer (§87D(a)(5)–(6))",
+  "compliance.zair.zairLockout": "Within the 3-year Osek Zair re-entry lockout period (§87E)",
+  "compliance.vat.section60B2C": "Foreign entity selling services consumed in Israel to B2C customers triggers 18% Israeli VAT registration (VAT Law §60)",
+  "compliance.vat.paturWarning80": "Turnover reached 80% of the Osek Patur ceiling ({amount}); 0% exports count toward the limit",
+  "compliance.vat.paturCritical95": "Turnover reached 95% of the Osek Patur ceiling ({amount}); prepare Osek Murshe transition",
+  "compliance.vat.paturBreach100": "Turnover reached/exceeded the Osek Patur ceiling ({amount}); mandatory Osek Murshe registration applies",
+  "compliance.bl.advanceDrift": "Projected profit drifted by {pct}% from declared Bituach Leumi base; amend advances before Dec 31 to preserve the 52% §47A deduction",
+  "compliance.withholding.form856": "Contractor withholding obligation detected; verify source tax certificates and file annual Form 856"
 }

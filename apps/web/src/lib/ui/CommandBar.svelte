@@ -68,6 +68,7 @@
     const p: [string, string, IconName][] = [
       ["/home", "nav.home", "home"],
       ["/transactions", "nav.transactions", "list"],
+      ["/provenance", "nav.provenance", "arrow-up-right"],
       ["/invoices", us ? "nav.invoices" : "nav.bills", "file"],
       ["/bills", "nav.payableBills", "calendar"],
       ["/vendors", "nav.vendors", "users"],

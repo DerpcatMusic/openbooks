@@ -19,10 +19,12 @@ export interface IlFacts {
   blAdvances?: boolean;
   /** VAT status of an osek zair (an income-tax track only: it can be osek patur or osek murshe for VAT). Default patur. */
   vatStatus?: "patur" | "murshe";
-  /** Holdings in foreign entities (Form 150 each year, Circular 7/2025 §3.11). */
+  /** Holdings in foreign entities (Form 150 each year, ITO §131(a)(5B) & ITA Circular 04/2026). */
   foreignHoldings?: number;
-  /** Osek zair is closed to the person (crossborder.ts zairExclusion): the full 1301 instead of the short report. */
+  /** Osek zair is closed to the person (crossborder.ts zairExclusion, ITO §§87B–87E): the full 1301 instead of the short report. */
   zairExcluded?: boolean;
+  /** Annual Form 856 contractor withholding return required when non-salary withholding applies (ITO §166). */
+  withholding856?: boolean;
 }
 
 const isVat = (t: string, f: IlFacts) => t === "osek-murshe" || t === "ltd" || (t === "osek-zair" && f.vatStatus === "murshe");
@@ -96,7 +98,7 @@ export function ilDeadlines(year: number, facts: IlFacts): FilingDeadline[] {
       source: "Ordinance s.132(b)(1): 31 May for double-entry books. The Tax Authority often extends: check its notices.",
     });
   } else if (t === "osek-zair" && !facts.zairExcluded) {
-    // Ordinary statutory deadline for the osek-zair short report is March 31 of the following year (gov.il/he/service/report-and-payment-for-micro-business-owner).
+    // Ordinary statutory deadline for the osek-zair short report is March 31 of the following year (ITO §87F, gov.il/he/service/report-and-payment-for-micro-business-owner).
     // Documented ITA extensions: 2024 → 2025-12-31 (notice 2025-000092), 2025 → 2026-06-30.
     const shortDue = year === 2024 ? "2025-12-31" : year === 2025 ? "2026-06-30" : nextWorkday(`${year + 1}-03-31`);
     out.push({
@@ -109,7 +111,7 @@ export function ilDeadlines(year: number, facts: IlFacts): FilingDeadline[] {
           ? "Tax Authority notice 2025-000092: extended to 31.12.2025 for tax year 2024."
           : year === 2025
             ? "Tax Authority extension for tax year 2025: 30.06.2026 (ordinary deadline is 31 March)."
-            : "ITA micro-business guidance: ordinary deadline is 31 March of the following year (shifted to next workday if on a rest day).",
+            : "ITA micro-business guidance (ITO §§87B–87E): ordinary deadline is 31 March of the following year (shifted to next workday if on a rest day).",
     });
     out.push({
       id: `il.zair-coordination.${year}`,
@@ -139,7 +141,21 @@ export function ilDeadlines(year: number, facts: IlFacts): FilingDeadline[] {
       },
       form: "150",
       url: "https://www.gov.il/he/service/itc-150",
-      source: "Income Tax Circular 7/2025 §3.11: Form 150 is an appendix to the annual return, filed with it every year a foreign entity is held.",
+      source: "ITO §131(a)(5B) & ITA Circular 04/2026: Form 150 is an appendix to the annual return, filed with it every year a foreign corporation is held.",
+    });
+  }
+  if (facts.withholding856) {
+    out.push({
+      id: `il.856.${year}`,
+      date: nextWorkday(`${year + 1}-04-30`),
+      title: {
+        en: `Form 856: annual contractor withholding tax return ${year}`,
+        he: `טופס 856: דוח שנתי על ניכוי מס במקור מתשלומים שאינם משכורת ${year}`,
+      },
+      form: "856",
+      url: "https://www.gov.il/he/service/reporting-and-paying-deductions",
+      source:
+        "ITO §166 & Income Tax Withholding Regulations: annual online reconciliation of non-payroll source deductions by 30 April (31 May online extension in practice).",
     });
   }
   if (t === "osek-patur") {

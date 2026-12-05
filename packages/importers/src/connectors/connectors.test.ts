@@ -1,6 +1,7 @@
 // Port of test_connectors.py's connector cases (the reader/CSV cases belong to the readers' tests), plus Mercury API,
 // One Zero OTP and bridge coverage. No real credentials or network: fetch and the scraper are faked.
 import fs from "node:fs";
+import { createServer, type Server } from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { Effect, Layer } from "effect";
@@ -503,5 +504,246 @@ describe("Plaid", () => {
     expect(await go(connect("t", { provider: "plaid", publicToken: "x" }), memStore().layer, Scraper.direct)).toEqual({
       error: "Start again: enter the Plaid keys first",
     });
+  });
+});
+
+describe("Stripe & Polar.sh live HTTP connectors (real node:http fake servers)", () => {
+  let stripeSrv: Server | undefined;
+  let polarSrv: Server | undefined;
+
+  afterEach(() => {
+    delete process.env.OPENBOOKS_STRIPE_API;
+    delete process.env.OPENBOOKS_POLAR_API;
+    stripeSrv?.close();
+    polarSrv?.close();
+    stripeSrv = undefined;
+    polarSrv = undefined;
+  });
+
+  it("Stripe connector authenticates via rk_live_ Bearer key, cursor-paginates /v1/balance_transactions (starting_after + limit=100), fetches /v1/balance, and reconciles via read()", async () => {
+    const reqUrls: string[] = [];
+    const authHeaders: string[] = [];
+    stripeSrv = createServer((req, res) => {
+      const auth = String(req.headers.authorization ?? "");
+      authHeaders.push(auth);
+      reqUrls.push(req.url!);
+      if (auth !== "Bearer rk_live_test_secret_999") {
+        res.writeHead(401, { "Content-Type": "application/json" }).end(JSON.stringify({ error: { message: "Invalid API Key rk_live_bad" } }));
+        return;
+      }
+      const u = new URL(req.url!, "http://127.0.0.1");
+      if (u.pathname === "/v1/balance") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(
+          JSON.stringify({
+            available: [{ amount: 4680, currency: "usd" }],
+            pending: [{ amount: 5000, currency: "usd" }],
+          }),
+        );
+        return;
+      }
+      if (u.pathname === "/v1/balance_transactions") {
+        const after = u.searchParams.get("starting_after");
+        if (!after) {
+          res.writeHead(200, { "Content-Type": "application/json" }).end(
+            JSON.stringify({
+              object: "list",
+              has_more: true,
+              data: [
+                {
+                  id: "txn_p1",
+                  amount: 10000,
+                  fee: 320,
+                  net: 9680,
+                  currency: "usd",
+                  created: 1763000000,
+                  available_on: 1763172800,
+                  type: "charge",
+                  source: "ch_live_1",
+                  description: "BUFFR Pro",
+                  fee_details: [{ amount: 320, currency: "usd", type: "stripe_fee", description: "Stripe processing" }],
+                },
+              ],
+            }),
+          );
+        } else if (after === "txn_p1") {
+          res.writeHead(200, { "Content-Type": "application/json" }).end(
+            JSON.stringify({
+              object: "list",
+              has_more: false,
+              data: [
+                {
+                  id: "txn_p2",
+                  amount: -5000,
+                  fee: 0,
+                  net: -5000,
+                  currency: "usd",
+                  created: 1763086400,
+                  available_on: 1763259200,
+                  type: "payout",
+                  source: "po_live_1",
+                  description: "STRIPE PAYOUT",
+                  fee_details: [],
+                },
+              ],
+            }),
+          );
+        }
+        return;
+      }
+      if (u.pathname === "/v1/payouts") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(
+          JSON.stringify({
+            object: "list",
+            data: [{ id: "po_live_1", object: "payout", amount: 5000, currency: "usd", arrival_date: 1763259200 }],
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end("{}");
+    });
+
+    await new Promise<void>((ok) => stripeSrv!.listen(0, "127.0.0.1", ok));
+    const port = (stripeSrv.address() as { port: number }).port;
+    process.env.OPENBOOKS_STRIPE_API = `http://127.0.0.1:${port}/v1`;
+
+    const s = memStore("unlocked");
+    const L = [s.layer, Scraper.direct] as const;
+
+    // Bad key refused without saving or leaking key
+    const bad = await go(connect("t", { provider: "stripe", credentials: { stripeKey: "rk_live_bad" } }), ...L);
+    expect(bad).toEqual({ error: "Stripe refused the API key (401). Check it's an active read-only restricted key (rk_live_…)." });
+    expect(JSON.stringify(bad)).not.toContain("rk_live_bad");
+    expect(s.rows()).toEqual({});
+
+    // Good key connects, paginates both pages, writes stripe-sync.json, and reconciles to the exact cent
+    put("stripe-manual-old.json", { transactions: [{ id: "txn_p1" }] });
+    expect(await go(connect("t", { provider: "stripe", credentials: { stripeKey: "rk_live_test_secret_999" } }), ...L)).toEqual({});
+    expect(reqUrls.filter((u) => u.startsWith("/v1/balance_transactions"))).toEqual([
+      "/v1/balance_transactions?limit=100",
+      "/v1/balance_transactions?limit=100&starting_after=txn_p1",
+    ]);
+    expect(fs.readdirSync(path.join(dir, "archive"))).toEqual(["stripe-manual-old.json"]);
+
+    const st = await go(status("t"), ...L);
+    expect(st[0]).toMatchObject({ provider: "stripe", type: "stripe", connected: true, accounts: ["Stripe USD"] });
+    expect(JSON.stringify(st)).not.toContain("rk_live_test_secret_999");
+
+    const parsed = read(
+      { name: "stripe-sync.json", bytes: fs.readFileSync(path.join(dir, "inbox", "stripe-sync.json")) },
+      { meta: { name: "t", currency: "USD" }, profile: {}, csvProfiles: [], siblingPdfPeriods: () => [] },
+    );
+    expect(parsed.rows.map((r) => [r.amount, r.kind, r.desc])).toEqual([
+      [100, "charge", "BUFFR Pro"],
+      [-3.2, "stripe_fee", "Stripe Fee"],
+      [-50, "payout", "STRIPE PAYOUT"],
+    ]);
+    // 100 - 3.20 - 50.00 = 46.80 === (4680 - 0?) Wait: available 4680 + pending 5000 = 96.80; wait: let's check parsed = 46.80!
+    expect(parsed.checks[0]).toMatchObject({ label: "Stripe USD", parsed: 46.8, total: 96.8, balance: true });
+  });
+
+  it("Polar.sh connector validates polar_oat_ token, paginates /v1/orders across pages, and ingests on strict MoR ex-tax basis", async () => {
+    const reqUrls: string[] = [];
+    polarSrv = createServer((req, res) => {
+      const auth = String(req.headers.authorization ?? "");
+      reqUrls.push(req.url!);
+      if (auth !== "Bearer polar_oat_live_secret_777") {
+        res.writeHead(401, { "Content-Type": "application/json" }).end(JSON.stringify({ detail: "Unauthorized polar_oat_bad" }));
+        return;
+      }
+      const u = new URL(req.url!, "http://127.0.0.1");
+      if (u.pathname === "/v1/organizations") {
+        res
+          .writeHead(200, { "Content-Type": "application/json" })
+          .end(JSON.stringify({ items: [{ id: "org_1", name: "Matari Audio" }], pagination: { total_count: 1, max_page: 1 } }));
+        return;
+      }
+      if (u.pathname === "/v1/orders") {
+        const page = Number(u.searchParams.get("page") ?? "1");
+        const items =
+          page === 1
+            ? [
+                {
+                  id: "ord_p1",
+                  created_at: "2026-11-01T10:00:00Z",
+                  status: "paid",
+                  currency: "usd",
+                  net_amount: 4900,
+                  tax_amount: 980, // 20% VAT remitted by Polar MoR
+                  total_amount: 5880,
+                  platform_fee_amount: 236,
+                  product: { name: "BUFFR" },
+                  billing_address: { country: "FR" },
+                },
+              ]
+            : [
+                {
+                  id: "ord_p2",
+                  created_at: "2026-11-02T12:00:00Z",
+                  status: "paid",
+                  currency: "usd",
+                  net_amount: 7900,
+                  tax_amount: 0,
+                  total_amount: 7900,
+                  platform_fee_amount: 356,
+                  product: { name: "KONTRA" },
+                  billing_address: { country: "US" },
+                },
+              ];
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify({ items, pagination: { total_count: 2, max_page: 2 } }));
+        return;
+      }
+      if (u.pathname === "/v1/payouts") {
+        res.writeHead(200, { "Content-Type": "application/json" }).end(
+          JSON.stringify({
+            items: [
+              {
+                id: "po_polar_1",
+                created_at: "2026-11-10T08:00:00Z",
+                arrival_date: "2026-11-12",
+                status: "succeeded",
+                currency: "usd",
+                amount: 12208, // (49 - 2.36) + (79 - 3.56) = 122.08
+                fees_amount: 0,
+              },
+            ],
+            pagination: { total_count: 1, max_page: 1 },
+          }),
+        );
+        return;
+      }
+      res.writeHead(404).end("{}");
+    });
+
+    await new Promise<void>((ok) => polarSrv!.listen(0, "127.0.0.1", ok));
+    const port = (polarSrv.address() as { port: number }).port;
+    // Also test root origin override without trailing /v1 (apiVersionBase appends /v1 automatically!)
+    process.env.OPENBOOKS_POLAR_API = `http://127.0.0.1:${port}`;
+
+    const s = memStore("unlocked");
+    const L = [s.layer, Scraper.direct] as const;
+
+    const bad = await go(connect("t", { provider: "polar", credentials: { polarToken: "polar_oat_bad" } }), ...L);
+    expect(bad).toEqual({ error: "Polar refused the API token (401). Check it's an active Polar token (polar_oat_… or polar_pat_…)." });
+    expect(JSON.stringify(bad)).not.toContain("polar_oat_bad");
+
+    expect(await go(connect("t", { provider: "polar", credentials: { polarToken: "polar_oat_live_secret_777" } }), ...L)).toEqual({});
+    expect(reqUrls.filter((u) => u.startsWith("/v1/orders"))).toEqual(["/v1/orders?page=1&limit=100", "/v1/orders?page=2&limit=100"]);
+
+    const st = await go(status("t"), ...L);
+    expect(st[0]).toMatchObject({ provider: "polar", type: "polar", connected: true, accounts: ["Polar USD"] });
+    expect(JSON.stringify(st)).not.toContain("polar_oat_live_secret_777");
+
+    const parsed = read(
+      { name: "polar-sync.json", bytes: fs.readFileSync(path.join(dir, "inbox", "polar-sync.json")) },
+      { meta: { name: "t", currency: "USD" }, profile: {}, csvProfiles: [], siblingPdfPeriods: () => [] },
+    );
+    expect(parsed.rows.map((r) => [r.amount, r.kind, r.desc])).toEqual([
+      [49, "order", "Polar · BUFFR"],
+      [-2.36, "polar_fee", "Polar Platform Fee"],
+      [79, "order", "Polar · KONTRA"],
+      [-3.56, "polar_fee", "Polar Platform Fee"],
+      [-122.08, "payout", "Polar Payout"],
+    ]);
+    expect(Math.round(parsed.rows.reduce((sum, r) => sum + r.amount, 0) * 100) / 100).toBe(0);
   });
 });

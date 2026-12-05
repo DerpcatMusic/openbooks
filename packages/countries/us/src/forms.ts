@@ -24,6 +24,32 @@ export interface PartVIIAnswers {
   q43a?: boolean;
 }
 
+/** Form 5472 Part VI nonmonetary / less-than-full-consideration transaction with a foreign related party (Treas. Reg. §1.6038A-2(b)(4)). */
+export interface NonmonetaryTxn5472 {
+  id?: string;
+  date?: string;
+  description: string;
+  /** Counterparty id from `relatedParties`; omitted = primary foreign owner (Part II). */
+  partyId?: string;
+  nature?: "ip-license" | "royalty-free-catalog" | "software-ip" | "services-in-kind" | "property-use" | "other";
+  consideration?: string;
+  estimatedValueUsd?: number | null;
+}
+
+/** Standing IP / software / music catalog licensing or usage arrangement between the foreign owner and the LLC (Part VI). */
+export interface IpLicenseArrangement5472 {
+  enabled: boolean;
+  licensor?: string;
+  licensee?: string;
+  /** Scope of IP covered (e.g., DSP audio plugins, brand trademarks, master/publishing catalog). */
+  scope?: string;
+  territory?: string;
+  /** 0 or undefined = royalty-free / less-than-full consideration (triggers Form 5472 Part VI attachment). */
+  royaltyRatePct?: number;
+  termsSummary?: string;
+  effectiveDate?: string;
+}
+
 export interface UsProfile {
   legalName?: string;
   ein?: string;
@@ -43,6 +69,11 @@ export interface UsProfile {
   ownerCitizenship?: string;
   /** Form 5472 Part II line 4e: country(ies) under whose laws the owner files an income tax return as a resident. */
   ownerResidence?: string;
+  /** Form 5472 Part II line 4b(1): U.S. identifying number (SSN/ITIN/EIN), if any. */
+  ownerUsTin?: string;
+  /** Form 5472 Part II line 4b(2): Reference ID number (strictly [A-Za-z0-9]{1,50}, required when no U.S. TIN is entered on 4b(1)). */
+  ownerReferenceId?: string;
+  /** Form 5472 Part II line 4b(3): Foreign TIN (e.g. 9-digit Israeli Teudat Zehut). */
   ownerTin?: string;
   business?: string;
   /** Form 5472 line 1o: principal country(ies) where the reporting company conducts business (never "worldwide"; i5472). */
@@ -51,6 +82,10 @@ export interface UsProfile {
   taxReturnCountry?: string;
   /** Explicit Form 5472 Part VII Yes/No answers (never silently assumed "No"). */
   partVII?: PartVIIAnswers;
+  /** Form 5472 Part VI nonmonetary / less-than-full consideration transactions. */
+  nonmonetaryTransactions?: readonly NonmonetaryTxn5472[];
+  /** Form 5472 Part VI intercompany / royalty-free IP, software, or catalog licensing arrangement. */
+  ipLicenseArrangement?: IpLicenseArrangement5472;
   /** Individual track (Schedule C / SE / 1040-ES): the taxpayer as on the 1040, their SSN or ITIN, phone for the 1099-NEC payer box. */
   taxpayerName?: string;
   ssn?: string;
@@ -61,7 +96,19 @@ export const PROFILE_FIELDS: Readonly<
   Record<
     Exclude<
       keyof UsProfile,
-      "taxpayerName" | "ssn" | "phone" | "taxReturnCountry" | "ownerLegalName" | "ownerBusinessCountry" | "ownerCitizenship" | "ownerResidence" | "partVII"
+      | "taxpayerName"
+      | "ssn"
+      | "phone"
+      | "taxReturnCountry"
+      | "ownerLegalName"
+      | "ownerBusinessCountry"
+      | "ownerCitizenship"
+      | "ownerResidence"
+      | "ownerUsTin"
+      | "ownerReferenceId"
+      | "partVII"
+      | "nonmonetaryTransactions"
+      | "ipLicenseArrangement"
     >,
     string
   >

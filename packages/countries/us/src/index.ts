@@ -37,3 +37,6 @@ export * from "./contractors.ts";
 export * from "./passthrough.ts";
 export * from "./irs-forms.ts";
 export * from "./return.ts";
+export * from "./treaty.ts";
+export * from "./compliance.ts";
+export * from "./sec6038a.ts";

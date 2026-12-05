@@ -13,6 +13,7 @@
   import { today, addDays, uid, total, net, vatOf, status, candidates, unmatched, kindsFor, owedOf, paidAmount, isLate, applied, apply, remaining, creditFor, cancellable } from "./invoices.ts";
   import { vatRegistered } from "@openbooks/country-il";
   import { il as ilSettingsNow } from "#lib/filings.svelte.ts";
+  import StatutoryBanner from "#lib/cockpit/StatutoryBanner.svelte";
   import type { Invoice, Customer, Kind, Status } from "./invoices.ts";
 
   const us = $derived(isUS());
@@ -289,6 +290,7 @@
 </PageHeader>
 
 <div class="px-4 sm:px-8">
+  {#if !us}<StatutoryBanner class="mt-4" />{/if}
   <div class="panel mt-4 grid gap-6 p-5 sm:grid-cols-3 sm:p-6">
     <Stat label={t("invoices.outstanding")} value={sumOwed(open)} currency={cur} hint={t("invoices.openN", { n: open.length })} />
     <Stat label={t("invoices.status.overdue")} value={sumOwed(overdue)} currency={cur} class={overdue.length ? "[&_.display]:text-bad" : ""} hint={t("invoices.pastDueN", { n: overdue.length })} />
@@ -405,6 +407,9 @@
           <Input label={t("invoices.vatId")} bind:value={custVatId} disabled={locked} dir="ltr" inputmode="numeric" placeholder="514290543" />
           {#if draft.kind === "tax"}<Input label={t("invoices.alloc")} bind:value={() => draft!.alloc ?? "", (v) => (draft!.alloc = String(v).trim() || undefined)} disabled={locked} dir="ltr" inputmode="numeric" />{/if}
         </div>
+        {#if draft.kind === "tax" && dNet > 5000 && (draft.issued ?? "") >= "2026-06-01" && !/^\d{9}$/.test(draft.alloc ?? "")}
+          <p role="status" class="rounded-lg border border-warn/30 bg-warn/8 px-3 py-2 text-[12px] text-warn">{t("statutory.alloc.drawerWarn")}</p>
+        {/if}
       {/if}
     </div>
 

@@ -1,15 +1,26 @@
 import { describe, expect, it } from "vite-plus/test";
 import ref from "../fixtures/irs-old-js.json";
 import {
+  blankFor,
+  buildForm7004Extension,
   ccorpObligations,
   corpTax,
+  DE_5472_FAX,
+  defaultReferenceId,
   form1120,
   form1120ProForma,
   form5472,
   form5472Set,
   irsPeriod,
+  isValidReferenceId,
   partIV,
   partV,
+  partVI,
+  pdfFor,
+  PRO_FORMA_STAMP,
+  REFERENCE_ID_RE,
+  renderPartVIStatement,
+  renderPartVStatement,
   us,
   validate5472,
   type IrsInput,
@@ -71,6 +82,165 @@ describe("IRS helpers", () => {
     expect(onlyServices["Page2[0].f2_32[0]"]).toBe("1,200");
     expect(onlyServices["Page2[0].PartV[0].c2_6[0]"]).toBeUndefined();
     expect(onlyServices["Page1[0].Line1f_ReadOrder[0].f1_12[0]"]).toBe("1,200");
+  });
+
+  it("Reference ID numbers (4b(2) f1_22 & 8b(2) f2_3), U.S. TINs (4b(1) f1_21 & 8b(1) f2_2), deterministic generator, and strict validation", () => {
+    const gen1 = defaultReferenceId("Dolmen Gate Media LLC", "Daniel Elmaliah", 1);
+    const gen2 = defaultReferenceId("Dolmen Gate Media LLC", "Daniel Elmaliah", 1);
+    expect(gen1).toBe(gen2);
+    expect(REFERENCE_ID_RE.test(gen1)).toBe(true);
+    expect(isValidReferenceId(gen1)).toBe(true);
+    expect(isValidReferenceId("REF-IL-OWNER-01")).toBe(false); // hyphens forbidden by IRS Form 5472 instructions
+    expect(isValidReferenceId("A".repeat(51))).toBe(false); // > 50 chars forbidden
+
+    // Hebrew party names produce deterministic non-colliding ASCII alphanumeric Reference IDs
+    const hebA = defaultReferenceId("Dolmen LLC", "דנה לוי", 1);
+    const hebB = defaultReferenceId("Dolmen LLC", "יוסי כהן", 1);
+    expect(REFERENCE_ID_RE.test(hebA)).toBe(true);
+    expect(hebA).not.toBe(hebB);
+
+    // Explicit ownerReferenceId + rp.referenceId + usTin map to exact PDF fields
+    const mapped = form5472({
+      year: 2026,
+      legalName: "Dolmen Gate Media LLC",
+      owner: "Daniel Elmaliah",
+      ownerTin: "123456782",
+      ownerReferenceId: gen1,
+      partIII: {
+        id: "rp-us",
+        name: "US Sister Corp",
+        foreign: false,
+        usTin: "98-7654321",
+        referenceId: "REFUSSISTER02",
+        businessCountry: "United States",
+        residenceCountry: "United States",
+      },
+      partVII: ALL_NO,
+    });
+    expect(mapped["Page1[0].f1_21[0]"]).toBeUndefined();
+    expect(mapped["Page1[0].f1_22[0]"]).toBe(gen1);
+    expect(mapped["Page1[0].f1_23[0]"]).toBe("123456782");
+    expect(mapped["Page2[0].f2_2[0]"]).toBe("98-7654321");
+    expect(mapped["Page2[0].f2_3[0]"]).toBe("REFUSSISTER02");
+    expect(mapped["Page2[0].c2_1[1]"]).toBe("X");
+
+    // autoReferenceId populates 4b(2) and 8b(2) automatically when no U.S. TIN is present
+    const auto = form5472({
+      year: 2026,
+      legalName: "Dolmen Gate Media LLC",
+      owner: "Daniel Elmaliah",
+      ownerTin: "123456782",
+      autoReferenceId: true,
+    });
+    expect(auto["Page1[0].f1_22[0]"]).toBe(gen1);
+    expect(auto["Page2[0].f2_3[0]"]).toBe(gen1);
+
+    // validate5472 accepts Reference ID even if ownerTin is absent, and rejects hyphenated Reference IDs
+    const baseValid: IrsInput = {
+      year: 2026,
+      legalName: "Dolmen Gate Media LLC",
+      ein: "12-3456789",
+      state: "WY",
+      formed: "2026-03-11",
+      address: "30 N Gould St Ste R",
+      cityStateZip: "Sheridan, WY 82801",
+      naics: "512230",
+      business: "Audio software & music",
+      businessCountries: "Israel, United States",
+      owner: "Daniel Elmaliah",
+      ownerAddress: "10 Herzl St, Rishon LeZion",
+      ownerCountry: "Israel",
+      partVII: ALL_NO,
+    };
+    expect(validate5472({ ...baseValid, ownerReferenceId: gen1 })).toEqual([]);
+    expect(validate5472({ ...baseValid, ownerTin: "123456782", ownerReferenceId: "BAD-HYPHEN-ID" })).toEqual([
+      expect.objectContaining({ field: "ownerReferenceId", code: "invalidReferenceId" }),
+    ]);
+  });
+
+  it("Part V statement & Part VI nonmonetary / IP licensing statement + c2_7 checkbox", () => {
+    const d: IrsInput = {
+      year: 2026,
+      legalName: "Dolmen Gate Media LLC",
+      ein: "33-1234567",
+      formed: "2026-03-11",
+      owner: "Daniel Elmaliah",
+      ownerTin: "123456782",
+      ownerReferenceId: "REFDOLMENGATEDANIEL01",
+      transactions: [
+        {
+          date: "2026-03-11",
+          desc: "Wyoming SOS & RA formation fee paid personally",
+          amount: 199,
+          treatment: "formation",
+          currency: "ILS",
+          originalAmount: 720,
+          fxRateToUsd: 0.2764,
+        },
+        { date: "2026-04-01", desc: "Initial Mercury deposit", amount: 1500, treatment: "contribution" },
+        { date: "2026-09-15", desc: "Owner draw", amount: -600, treatment: "distribution" },
+      ],
+      ipLicenseArrangement: {
+        enabled: true,
+        scope: "MORF / KONTRA / KURV audio plugins and music master/publishing catalog",
+        territory: "Worldwide",
+        royaltyRatePct: 0,
+        effectiveDate: "2026-03-11",
+      },
+      partVII: ALL_NO,
+    };
+
+    const f = form5472(d);
+    expect(f["Page2[0].PartV[0].c2_6[0]"]).toBe("X");
+    expect(f["Page2[0].PartVI[0].c2_7[0]"]).toBe("X");
+
+    const s5 = renderPartVStatement(d);
+    expect(s5.hasFxConversion).toBe(true);
+    expect(s5.totals).toEqual({
+      contributions: 1500,
+      distributions: 600,
+      formation: 199,
+      reimbursements: 0,
+      other: 0,
+      total: 2299,
+    });
+    expect(s5.markdown).toContain("Bank of Israel");
+    expect(s5.markdown).toContain("REFDOLMENGATEDANIEL01");
+
+    const p6 = partVI(d);
+    expect(p6.active).toBe(true);
+    const s6 = renderPartVIStatement(d);
+    expect(s6.active).toBe(true);
+    expect(s6.markdown).toContain("PART VI STATEMENT");
+    expect(s6.markdown).toContain("KONTRA");
+    expect(s6.markdown).toContain("Royalty-free");
+  });
+
+  it("2026 pro-forma 1120 blank resolution & Form 7004 extension packet", () => {
+    expect(pdfFor("1120", 2026)).toBeUndefined();
+    expect(blankFor("1120", 2026, { allowPriorProForma: false })).toBeUndefined();
+    const res2026 = blankFor("1120", 2026, { allowPriorProForma: true });
+    expect(res2026?.proFormaPriorYear).toBe(true);
+    expect(res2026?.pdf.taxYear).toBe(2025);
+    expect(res2026?.revisionBanner).toContain("Tax Year 2026 Pro Forma");
+    expect(blankFor("1120", 2024, { allowPriorProForma: true })).toBeUndefined();
+
+    const ext = buildForm7004Extension({
+      year: 2026,
+      legalName: "Dolmen Gate Media LLC",
+      ein: "33-1234567",
+      address: "30 N Gould St Ste R",
+      cityStateZip: "Sheridan, WY 82801",
+      formed: "2026-03-11",
+    });
+    expect(ext.formCode).toBe("12");
+    expect(ext.headerAnnotation).toBe(PRO_FORMA_STAMP);
+    expect(ext.faxNumberDomestic).toBe(DE_5472_FAX);
+    expect(ext.mailingAddress).toContain("M/S 6112");
+    expect(ext.mailingAddress).toContain("Ogden, UT 84201");
+    expect(ext.originalDueDate).toBe("2027-04-15");
+    expect(ext.extendedDueDate).toBe("2027-10-15");
+    expect(ext.line8BalanceDueUsd).toBe(0);
   });
 
   it("multiple related parties produce separate Form 5472s with accurate line 1g count and line 1h combined total", () => {

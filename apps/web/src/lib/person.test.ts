@@ -27,7 +27,8 @@ test("2025 personal only -> 2026 personal plus US LLC: 2025 has zero foreign hol
   expect(h2025.filter((h) => h.foreign)).toEqual([]);
   expect(zairExclusion(h2025, [])).toEqual([]);
 
-  // 2026 with Israeli treatment unresolved: LLC is reported as foreign holding (Form 150) with ilTreatment "unresolved", not silently transparent
+  // 2026 with Israeli treatment unresolved: LLC is reported as foreign holding (Form 150) with ilTreatment "unresolved",
+  // and 100% controlling ownership (§32(9)) statutorily closes Osek Zair under ITO §87ד(א)(2) immediately ("zairCompany").
   const h2026 = holdings(entities, 2026, "il", {});
   const foreign2026 = h2026.filter((h) => h.foreign);
   expect(foreign2026).toHaveLength(1);
@@ -36,10 +37,10 @@ test("2025 personal only -> 2026 personal plus US LLC: 2025 has zero foreign hol
     zairExclusion(
       h2026.filter((h) => !h.foreign),
       foreign2026,
-    ),
-  ).toEqual([]);
+    ).map((b) => b.key),
+  ).toEqual(["zairCompany"]);
 
-  // Once owner explicitly sets Israeli treatment to "transparent" for 2026, osek-zair is closed
+  // Once owner explicitly sets Israeli treatment to "transparent" for 2026, osek-zair is closed under both transparent & controlling-holder rules
   const facts2026 = { [ilTreatmentKey("us-llc", 2026)]: "transparent" as const };
   expect(ilTreatmentOf(facts2026, "us-llc", 2026, "transparent")).toBe("transparent");
   const h2026Resolved = holdings(entities, 2026, "il", facts2026);
@@ -48,5 +49,5 @@ test("2025 personal only -> 2026 personal plus US LLC: 2025 has zero foreign hol
       h2026Resolved.filter((h) => !h.foreign),
       h2026Resolved.filter((h) => h.foreign),
     ).map((b) => b.key),
-  ).toEqual(["zair"]);
+  ).toContain("zair");
 });

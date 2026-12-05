@@ -81,18 +81,31 @@ export function scraperJson(file: ReaderFile): ReaderOut {
       }
       const no = inst && "number" in inst ? pyS(inst.number, isInt(inst, "number")) : "";
       const cur = isoCurrency(t.chargedCurrency) ?? isoCurrency(a.currency);
+      const memoStr = memo.filter(Boolean).join(" ");
+      const rawText = t.rawTransaction ? JSON.stringify(t.rawTransaction) : "";
+      const tokenScan = /\b(OB-[A-Za-z0-9-]+|TRANSFER-\d+)\b/i.exec(`${desc} ${memoStr} ${rawText}`);
+      const uetrScan = /\b([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\b/i.exec(rawText);
+      const autoLink = Schema.is(TransferLink)(t.link)
+        ? t.link
+        : src !== "scraper:wise" && !/^wise charges for\b/i.test(desc) && (tokenScan || uetrScan)
+          ? {
+              ...(tokenScan ? { ref: tokenScan[1]!.toUpperCase(), partnerRef: tokenScan[1]!.toUpperCase() } : {}),
+              ...(tokenScan && tokenScan[1]!.toUpperCase().startsWith("TRANSFER-") ? { transferId: tokenScan[1]!.toUpperCase() } : {}),
+              ...(uetrScan ? { uetr: uetrScan[1]!.toLowerCase() } : {}),
+            }
+          : undefined;
       rows.push({
         ...(cur && cur !== "ILS" ? { currency: cur } : {}),
         date,
         amount: amt,
         desc,
-        memo: memo.filter(Boolean).join(" "),
+        memo: memoStr,
         source: src,
         account: acct,
         file: file.name,
         page: rows.length + 1,
         key: `${acct}|${k}|${no}`,
-        ...(Schema.is(TransferLink)(t.link) ? { link: t.link } : {}),
+        ...(autoLink ? { link: autoLink } : {}),
       });
     }
     // the bank's balance is as of the sync: books and bank agree when the rows since the account began add up to it
