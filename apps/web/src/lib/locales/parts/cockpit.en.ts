@@ -551,4 +551,22 @@ export default {
   "opp.daysLeft": "{d}d left",
   "opp.overdue": "Past due",
   "opp.empty": "No opportunities match this filter.",
+
+  // ---- Clean Workspace Tabs (Filings, Tax, Taxximizer, Provenance, You) ----
+  "filings.tab.timeline": "Deadlines",
+  "filings.tab.guided": "Guided filing",
+  "filings.tab.setup": "Tools & settings",
+  "us5472.tab.file": "1. Prepare & file",
+  "us5472.tab.entity": "2. Entity & owner",
+  "us5472.tab.forms": "3. W-8BEN & 1042-S",
+  "usind.tab.summary": "Summary",
+  "usind.tab.lines": "Form lines & estimates",
+  "usind.tab.profile": "Profile & vehicle",
+  "il1301.tools": "Online 1301 auto-fill",
+  "txm.tab.compare": "Compare & chart",
+  "txm.tab.moves": "Moves & savings",
+  "txm.tab.rules": "Laws & assumptions",
+  "prov.tab.chains": "Payout chains",
+  "prov.tab.tools": "Fee waterfall & lookup",
+  "you.cb.rulesToggle": "Calculation notes & rules",
 };

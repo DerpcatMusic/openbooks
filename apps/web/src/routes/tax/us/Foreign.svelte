@@ -421,6 +421,13 @@
     { key: "refund", label: t("us.1042s.refund"), numeric: true },
     { key: "rm", label: t("common.remove"), hideLabel: true, class: "w-10" },
   ]);
+
+  let tab = $state<"file" | "entity" | "forms">("file");
+  const tabItems = $derived([
+    { key: "file", label: t("us5472.tab.file") },
+    { key: "entity", label: t("us5472.tab.entity") },
+    ...(!corp ? [{ key: "forms", label: t("us5472.tab.forms") }] : []),
+  ]);
 </script>
 
 <div>
@@ -472,8 +479,12 @@
     </div>
   {/if}
 
-  <div class="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_370px]">
-    <div class="min-w-0 space-y-4">
+  <div class="mt-4">
+    <Segmented value={tab} onchange={(k) => (tab = k as typeof tab)} size="sm" label={t("taxUS.autoTitle", { y })} items={tabItems} />
+  </div>
+
+  <div class="mt-4 space-y-4">
+    {#if tab === "file"}
       <Card flush>
         <ol class="divide-y divide-line">
           {#each steps as s, i (i)}
@@ -591,6 +602,9 @@
         </Card>
       {/if}
 
+      {#if corp}<Contractors {y} />{/if}
+      <Deadlines {y} />
+    {:else if tab === "entity"}
       <Card title={t("legal.5472.partVII")} description={t("legal.5472.partVIISub")}>
         {#snippet actions()}
           <Button size="sm" variant="ghost" onclick={confirmAllNo}>{t("legal.5472.markAllNo")}</Button>
@@ -613,7 +627,7 @@
         </ul>
       </Card>
 
-      {#if !corp}
+    {:else if !corp}
         <Card title={t("us.w8.title")} description={t("us.w8.sub")}>
           <div class="space-y-3">
             <Input
@@ -662,8 +676,8 @@
             <div class="flex items-end"><Button size="sm" icon="plus" onclick={add1042S}>{t("us.1042s.add")}</Button></div>
           </div>
         </Card>
-      {/if}
-
+    {/if}
+    {#if tab === "entity"}
       <Card title={t("legal.5472.partiesTitle")}>
         {#if (fdoc.relatedParties ?? []).length}
           <ul class="mb-3 divide-y divide-line">
@@ -684,11 +698,7 @@
         </div>
       </Card>
 
-      {#if corp}<Contractors {y} />{/if}
-      <Deadlines {y} />
-    </div>
-
-    <Card title={t("taxUS.companyOwner")} description={t("taxUS.savedWith")} class="xl:sticky xl:top-4">
+      <Card title={t("taxUS.companyOwner")} description={t("taxUS.savedWith")}>
       <div class="profile space-y-5">
         <div>
           <h3 class="mb-2.5 text-[12px] font-medium tracking-wide text-sub uppercase">{t("legal.5472.sectionCompany")}</h3>
@@ -744,6 +754,7 @@
       {/if}
       <p class="mt-4 text-[12px] leading-relaxed text-faint">{t("taxUS.disclaimer")}</p>
     </Card>
+    {/if}
   </div>
 </div>
 

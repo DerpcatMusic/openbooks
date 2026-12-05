@@ -31,58 +31,79 @@
   }
 </script>
 
-<div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-8">
-  <p class="min-w-0 flex-1 basis-64 text-[14px] text-sub">{t("taxReturn.intro")}</p>
-  <div class="flex flex-wrap gap-2">
-    <Button icon="printer" href="/print/{b.y}/1301?e={S.e}" target="_blank">{t("taxReturn.printForm")}</Button>
-    <!-- drag to the bookmarks bar, click it on the online 1301 -->
-    <a class="inline-flex items-center rounded-md border border-line-strong px-3 text-[13px] text-ink" href={poster} title={t("taxReturn.posterHint")} onclick={(e) => e.preventDefault()}
-      >{t("taxReturn.poster", { y: b.y })}</a>
-    <IconButton icon="copy" label={t("taxReturn.posterCopy")} onclick={copyPoster} />
-    <Button variant="primary" iconEnd="arrow" href="/documents">{t("taxReturn.proofPack")}</Button>
-  </div>
-</div>
-{#if !knownYear(b.y)}
-  <div role="note" class="border-y border-warn/30 bg-warn/8 px-4 py-2.5 text-[13px] text-warn sm:px-8">{t("taxReturn.noTable", { y: b.y, base: b.T.year })}</div>
-{/if}
-{#if b.unresolvedHoldings.length}
-  <div role="alert" class="flex flex-wrap items-center justify-between gap-3 border-b border-warn/30 bg-warn/8 px-4 py-2.5 text-[13px] text-ink sm:px-8">
-    <span class="flex items-center gap-2"><Icon name="alert" size={16} class="shrink-0 text-warn" />{t("legal.unresolvedBanner", { n: b.unresolvedHoldings.length })}</span>
-    <Button size="sm" href="/you#cross-border">{t("legal.resolveOnYou")}</Button>
-  </div>
-{/if}
-{#if b.missingFx.length}
-  <div role="alert" class="flex items-center gap-2 border-b border-warn/30 bg-warn/8 px-4 py-2.5 text-[13px] text-warn sm:px-8">
-    <Icon name="alert" size={16} class="shrink-0" />
-    <span>{t("legal.f1324NoRate", { cur: [...new Set(b.missingFx.map((m) => m.currency))].join(", "), n: b.missingFx.length })}</span>
-  </div>
-{/if}
-{#if b.type === "osek-zair" && b.zairExcluded}
-  <div role="note" class="flex items-center gap-2 border-b border-warn/30 bg-warn/8 px-4 py-2.5 text-[13px] text-ink sm:px-8">
-    <Icon name="info" size={16} class="shrink-0 text-warn" />
-    <span>{t("legal.zairExcluded")} · {b.blocked.map((x) => t(`legal.zairWhy.${x.key}`)).join(" ")}</span>
-  </div>
-{/if}
+<!-- Instant 3-number symbolic bar at the top: Income · Tax Due · Final Balance -->
+<div class="border-b border-line px-4 py-4 sm:px-8">
+  <div class="flex flex-wrap items-center justify-between gap-4">
+    <div class="flex flex-wrap items-baseline gap-x-8 gap-y-2">
+      <div>
+        <div class="text-[12px] text-sub">{t(b.balance > 0 ? "taxReturn.youPay" : b.balance < 0 ? "taxReturn.refund" : "taxReturn.nothing")}</div>
+        <div class="display num text-[24px] leading-tight {b.balance > 0 ? 'text-bad' : 'text-good'}">{fmt(Math.abs(b.balance) + b.indexation)}</div>
+      </div>
+      <div>
+        <div class="text-[12px] text-sub">{t("taxReturn.due")}</div>
+        <div class="display num text-[18px] text-ink">{fmt(b.due)}</div>
+      </div>
+      {#if b.advances || b.withheld}
+        <div>
+          <div class="text-[12px] text-sub">{t("taxReturn.advances")}</div>
+          <div class="display num text-[18px] text-sub">{fmt(b.advances + b.withheld)}</div>
+        </div>
+      {/if}
+    </div>
 
-<nav aria-label={t("tax.titleIL")} class="flex flex-wrap gap-1.5 border-b border-line px-4 py-2.5 sm:px-8">
-  {#each SECTIONS as sec, n (n)}
-    <button
-      type="button"
-      onclick={() => document.getElementById(`sec-${n}`)?.scrollIntoView({ behavior: "smooth", block: "start" })}
-      class="rounded-full border border-line px-3 py-1 text-[12px] text-ink-2 transition hover:border-line-strong hover:text-ink">
-      {t(`fields.section.${n + 1}`)}
-    </button>
-  {/each}
-</nav>
+    <div class="flex flex-wrap items-center gap-2">
+      <Button size="sm" icon="printer" href="/print/{b.y}/1301?e={S.e}" target="_blank">{t("taxReturn.printForm")}</Button>
+      <Button size="sm" variant="primary" iconEnd="arrow" href="/documents">{t("taxReturn.proofPack")}</Button>
+    </div>
+  </div>
+
+  <details class="mt-2.5">
+    <summary class="cursor-pointer list-none text-[13px] text-sub transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+      {t("il1301.tools")}
+    </summary>
+    <div class="mt-2 flex flex-wrap items-center gap-2">
+      <a class="inline-flex h-8 items-center rounded-md border border-line-strong px-3 text-[13px] text-ink" href={poster} title={t("taxReturn.posterHint")} onclick={(e) => e.preventDefault()}
+        >{t("taxReturn.poster", { y: b.y })}</a>
+      <IconButton icon="copy" label={t("taxReturn.posterCopy")} onclick={copyPoster} />
+      <span class="text-[12px] text-sub">{t("taxReturn.intro")}</span>
+    </div>
+  </details>
+</div>
+
+{#if !knownYear(b.y) || b.unresolvedHoldings.length || b.missingFx.length || (b.type === "osek-zair" && b.zairExcluded)}
+  <div role="alert" class="space-y-1.5 border-b border-warn/30 bg-warn/8 px-4 py-2.5 text-[13px] text-ink sm:px-8">
+    {#if !knownYear(b.y)}
+      <div class="text-warn">{t("taxReturn.noTable", { y: b.y, base: b.T.year })}</div>
+    {/if}
+    {#if b.unresolvedHoldings.length}
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <span class="flex items-center gap-2"><Icon name="alert" size={15} class="shrink-0 text-warn" />{t("legal.unresolvedBanner", { n: b.unresolvedHoldings.length })}</span>
+        <Button size="sm" href="/you#cross-border">{t("legal.resolveOnYou")}</Button>
+      </div>
+    {/if}
+    {#if b.missingFx.length}
+      <div class="flex items-center gap-2 text-warn"><Icon name="alert" size={15} class="shrink-0" /><span>{t("legal.f1324NoRate", { cur: [...new Set(b.missingFx.map((m) => m.currency))].join(", "), n: b.missingFx.length })}</span></div>
+    {/if}
+    {#if b.type === "osek-zair" && b.zairExcluded}
+      <div class="flex items-center gap-2"><Icon name="info" size={15} class="shrink-0 text-warn" /><span>{t("legal.zairExcluded")} · {b.blocked.map((x) => t(`legal.zairWhy.${x.key}`)).join(" ")}</span></div>
+    {/if}
+  </div>
+{/if}
 
 <div class="grid items-start xl:grid-cols-[minmax(0,1fr)_360px]">
   <div class="min-w-0 xl:border-e xl:border-line">
     {#each SECTIONS as sec, n (n)}
-      <section class="scroll-mt-4 border-b border-line" aria-labelledby="sec-{n}">
-        <div class="flex flex-wrap items-baseline gap-x-3 border-t border-line bg-side px-4 py-2.5 sm:px-8">
-          <h2 id="sec-{n}" class="text-[13px] font-medium text-ink">{t(`fields.section.${n + 1}`)}</h2>
-          {#if lang() !== "he"}<span class="he text-[12px] text-sub" dir="rtl" lang="he">{sec.he}</span>{/if}
-        </div>
+      <details open={n < 2} class="group scroll-mt-4 border-b border-line" id="sec-{n}">
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-3 bg-side px-4 py-3 transition-colors hover:bg-hover sm:px-8 [&::-webkit-details-marker]:hidden">
+          <span class="flex flex-wrap items-baseline gap-x-3">
+            <span class="text-[14px] font-medium text-ink">{t(`fields.section.${n + 1}`)}</span>
+            {#if lang() !== "he"}<span class="he text-[12px] text-sub" dir="rtl" lang="he">{sec.he}</span>{/if}
+          </span>
+          <span class="flex items-center gap-2 text-[12px] text-sub num">
+            <span>{sec.fields.length}</span>
+            <Icon name="chevron-down" size={14} class="transition-transform group-open:rotate-180" />
+          </span>
+        </summary>
         {#if sec.profile}
           <div class="grid grid-cols-1 gap-x-4 gap-y-3 border-t border-line px-4 py-4 min-[420px]:grid-cols-2 sm:grid-cols-3 sm:px-8">
             {#each PROFILE as [k, type = "text", numeric = false] (k)}
@@ -142,7 +163,7 @@
             {/if}
           </div>
         {/each}
-      </section>
+      </details>
     {/each}
   </div>
 

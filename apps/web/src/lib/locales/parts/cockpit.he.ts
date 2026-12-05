@@ -543,4 +543,22 @@ export default {
   "opp.daysLeft": "נותרו {d} ימים",
   "opp.overdue": "עבר המועד",
   "opp.empty": "אין הזדמנויות התואמות לסינון.",
+
+  // ---- Clean Workspace Tabs (Filings, Tax, Taxximizer, Provenance, You) ----
+  "filings.tab.timeline": "מועדי הגשה",
+  "filings.tab.guided": "הגשה מונחית",
+  "filings.tab.setup": "כלים והגדרות",
+  "us5472.tab.file": "1. הכנה והגשה",
+  "us5472.tab.entity": "2. חברה ובעלים",
+  "us5472.tab.forms": "3. W-8BEN ו־1042-S",
+  "usind.tab.summary": "סיכום",
+  "usind.tab.lines": "שורות ומקדמות",
+  "usind.tab.profile": "פרופיל ורכב",
+  "il1301.tools": "מילוי אוטומטי ל־1301",
+  "txm.tab.compare": "השוואה וגרף",
+  "txm.tab.moves": "מהלכים וחיסכון",
+  "txm.tab.rules": "חוקים והנחות",
+  "prov.tab.chains": "שרשראות תקבולים",
+  "prov.tab.tools": "עמלות ואיתור",
+  "you.cb.rulesToggle": "כללים והערות חישוב",
 };

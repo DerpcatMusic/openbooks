@@ -385,7 +385,7 @@
 
       <!-- Block 4: Operational Split -->
       <div class="grid gap-4 lg:grid-cols-3">
-        <section class="panel min-w-0 p-5 sm:p-6 {mergedFlow.transfers?.journeys.length ? 'lg:col-span-2' : 'lg:col-span-3'}">
+        <section class="panel min-w-0 p-5 sm:p-6 lg:col-span-2">
           <div class="mb-3 flex items-center justify-between gap-2">
             <h2 class="text-[15px] font-medium text-ink">{t("home.recent")}</h2>
             <a href={url("/transactions")} class="text-[13px] font-medium text-sub hover:text-ink">{t("home.allTxns")}</a>
@@ -416,31 +416,53 @@
           {/if}
         </section>
 
-        {#if mergedFlow.transfers?.journeys.length}
+        <div class="space-y-4">
           <section class="panel min-w-0 p-5 sm:p-6">
-            <div class="flex items-center justify-between gap-2"><h2 class="text-[15px] font-medium text-ink">{t("charts.merged.journeys")}</h2><a href={url("/provenance")} class="text-[12px] font-medium text-accent-ink hover:underline">{t("prov.openBtn")}</a></div>
-            <p class="mt-0.5 text-[13px] text-sub">{t("charts.merged.journeysSub")}</p>
-            <ul class="mt-3 max-h-80 divide-y divide-line overflow-y-auto">
-              {#each mergedFlow.transfers.journeys.slice(0, 8) as j (j.legs[0]!.out.ref)}
-                {@const open = j.legs.some((l) => !l.confirmed)}
-                <li class="py-2.5 text-[13px]">
-                  <div class="flex items-center justify-between gap-2">
-                    <span class="text-sub num">{mdy(j.legs[0]!.out.date)}</span>
-                    <Money value={j.legs[0]!.out.native} currency={j.legs[0]!.out.currency} cents={false} class="font-medium text-ink" />
-                  </div>
-                  <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-sub">
-                    <span>{entFlag(j.legs[0]!.out.entity)} <bdi>{j.legs[0]!.out.account}</bdi></span>
-                    <span>→</span>
-                    <span>{entFlag(j.legs.at(-1)!.in.entity)} <bdi>{j.legs.at(-1)!.in.account}</bdi></span>
-                    {#if open}
-                      <button type="button" class="ms-auto font-medium text-accent-ink hover:underline" disabled={settling} onclick={() => settle([j], "confirmed")}>{t("charts.merged.confirm")}</button>
-                    {/if}
-                  </div>
-                </li>
-              {/each}
-            </ul>
+            <div class="mb-2 flex items-center justify-between gap-2">
+              <h2 class="text-[15px] font-medium text-ink">{t("charts.rec.title")}</h2>
+              <a href={url("/reports/flow")} class="text-[12px] font-medium text-sub hover:text-ink">{t("nav.reports")}</a>
+            </div>
+            <RecurringList
+              currency={mergedCur}
+              limit={5}
+              txns={mergedFlow.txns.map((x) => ({
+                date: x.date,
+                amount: x.amount,
+                category: x.category,
+                desc: x.desc,
+                who: x.who,
+                account: `${x.entity}:${x.account}`,
+                source: "merged",
+              }))}
+            />
           </section>
-        {/if}
+
+          {#if mergedFlow.transfers?.journeys.length}
+            <section class="panel min-w-0 p-5 sm:p-6">
+              <div class="flex items-center justify-between gap-2"><h2 class="text-[15px] font-medium text-ink">{t("charts.merged.journeys")}</h2><a href={url("/provenance")} class="text-[12px] font-medium text-accent-ink hover:underline">{t("prov.openBtn")}</a></div>
+              <p class="mt-0.5 text-[13px] text-sub">{t("charts.merged.journeysSub")}</p>
+              <ul class="mt-3 max-h-80 divide-y divide-line overflow-y-auto">
+                {#each mergedFlow.transfers.journeys.slice(0, 8) as j (j.legs[0]!.out.ref)}
+                  {@const open = j.legs.some((l) => !l.confirmed)}
+                  <li class="py-2.5 text-[13px]">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-sub num">{mdy(j.legs[0]!.out.date)}</span>
+                      <Money value={j.legs[0]!.out.native} currency={j.legs[0]!.out.currency} cents={false} class="font-medium text-ink" />
+                    </div>
+                    <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-sub">
+                      <span>{entFlag(j.legs[0]!.out.entity)} <bdi>{j.legs[0]!.out.account}</bdi></span>
+                      <span>→</span>
+                      <span>{entFlag(j.legs.at(-1)!.in.entity)} <bdi>{j.legs.at(-1)!.in.account}</bdi></span>
+                      {#if open}
+                        <button type="button" class="ms-auto font-medium text-accent-ink hover:underline" disabled={settling} onclick={() => settle([j], "confirmed")}>{t("charts.merged.confirm")}</button>
+                      {/if}
+                    </div>
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/if}
+        </div>
       </div>
     {/if}
   {:else}

@@ -128,3 +128,22 @@ test("a dismissal under the older payer-wide key still hides every plan of that 
   expect(recurringDismissed("Cloudflare|out|5.00", { "Cloudflare|out": true })).toBe(true);
   expect(recurringDismissed("Cloudflare|out|5.00", { "Cloudflare|out|10.46": true })).toBe(false);
 });
+
+test("detects FX-drifting card subscriptions (2+ monthly charges within 6%) and invoice-suffixed merchants", () => {
+  const fxCard = [
+    { date: "2026-09-04", amount: -73.2, desc: "OPENAI *1A2B3C", category: "expense:software", source: "scraper:max" },
+    { date: "2026-10-05", amount: -75.8, desc: "OPENAI *9X4K2M", category: "expense:software", source: "scraper:max" },
+  ];
+  const rs = recurring(fxCard, "2026-10-20");
+  expect(rs).toHaveLength(1);
+  expect(rs[0]).toMatchObject({ payer: "OPENAI", cadence: "monthly", amount: -75.8, count: 2 });
+
+  // Billing-cycle jitter (37 days) + mixed case
+  const jitter = [
+    { date: "2026-08-28", amount: -20, desc: "Cursor AI", category: "expense:software", source: "mercury" },
+    { date: "2026-10-03", amount: -20, desc: "CURSOR AI", category: "expense:software", source: "mercury" },
+  ];
+  const rj = recurring(jitter, "2026-10-15");
+  expect(rj).toHaveLength(1);
+  expect(rj[0]!.cadence).toBe("monthly");
+});

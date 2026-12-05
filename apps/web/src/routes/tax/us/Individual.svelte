@@ -165,6 +165,13 @@
     { key: "due", label: t("fus.est.due") },
     { key: "amount", label: t("common.amount"), numeric: true },
   ]);
+
+  let tab = $state<"summary" | "lines" | "profile">("summary");
+  const tabItems = $derived([
+    { key: "summary", label: t("usind.tab.summary") },
+    { key: "lines", label: t("usind.tab.lines") },
+    { key: "profile", label: t("usind.tab.profile") },
+  ]);
 </script>
 
 {#snippet estimates(yr: number, e: EstimateResult, next: boolean)}
@@ -204,8 +211,7 @@
     </div>
   </div>
 
-  <div class="mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
-    <div class="min-w-0 space-y-4">
+  <div class="mt-4 space-y-4">
       {#if sc.warnings.length || pt.qbi.above || missing.length}
         <ul class="space-y-1 rounded-2xl border border-warn/30 bg-warn/6 px-4 py-3 text-[13px] text-ink sm:px-5">
           {#if missing.length}<li>{t("taxUS.missing", { list: missing.join(", ") })}</li>{/if}
@@ -214,13 +220,16 @@
         </ul>
       {/if}
 
-      <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-4">
+      <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Card><Stat size="md" label={t("fus.stat.profit")} value={sc.netProfit} currency={cur} hint={t("fus.stat.profitHint")} /></Card>
         <Card><Stat size="md" label={t("fus.stat.se")} value={pt.se.line12} currency={cur} hint={t("fus.stat.seHint")} /></Card>
         <Card><Stat size="md" label={t("fus.stat.tax")} value={pt.incomeTax} currency={cur} hint={t("fus.stat.taxHint", { rate: Math.round(pt.marginal * 100) })} /></Card>
         <Card><Stat size="md" label={t("fus.stat.total")} value={pt.totalTax + stateTax} currency={cur} hint={t("fus.stat.totalHint", { state: fmt(stateTax) })} /></Card>
       </div>
 
+      <Segmented value={tab} onchange={(k) => (tab = k as typeof tab)} size="sm" label={t("fus.sc.card", { y })} items={tabItems} />
+
+      {#if tab === "summary"}
       <Card title={t("fus.sc.card", { y })} description={t("fus.sc.sub")} flush>
         <Table columns={lcols} rows={lineRows} key={(r) => r.line} caption={t("fus.sc.card", { y })} stack>
           {#snippet cell(r, c)}
@@ -246,6 +255,7 @@
         <p class="border-t border-line px-4 py-3 text-[13px] text-sub sm:px-5">{t("fus.tax.note")}</p>
       </Card>
 
+      {:else if tab === "lines"}
       <Card title={t("fus.lines.title", { y })} description={avail.c ? t("fus.lines.sub") : t("fus.lines.subNo", { y })} flush>
         <div class="grid divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 sm:rtl:divide-x-reverse">
           {#each lineBlocks as { name, rows, titles } (name)}
@@ -273,9 +283,8 @@
 
       <Contractors {y} />
       <Deadlines {y} />
-    </div>
-
-    <div class="min-w-0 space-y-4 xl:sticky xl:top-4">
+      {:else}
+      <div class="grid gap-4 lg:grid-cols-2">
       <Card title={t("fus.you.title")} description={t("fus.you.saved")}>
         <div class="profile space-y-3">
           {#each FIELDS as [k, type, dir] (k)}
@@ -358,8 +367,9 @@
           <Input label={t("fus.veh.placed")} type="date" dir="ltr" value={veh.placedInService ?? ""} onchange={(e: Event) => setV({ placedInService: textOf(e) || undefined })} />
         </div>
       </Card>
+      </div>
       <p class="text-[12px] leading-relaxed text-faint">{t("fus.disclaimer")}</p>
-    </div>
+      {/if}
   </div>
 </div>
 

@@ -18,7 +18,7 @@
   import { t, ltr } from "#lib/i18n.svelte.ts";
   import { personNow } from "#lib/person.ts";
   import { S, bizType, doc, ent, saveDoc, toast, yearTxns } from "#lib/stores/books.svelte.ts";
-  import { Badge, Button, Card, Icon, Segmented } from "#lib/ui/index.ts";
+  import { Badge, Button, Icon, Segmented } from "#lib/ui/index.ts";
   import type { Tone } from "#lib/ui/index.ts";
   import { ilYear } from "../../routes/tax/il/il.ts";
 
@@ -398,31 +398,36 @@
         {/each}
       </div>
 
-      <Card level={3} title={t("zcpa.672.box030GuideTitle")}>
-        <ol class="space-y-1.5 text-[13px] text-ink-2">
+      <div class="border-t border-line pt-3">
+        <div class="text-[13px] font-medium text-ink">{t("zcpa.672.box030GuideTitle")}</div>
+        <ol class="mt-1.5 space-y-1 text-[13px] text-sub">
           <li>{t("zcpa.672.box030Step1")}</li>
           <li>{t("zcpa.672.box030Step2")}</li>
           <li>{t("zcpa.672.box030Step3", { est: btl672.estimatedBox030DeductionIls.toLocaleString("en-US") })}</li>
         </ol>
-      </Card>
+      </div>
     </div>
   {:else}
     <div class="space-y-3">
       <p class="text-[13px] text-sub">{t("zcpa.bundle.intro")}</p>
-      <div class="grid gap-3 sm:grid-cols-2">
-        <Card level={3} title={t("zcpa.bundle.p1Title")}>
-          <p class="text-[13px] text-ink-2">{t("zcpa.bundle.p1Desc")}</p>
-        </Card>
-        <Card level={3} title={t("zcpa.bundle.p2Title")}>
-          <p class="text-[13px] text-ink-2">{t("zcpa.bundle.p2Desc")}</p>
-        </Card>
-        <Card level={3} title={t("zcpa.bundle.p3Title")}>
-          <p class="text-[13px] text-ink-2">{t("zcpa.bundle.p3Desc")}</p>
-        </Card>
-        <Card level={3} title={t("zcpa.bundle.p4Title")}>
-          <p class="text-[13px] text-ink-2">{t("zcpa.bundle.p4Desc")}</p>
-        </Card>
-      </div>
+      <ul class="divide-y divide-line border-t border-line">
+        <li class="py-3">
+          <div class="text-[14px] font-medium text-ink">{t("zcpa.bundle.p1Title")}</div>
+          <p class="mt-0.5 text-[13px] text-sub">{t("zcpa.bundle.p1Desc")}</p>
+        </li>
+        <li class="py-3">
+          <div class="text-[14px] font-medium text-ink">{t("zcpa.bundle.p2Title")}</div>
+          <p class="mt-0.5 text-[13px] text-sub">{t("zcpa.bundle.p2Desc")}</p>
+        </li>
+        <li class="py-3">
+          <div class="text-[14px] font-medium text-ink">{t("zcpa.bundle.p3Title")}</div>
+          <p class="mt-0.5 text-[13px] text-sub">{t("zcpa.bundle.p3Desc")}</p>
+        </li>
+        <li class="py-3">
+          <div class="text-[14px] font-medium text-ink">{t("zcpa.bundle.p4Title")}</div>
+          <p class="mt-0.5 text-[13px] text-sub">{t("zcpa.bundle.p4Desc")}</p>
+        </li>
+      </ul>
     </div>
   {/if}
 </section>
