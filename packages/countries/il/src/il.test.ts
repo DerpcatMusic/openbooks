@@ -353,12 +353,12 @@ describe("cross-border: IL resident + US disregarded LLC", () => {
   // a rate per date, as the Bank of Israel publishes them: each transaction converts on its own day
   const fx = (c: string, d: string) => (c !== "USD" ? null : d < "2026-05-01" ? 3.7 : 3.5);
   const me = { residence: "il", facts: {} };
-  it("profit attributed in ₪ at each transaction's rate, zair closed (Circular 7/2025 §3.3), US tax credited, forms 1301/1324/150", () => {
+  it("profit attributed in ₪ at each transaction's rate, zair closed (ITO §§87B–87E), US tax credited, forms 1301/1324/150", () => {
     const r = il.crossBorder!(me, 2026, home, [llc], fx);
     expect(r.attributedIncome).toBe(30000 * 3.7 - 10000 * 3.5);
     expect(r.foreignTaxCredit).toBe(500 * 3.5); // year-end rate
     expect(r.missingFx).toEqual([]);
-    expect(r.blocked).toEqual([{ key: "zair", law: "§87ב–87ז", url: ZAIR_SOURCE }]);
+    expect(r.blocked).toEqual([{ key: "zair", law: "§87ד(א)", url: ZAIR_SOURCE }]);
     expect(r.obligations.map((o) => o.form)).toEqual(["1301", "1324", "150"]);
   });
   it("no rate is reported as missing, never priced at a default", () => {
@@ -387,11 +387,11 @@ describe("cross-border: IL resident + US disregarded LLC", () => {
     const r1301 = form1301({ y: 2026, type: "osek-murshe", T: T26, txns: [], form: { "150": "180000" }, foreign: { income: 35000, taxPaid: 14000 } });
     ok(cb.foreignTaxCredit, r1301.f1324.credit);
   });
-  it("unresolved Israeli treatment does not silently attribute foreign LLC profit or block zair, but still lists Form 150 and unresolved warning", () => {
+  it("unresolved Israeli treatment does not silently attribute foreign LLC profit, blocks zair as ≥10% controlling shareholder (ITO §87D(a)(2)), and lists Form 150", () => {
     const r = il.crossBorder!(me, 2026, home, [{ ...llc, ilTreatment: "unresolved" }], fx);
     expect(r.attributedIncome).toBe(0);
     expect(r.foreignTaxCredit).toBe(0);
-    expect(r.blocked).toEqual([]);
+    expect(r.blocked).toEqual([{ key: "zairCompany", law: "§87ד(א)(2), §32(9)", url: ZAIR_SOURCE }]);
     expect(r.unresolved).toEqual([{ entity: "us", country: "us", type: "llc-disregarded" }]);
     expect(r.obligations.map((o) => o.form)).toEqual(["1301", "150"]);
   });

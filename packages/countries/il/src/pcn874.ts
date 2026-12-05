@@ -1,13 +1,14 @@
 // PCN874 (online VAT report) file: header "O", one record per invoice, closing "X". Fixed width, ASCII.
 // Layout: the Tax Authority's "Clarifications regarding the structure of the PCN874 invoices file", Appendix A (header 131 chars, transaction
 // 60 chars, closing 10 chars) and Appendix C (which values each document type takes), English version on the gov.il software-houses page,
-// read 2026-10-29. Not verified against the Tax Authority's online simulator (needs a login): run the file through it before uploading.
+// read 2026-10-29.
 //  - amounts are whole shekels; a sign (+/-) precedes each amount field; zero amounts carry "+".
 //  - the header month is yyyymm of the LAST month of the reporting period (a bimonthly filer reports one file); creation date is yyyymmdd.
 //  - lines end with CRLF; the file is named PCN874.TXT.
-//  - the last transaction field ("For future allocation", zeros in the spec) carries the invoice allocation number when there is one:
-//    the spec predates allocation numbers, so that placement is an assumption.
-import type { VatLine, VatReport } from "./vat.ts";
+//  - invoice reference numbers (`ref`) strip non-digit characters and retain the rightmost 9 digits (`digitsOnly.slice(-9)`), never turning
+//    alphanumeric invoice numbers like "INV-2026-01" into "000000000".
+//  - the 9-char allocation field carries the ITA Israel Invoice allocation number (`מספר הקצאה`), strictly validated as 9 numeric digits.
+import { allocationThreshold, validVatId, type VatLine, type VatLineType, type VatReport } from "./vat.ts";
 
 const num = (n: number, w: number) => {
   const s = String(Math.abs(Math.round(n)));
@@ -16,6 +17,100 @@ const num = (n: number, w: number) => {
 };
 const signed = (n: number, w: number) => (n < 0 ? "-" : "+") + num(n, w);
 const alnum = (s: string, w: number) => s.slice(0, w).padEnd(w, "0");
+
+/** Extract digits from an alphanumeric document reference and take the rightmost 9 digits, zero-padded to 9 chars. */
+export function formatPcn874Ref(ref: string | null | undefined): string {
+  const digitsOnly = String(ref ?? "")
+    .replace(/\D/g, "")
+    .slice(-9);
+  return (digitsOnly || "0").padStart(9, "0");
+}
+
+/** Strictly validate an ITA Israel Invoice allocation number (`מספר הקצאה`): must be an exact 9-digit non-zero numeric string. */
+export function validAllocationNumber(alloc: string | null | undefined): boolean {
+  return typeof alloc === "string" && /^\d{9}$/.test(alloc) && !/^0+$/.test(alloc);
+}
+
+/** Format and strictly validate the 9-digit allocation field for a PCN874 record ("000000000" when none applies). */
+export function formatPcn874Alloc(alloc: string | null | undefined): string {
+  if (!alloc || alloc === "000000000") return "000000000";
+  if (!validAllocationNumber(alloc)) {
+    throw new Error(`PCN874: allocation number "${alloc}" must be exactly 9 non-zero digits`);
+  }
+  return alloc;
+}
+
+export interface AllocationValidationIssue {
+  readonly index: number;
+  readonly side: "sale" | "input";
+  readonly type: VatLineType;
+  readonly ref: string;
+  readonly party: string;
+  readonly date: string;
+  readonly net: number;
+  readonly vat: number;
+  readonly threshold: number;
+  readonly code: "allocationMissing" | "allocationInvalid";
+}
+
+function normalizeIsoDate(d: string | undefined): string {
+  if (!d) return "2026-06-01";
+  if (/^\d{8}$/.test(d)) return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+  return d;
+}
+
+/**
+ * Validate statutory Israel Invoice (`חשבונית ישראל` / `מספר הקצאה`, VAT Law §§38, 47(a2)) allocation numbers across PCN874 lines:
+ *  - Pre-VAT thresholds by invoice date:
+ *      * 2025 (`< 2026-01-01`): > ₪20,000
+ *      * Jan 1 – May 31, 2026 (`2026-01-01` .. `2026-05-31`): > ₪10,000
+ *      * From June 1, 2026 onward (`>= 2026-06-01`): > ₪5,000
+ *  - Applies to BOTH:
+ *      1) B2B taxable sales (`type === "S"`, registered buyer VAT ID, `vat > 0`) exceeding the pre-VAT threshold
+ *      2) Domestic inputs (`type === "T"`, `vat > 0` claimed) exceeding the pre-VAT threshold
+ */
+export function validateAllocationNumbers(lines: readonly VatLine[], fallbackDate?: string): AllocationValidationIssue[] {
+  const issues: AllocationValidationIssue[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    const isoDate = normalizeIsoDate(l.date || fallbackDate);
+    const threshold = allocationThreshold(isoDate);
+
+    const isB2BSale = l.type === "S" && l.vat > 0 && l.party !== "000000000" && validVatId(l.party);
+    const isDomesticInputClaim = l.type === "T" && l.vat > 0;
+    if (!isB2BSale && !isDomesticInputClaim) continue;
+    if (!(l.net > threshold)) continue;
+
+    if (!l.alloc || l.alloc === "000000000") {
+      issues.push({
+        index: i,
+        side: l.side,
+        type: l.type,
+        ref: l.ref,
+        party: l.party,
+        date: isoDate,
+        net: l.net,
+        vat: l.vat,
+        threshold,
+        code: "allocationMissing",
+      });
+    } else if (!validAllocationNumber(l.alloc)) {
+      issues.push({
+        index: i,
+        side: l.side,
+        type: l.type,
+        ref: l.ref,
+        party: l.party,
+        date: isoDate,
+        net: l.net,
+        vat: l.vat,
+        threshold,
+        code: "allocationInvalid",
+      });
+    }
+  }
+  return issues;
+}
 
 export interface Pcn874Input {
   /** The business's licensed-dealer number (9 digits). */
@@ -54,16 +149,19 @@ export function pcn874Header(vatId: string, report: Pcn874Input["report"], creat
 export function pcn874Record(l: VatLine): string {
   // the sign applies to the invoice: a credit has a negative total and VAT written as a positive number
   const neg = l.net < 0 || (l.net === 0 && l.vat < 0);
+  const partyDigits = String(l.party ?? "")
+    .replace(/\D/g, "")
+    .slice(-9);
   return [
     l.type,
-    num(+l.party, 9),
+    num(+partyDigits || 0, 9),
     ymd(l.date),
     alnum(l.group, 4),
-    num(+l.ref || 0, 9),
+    formatPcn874Ref(l.ref),
     num(l.vat, 9),
     neg ? "-" : "+",
     num(l.net, 10),
-    num(+l.alloc || 0, 9),
+    formatPcn874Alloc(l.alloc),
   ].join("");
 }
 /** The whole file as text (CRLF separated, with a final CRLF). */

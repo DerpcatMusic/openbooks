@@ -290,10 +290,12 @@
 
 <PageHeader title={t("nav.transactions")}>
   {#snippet actions()}
+    <Button size="sm" variant="secondary" icon="arrow-up-right" href="/provenance">{t("prov.openBtn")}</Button>
     {#if counts.ask}<Button variant="primary" size="sm" icon="sparkle" href="/review">{t("txns.review", { n: counts.ask })}</Button>{/if}
     <Menu
       label={t("txns.more")}
       items={[
+        { label: t("nav.provenance"), icon: "arrow-up-right", onselect: () => void goto("/provenance") },
         { label: t("common.export"), icon: "download", disabled: !rows.length, onselect: exportCsv },
         { label: t("nav.rules"), icon: "rules", onselect: () => void goto("/rules") },
         { label: t("nav.tags"), icon: "tag", onselect: () => void goto("/tags") },

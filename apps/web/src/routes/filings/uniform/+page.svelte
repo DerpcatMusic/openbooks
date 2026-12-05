@@ -8,6 +8,7 @@
   import { t } from "#lib/i18n.svelte.ts";
   import { Badge, Button, Card, EmptyState, Input, PageHeader } from "#lib/ui/index.ts";
   import { download, il, isIL, patchIl } from "#lib/filings.svelte.ts";
+  import StatutoryBanner from "#lib/cockpit/StatutoryBanner.svelte";
 
   const s = $derived(il());
   let from = $state(`${S.year}-01-01`),
@@ -47,6 +48,7 @@
 <PageHeader title={t("uniform.title")} sub={t("uniform.sub")} />
 
 <div class="space-y-6 px-4 py-4 sm:px-8">
+  <StatutoryBanner />
   <div role="note" class="rounded-lg border border-warn/30 bg-warn/8 px-4 py-3 text-[13px] text-warn">{t("uniform.notRegistered")}</div>
   {#if !S.data || !isIL() || !bizType()}
     <EmptyState icon="download" title={t("filings.noType")} text={t("adv.ilOnly")} />

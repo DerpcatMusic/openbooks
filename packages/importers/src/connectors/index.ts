@@ -1,9 +1,8 @@
-// Live bank connections (port of connectors.py). Mercury (public API, read-only token) and Israeli banks and credit cards
-// through israeli-bank-scrapers: One Zero over its own mobile API with an SMS code, every other bank by logging in to its
-// website in a headless Chrome. Israeli open-banking APIs are open only to licensed providers, so this is the same login
-// the bank's website gets; a 2FA or captcha change on the bank's side can break it.
+// Live bank connections (port of connectors.py). Mercury (public API, read-only token), Stripe (restricted key), Polar.sh (MoR token),
+// Wise, SimpleFIN, Enable Banking, Plaid, and Israeli banks and credit cards through israeli-bank-scrapers: One Zero over its own mobile
+// API with an SMS code, every other bank by logging in to its website in a headless Chrome.
 // Any entity can connect any provider, several times over: connections are keyed "<provider>" or "<provider>:<n>", where
-// <provider> is "mercury", "onezero" or an israeli-bank-scrapers companyId ("hapoalim", "max", ...).
+// <provider> is "mercury", "stripe", "polar", "wise", "onezero" or an israeli-bank-scrapers companyId ("hapoalim", "max", ...).
 // Secrets live only in books.db behind ConnectionStore (never sent to the browser, never logged, never echoed in errors).
 // A sync writes inbox/<provider>[-<n>]-sync.json, which ingest reads like any other statement.
 import { spawn } from "node:child_process";
@@ -19,15 +18,20 @@ import {
   ebStateEntity,
   ebStateKey,
   enablebankingSync,
+  polarCheck,
+  polarSync,
   sameSecret,
   simplefinClaim,
   simplefinSync,
+  stripeCheck,
+  stripeSync,
   wiseCheck,
   wiseSync,
   EB_CALLBACK,
 } from "./banks.ts";
 import type { ScrapeCmd, ScrapeResult, ScrapedAccount, ScrapedTxn } from "./scrape.ts";
 
+export { polarCheck, polarSync, stripeCheck, stripeSync, wiseCheck, wiseSync } from "./banks.ts";
 export type { ScrapeCmd, ScrapeResult } from "./scrape.ts";
 
 /** A failure whose message is safe to show the user (never carries credentials). */
@@ -215,7 +219,7 @@ export const readJson = (file: string) =>
 
 // ---------- Mercury ----------
 // OPENBOOKS_MERCURY_API: tests point it at a local fake; never set it otherwise (the token goes wherever it points)
-const MERCURY = process.env.OPENBOOKS_MERCURY_API ?? "https://api.mercury.com/api/v1";
+const mercuryBase = () => process.env.OPENBOOKS_MERCURY_API ?? "https://api.mercury.com/api/v1";
 export type Json = Record<string, unknown>;
 const J = JSON as unknown as { rawJSON(s: string): unknown; isRawJSON(v: unknown): v is { rawJSON: string } };
 /** JSON.parse that keeps `-20.0` a float literal when re-serialized, as Python's json round trip does: the uid hashes str(amount). */
@@ -236,7 +240,7 @@ export const mercury = (token: string, p: string, params: Record<string, string 
   Effect.tryPromise({
     try: async () => {
       const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
-      const r = await fetch(`${MERCURY}${p}${q ? `?${q}` : ""}`, {
+      const r = await fetch(`${mercuryBase()}${p}${q ? `?${q}` : ""}`, {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
         signal: AbortSignal.timeout(60_000),
       });
@@ -449,6 +453,8 @@ const runSync = (dir: string, key: string, c: Conn) => {
     f = inboxFile(key),
     s = c.secret ?? {};
   if (t === "mercury") return mercurySync(dir, s.token ?? "", f);
+  if (t === "stripe") return stripeSync(dir, s, f);
+  if (t === "polar") return polarSync(dir, s, f);
   if (t === "plaid") return plaidSync(dir, s, f);
   if (t === "onezero") return onezeroSync(dir, s, f);
   if (t === "simplefin") return simplefinSync(dir, s, f);
@@ -489,6 +495,7 @@ export function classifyNeedsYou(message: string, providerType: string): NeedsYo
     m.includes("revoked") ||
     m.includes("refused the token") ||
     m.includes("refused the api token") ||
+    m.includes("refused the api key") ||
     m.includes("refused the access url") ||
     m.includes("refused the request") ||
     m.includes("item_login_required") ||
@@ -506,6 +513,9 @@ export function classifyNeedsYou(message: string, providerType: string): NeedsYo
 const countInboxRows = async (dir: string, file: string): Promise<number> => {
   const doc = await readJson(path.join(dir, "inbox", file));
   if (!doc) return 0;
+  if (doc.source === "polar") {
+    return (Array.isArray(doc.orders) ? doc.orders.length : 0) + (Array.isArray(doc.payouts) ? doc.payouts.length : 0);
+  }
   if (Array.isArray(doc.transactions)) return doc.transactions.length;
   if (Array.isArray(doc.accounts)) {
     return (doc.accounts as { txns?: unknown[] }[]).reduce((n, a) => n + (Array.isArray(a?.txns) ? a.txns.length : 0), 0);
@@ -663,13 +673,23 @@ export const connect = (e: string, body: Body) =>
       if (!token) return err("Paste the API token");
       yield* mercury(token, "/accounts", { limit: 1 }); // validates before saving
       conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
+    } else if (t === "stripe") {
+      const token = field("stripeKey") || field("apiKey") || field("token");
+      if (!token) return err("Paste the Stripe restricted API key");
+      yield* stripeCheck(token);
+      conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
+    } else if (t === "polar") {
+      const token = field("polarToken") || field("token") || field("apiKey");
+      if (!token) return err("Paste the Polar API token");
+      yield* polarCheck(token);
+      conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
     } else if (t === "simplefin") {
       const token = field("setupToken");
       if (!token) return err("Paste the setup token");
       const accessUrl = yield* simplefinClaim(token); // claims the one-time token: nothing is saved unless that works
       conns[p] = { ...conns[p], secret: { accessUrl }, lastError: null, needsYou: null };
     } else if (t === "wise") {
-      const token = field("wiseToken");
+      const token = field("wiseToken") || field("token");
       if (!token) return err("Paste the API token");
       yield* wiseCheck(token);
       conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };

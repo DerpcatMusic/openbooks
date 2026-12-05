@@ -79,9 +79,43 @@ export const IRS_PDFS: readonly IrsPdf[] = [
     sha256: "68a8f00078be6dd6a4912cc4209df317b31840d5fe19560222d39df9f2f7ff49",
   },
 ];
+
+export type YearScopedIrsForm = "schedule-c" | "schedule-se" | "8995" | "1040-es" | "1099-nec" | "1120";
+
 /**
- * The blank for a form and tax year, or undefined while the IRS has not published that year's form (Schedule C 2026 comes out around December).
- * The 1120 (pro forma or real) is per tax year too; the 5472 blank is revision-dated (Rev. December 2023) and serves every year.
+ * The exact-year blank for a form and tax year, or undefined while the IRS has not published that year's form (Schedule C 2026 comes out around December).
+ * The 1120 (pro forma or real) is per tax year; the 5472 blank is revision-dated (Rev. December 2023) and serves every year.
  */
-export const pdfFor = (form: "schedule-c" | "schedule-se" | "8995" | "1040-es" | "1099-nec" | "1120", year: number): IrsPdf | undefined =>
+export const pdfFor = (form: YearScopedIrsForm, year: number): IrsPdf | undefined =>
   IRS_PDFS.find((p) => (form === "1099-nec" ? p.id === `1099-nec-${year}` : p.id === form && p.taxYear === year));
+
+export interface BlankResolution {
+  pdf: IrsPdf;
+  /** True when using the most recent prior-year Form 1120 blank as a pro-forma cover page for a foreign-owned U.S. DE. */
+  proFormaPriorYear: boolean;
+  /** Clear banner note stamped/displayed when IRS has not yet published `year`'s Form 1120 blank. */
+  revisionBanner?: string;
+}
+
+/**
+ * Resolve the IRS PDF blank for `form` and `year`.
+ * For a foreign-owned U.S. DE filing a pro-forma Form 1120 (`allowPriorProForma: true`), only Name, Address, EIN (Item B),
+ * and Item E are completed with `"Foreign-owned U.S. DE"` stamped across the top (Treas. Reg. §1.6038A-2(d)); when the IRS
+ * has not yet published `year`'s Form 1120 blank (e.g., TY 2026), falls back cleanly to the latest prior Form 1120 blank
+ * with an explicit tax-year banner note. Never falls back for a C-corporation or for years older than the earliest bundled blank.
+ */
+export function blankFor(form: YearScopedIrsForm, year: number, opts?: { allowPriorProForma?: boolean }): BlankResolution | undefined {
+  const exact = pdfFor(form, year);
+  if (exact) return { pdf: exact, proFormaPriorYear: false };
+  if (form === "1120" && opts?.allowPriorProForma) {
+    const prior = [...IRS_PDFS].filter((p) => p.id === "1120" && p.taxYear > 0 && p.taxYear < year).sort((a, b) => b.taxYear - a.taxYear)[0];
+    if (prior) {
+      return {
+        pdf: prior,
+        proFormaPriorYear: true,
+        revisionBanner: `Tax Year ${year} Pro Forma (rendered on ${prior.revision} IRS Form 1120 blank pending ${year} IRS release; tax period explicitly stated)`,
+      };
+    }
+  }
+  return undefined;
+}

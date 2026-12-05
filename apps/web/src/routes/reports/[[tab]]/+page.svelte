@@ -15,13 +15,15 @@
   import Statement from "#lib/reports/Statement.svelte";
   import CashFlowAnalysis from "#lib/reports/CashFlowAnalysis.svelte";
   import Aging from "#lib/reports/Aging.svelte";
+  import ProFormaTab from "#lib/reports/ProFormaTab.svelte";
+  import NetWorth1219Tab from "#lib/reports/NetWorth1219Tab.svelte";
   import { go } from "#lib/reports/go.ts";
   import { agingSheet, ledgerSheet, saveXlsx, statementSheet, titleRows } from "#lib/reports/xlsx.ts";
   import { activeMonths, agingCsv, bsStatement, cfIndirect, cfStatement, change, ledgerGroups, plStatement, toCsv, csv as toCsvRows, type Line } from "#lib/reports/statements.ts";
 
   const us = $derived(isUS());
   const cur = $derived(ent().currency ?? "USD");
-  const TABS = $derived(["pl", ...(us ? ["bs"] : []), "cf", "cfa", "flow", "gl", "ar", "ap"].map((key) => ({ key, label: t(`reports.tab.${key}`) })));
+  const TABS = $derived(["pl", ...(us ? ["bs"] : []), "cf", "cfa", "proforma", "nw1219", "flow", "gl", "ar", "ap"].map((key) => ({ key, label: t(`reports.tab.${key}`) })));
   const tab = $derived(TABS.some((x) => x.key === page.params.tab) ? page.params.tab! : "pl");
   const pickTab = (k: string) => goto(`/reports/${k}`, { replace: true, reset: false });
 
@@ -38,7 +40,7 @@
     prior = $derived(priorPeriod(p));
   const aging = $derived(tab === "ar" || tab === "ap");
   // a range over 5 years isn't reported (the monthly columns alone would be 60+): say so instead
-  const tooLong = $derived(!aging && tab !== "cfa" && tab !== "flow" && monthsIn(p).length > 60);
+  const tooLong = $derived(!aging && tab !== "cfa" && tab !== "proforma" && tab !== "nw1219" && tab !== "flow" && monthsIn(p).length > 60);
   // report on the activity of one tag: P&L, cash flow and the ledger use only its transactions (the balance sheet is of the whole books)
   let tagPick = $state("");
   const tags = $derived(tagsDoc().tags);
@@ -186,7 +188,7 @@
 <PageHeader title={t("reports.title")} sub={aging ? t(`aging.title.${kind}`) : t(accrual ? "reports.subAccrual" : "reports.sub", { entity: bidi(ent().short ?? ""), period: periodLabel(p) })}>
   {#snippet actions()}
     <div class="contents print:hidden">
-      {#if tab !== "cfa"}
+      {#if tab !== "cfa" && tab !== "proforma" && tab !== "nw1219"}
         {#if !aging}<PeriodPicker />{/if}
         {#if tags.length && tab !== "bs" && !aging}
           <Select variant="pill" icon="tag" label={t("tags.filter")} value={tag} onchange={(v) => (tagPick = v)} options={[{ value: "", label: t("tags.allTags") }, ...tags.map((g) => ({ value: g.id, label: g.name }))]} />
@@ -206,6 +208,10 @@
     <div class="panel"><EmptyState icon="calendar" title={t("reports.tooLong")} text={t("reports.tooLongHint")} /></div>
   {:else if tab === "cfa"}
     <CashFlowAnalysis />
+  {:else if tab === "proforma"}
+    <ProFormaTab />
+  {:else if tab === "nw1219"}
+    <NetWorth1219Tab />
   {:else if tab === "flow"}
     <div class="grid gap-4">
       <section class="panel min-w-0 p-4 sm:p-6"><FlowCard ts={flowTs} currency={cur} sub={periodLabel(p)} from={p.from} to={p.to} height={360} /></section>

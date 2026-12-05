@@ -1,15 +1,15 @@
 // Writes the US pack's IRS form hooks (@openbooks/country-us irs.ts) onto the official blanks next to this file (irs.gov,
-// copied from app/irs/) with pdf-lib, plus the Part V statement page. Port of the pdf half of web/src/lib/irs.js.
+// copied from app/irs/) with pdf-lib, plus the Part V and Part VI statement pages. Port of the pdf half of web/src/lib/irs.js.
 // pdf-lib is ~1 MB, so the page imports this module on click.
 import { PDFCheckBox, PDFDocument, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
 import {
   ascii,
+  blankFor,
   form1040ES,
   form1099NEC2025,
   form1099NEC2026,
   form1120,
   form1120ProForma,
-  form5472,
   form5472Set,
   form8995,
   formScheduleC,
@@ -17,8 +17,8 @@ import {
   IRS_PREFIX,
   NEC_COPY_B_PAGE,
   partV,
-  pdfFor,
   PRO_FORMA_STAMP,
+  renderPartVIStatement,
   type CorpInput,
   type Es1040Ctx,
   type IrsInput,
@@ -102,7 +102,7 @@ export async function fill5472(d: IrsInput & { de?: boolean }) {
   return merge(parts);
 }
 
-/** The 1120 blank is per tax year: a year without its blank is refused (the 2025 form would carry the wrong year's lines). */
+/** A C-corp 1120 requires its exact tax-year blank; a foreign-owned U.S. DE pro-forma 1120 can use the latest prior-year blank with explicit tax period & banner. */
 export class NoBlank extends Error {
   constructor(
     readonly form: string,
@@ -111,16 +111,32 @@ export class NoBlank extends Error {
     super(`No IRS Form ${form} blank for tax year ${year} yet`);
   }
 }
-/** Pro forma 1120 (disregarded LLC, stamped across the top) or, with the C-corp's P&L, the real page 1. */
+/** Pro forma 1120 (disregarded LLC, stamped "Foreign-owned U.S. DE" across the top) or, with the C-corp's P&L, the real page 1. */
 export async function fill1120(d: IrsInput | CorpInput) {
-  if (!pdfFor("1120", d.year)) throw new NoBlank("1120", d.year);
-  const doc = await blank("f1120");
   const corp = "revenue" in d;
-  write(doc, corp ? form1120(d) : form1120ProForma(d), "1120");
+  const resolved = blankFor("1120", d.year, { allowPriorProForma: !corp });
+  if (!resolved) throw new NoBlank("1120", d.year);
+  const doc = await blank("f1120");
+  write(doc, corp ? form1120(d) : form1120ProForma({ ...d, forcePeriodHeader: resolved.proFormaPriorYear }), "1120");
   if (!corp) {
     const page = doc.getPage(0);
-    const font = await doc.embedFont(StandardFonts.HelveticaBold);
-    page.drawText(PRO_FORMA_STAMP, { x: (page.getWidth() - font.widthOfTextAtSize(PRO_FORMA_STAMP, 14)) / 2, y: page.getHeight() - 22, size: 14, font });
+    const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+    page.drawText(PRO_FORMA_STAMP, {
+      x: (page.getWidth() - bold.widthOfTextAtSize(PRO_FORMA_STAMP, 14)) / 2,
+      y: page.getHeight() - 20,
+      size: 14,
+      font: bold,
+    });
+    if (resolved.proFormaPriorYear) {
+      const regular = await doc.embedFont(StandardFonts.Helvetica);
+      const sub = `Tax Year ${d.year} Pro Forma (rendered on ${resolved.pdf.revision} Form 1120 blank pending ${d.year} IRS release)`;
+      page.drawText(sub, {
+        x: (page.getWidth() - regular.widthOfTextAtSize(sub, 8)) / 2,
+        y: page.getHeight() - 31,
+        size: 8,
+        font: regular,
+      });
+    }
   }
   return doc.save();
 }
@@ -179,9 +195,50 @@ async function statement(d: IrsInput, partyName?: string) {
   return doc;
 }
 
+async function statementPartVI(d: IrsInput, partyName?: string, partyId?: string) {
+  const doc = await PDFDocument.create();
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const bold = await doc.embedFont(StandardFonts.HelveticaBold);
+  const st = renderPartVIStatement({ ...d, partyName, partyId });
+  let page = doc.addPage([612, 792]);
+  let y = 740;
+  const wrapLine = (raw: string, maxWidth: number, f: PDFFont, sz: number): string[] => {
+    const clean = ascii(raw);
+    if (!clean) return [""];
+    const words = clean.split(" ");
+    const lines: string[] = [];
+    let cur = "";
+    for (const w of words) {
+      const next = cur ? `${cur} ${w}` : w;
+      if (f.widthOfTextAtSize(next, sz) > maxWidth && cur) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = next;
+      }
+    }
+    if (cur) lines.push(cur);
+    return lines;
+  };
+  for (const [idx, raw] of st.lines.entries()) {
+    const isHead = idx < 2;
+    const f = isHead ? bold : font;
+    const sz = isHead ? 11 : 9.5;
+    for (const ln of wrapLine(raw, 510, f, sz)) {
+      if (y < 70) {
+        page = doc.addPage([612, 792]);
+        y = 740;
+      }
+      if (ln) page.drawText(ln, { x: 50, y, size: sz, font: f });
+      y -= isHead ? 16 : 13;
+    }
+  }
+  return doc;
+}
+
 /**
  * One printable packet: 1120 page 1 (the only page with required entries + signature), one Form 5472 per reportable related party,
- * and for a DE a Part V statement for each form that carries Part V transactions.
+ * for a DE a Part V statement for each form that carries Part V transactions, and a Part VI statement when nonmonetary / IP licensing applies.
  * Forms are flattened here because blanks share field names (copied widgets would collide); single fill1120/fill5472 stay fillable.
  */
 export async function filingPacket(d: IrsInput | CorpInput) {
@@ -197,6 +254,10 @@ export async function filingPacket(d: IrsInput | CorpInput) {
     if (!corp && item.partV.rows.length) {
       const st = await statement({ ...d, transactions: item.partV.rows }, item.partyName);
       for (const p of await out.copyPages(st, st.getPageIndices())) out.addPage(p);
+    }
+    if (item.partVI.active) {
+      const st6 = await statementPartVI(d, item.partyName, item.party?.id);
+      for (const p of await out.copyPages(st6, st6.getPageIndices())) out.addPage(p);
     }
   }
   return out.save();

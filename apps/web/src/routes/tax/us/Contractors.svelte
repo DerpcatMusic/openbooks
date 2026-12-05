@@ -1,8 +1,8 @@
 <script lang="ts">
   // Form 1099-NEC: who you paid for services in the year, who needs a form, and the files to send. Logic: the US pack's contractors.ts
-  // (card and PayPal/Venmo/Stripe payments are the payment company's 1099-K, corporations are exempt except legal services).
-  // The IRS has no upload we can use without an account, so: a CSV for your e-file provider or IRIS, and the recipient copies (Copy B) as PDF.
-  import { csv1099, dueOn, nec1099, pdfFor, type Row1099 } from "@openbooks/country-us";
+  // (card and PayPal/Venmo/Stripe payments are the payment company's 1099-K, corporations are exempt except legal services,
+  // foreign contractors performing 100% outside the US under IRC §862(a)(3) get 0% withholding and no 1099-NEC / 1042-S).
+  import { csv1099, dueOn, exportIris1099NecCsv, nec1099, pdfFor, type Row1099 } from "@openbooks/country-us";
   import { ent, fmt, mdy, taxTable, toast } from "#lib/stores/books.svelte.ts";
   import { bidi, t } from "#lib/i18n.svelte.ts";
   import { saveCsv } from "#lib/reports/download.ts";
@@ -14,7 +14,7 @@
   const rows = $derived(usNow(y).contractors);
   const toFile = $derived(rows.filter((r) => r.file));
   const payer = $derived(payerOf(y));
-  const threshold = $derived((taxTable(y, "us") as { nec1099?: number }).nec1099 ?? 600);
+  const threshold = $derived((taxTable(y, "us") as { nec1099?: number }).nec1099 ?? (y >= 2026 ? 2000 : 600));
   const form = $derived(pdfFor("1099-nec", y));
   const due = $derived(dueOn(y + 1, 1, 31));
   const payerGap = $derived(!payer.name || !payer.tin || !payer.address);
@@ -45,6 +45,7 @@
 
 <Card title={t("fus.nec.title", { y })} description={t("fus.nec.sub", { n: fmt(threshold), date: mdy(due) })} flush>
   {#snippet actions()}
+    <Button size="sm" icon="download" disabled={!toFile.length} onclick={() => saveCsv(`1099-NEC-${y}-IRIS`, exportIris1099NecCsv(rows, payer, y))}>{t("fus.nec.irisCsv")}</Button>
     <Button size="sm" icon="download" disabled={!toFile.length} onclick={() => saveCsv(`1099-NEC-${y}`, csv1099(rows, payer, y))}>{t("fus.nec.csv")}</Button>
     <Button size="sm" variant="primary" icon="download" loading={busy} disabled={busy || !form || !toFile.some((r) => r.vendor)} onclick={() => pdf(toFile, `1099-NEC-${y}-copy-B`)}>{t("fus.nec.allPdf")}</Button>
   {/snippet}

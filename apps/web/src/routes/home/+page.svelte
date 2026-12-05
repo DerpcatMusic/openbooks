@@ -17,6 +17,9 @@
   import Insights from "#lib/home/Insights.svelte";
   import RecurringList from "#lib/home/RecurringList.svelte";
   import Todo from "#lib/home/Todo.svelte";
+  import CockpitStrip from "#lib/cockpit/CockpitStrip.svelte";
+  import OpportunitiesRow from "#lib/opportunities/OpportunitiesRow.svelte";
+  import HomeSauceCards from "#lib/sauce/HomeSauceCards.svelte";
   import PeriodPicker from "#lib/reports/PeriodPicker.svelte";
   import { go } from "#lib/reports/go.ts";
   import { change as delta } from "#lib/reports/statements.ts";
@@ -285,6 +288,7 @@
         {/if}
       {/if}
       <PeriodPicker />
+      <Button variant="secondary" size="sm" icon="arrow-up-right" href="/provenance">{t("prov.openBtn")}</Button>
       <Button variant="primary" size="sm" icon="plus" href="/invoices">{t("home.quick.invoice")}</Button>
     </div>
   </header>
@@ -328,7 +332,17 @@
         </div>
       {/if}
 
+      <OpportunitiesRow compact={true} />
+
       <Todo />
+
+      <CockpitStrip
+        scope={homeScope}
+        currency={homeScope === "merged" ? mergedCur : cur}
+        {todayIso}
+        pendingTransfers={mergedFlow?.transfers?.pending ?? 0} />
+
+      <HomeSauceCards />
     </div>
   {/if}
 
@@ -419,7 +433,7 @@
 
         {#if mergedFlow.transfers?.journeys.length}
           <section class="panel min-w-0 p-5 sm:p-6">
-            <h2 class="text-[15px] font-medium text-ink">{t("charts.merged.journeys")}</h2>
+            <div class="flex items-center justify-between gap-2"><h2 class="text-[15px] font-medium text-ink">{t("charts.merged.journeys")}</h2><a href={url("/provenance")} class="text-[12px] font-medium text-accent-ink hover:underline">{t("prov.openBtn")}</a></div>
             <p class="mt-0.5 text-[13px] text-sub">{t("charts.merged.journeysSub")}</p>
             <ul class="mt-3 max-h-80 divide-y divide-line overflow-y-auto">
               {#each mergedFlow.transfers.journeys.slice(0, 8) as j (j.legs[0]!.out.ref)}

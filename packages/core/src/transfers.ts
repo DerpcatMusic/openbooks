@@ -100,12 +100,37 @@ const norm = (x: string | undefined) =>
     .trim();
 /** The first word of an account name ("Wise USD" → "wise", "One Zero ••1234" → "one"), the bank it belongs to. */
 const bankWord = (account: string) => norm(account).split(" ")[0] ?? "";
-/** How strongly the banks' own data ties `o` to `i` (see TransferMatch.evidence). */
+/**
+ * How strongly the rails' own data ties `o` to `i`:
+ *   3 = cryptographic / clearinghouse trace match (`traceId` 15-digit NACHA ACH / Fedwire IMAD, SWIFT `uetr`, `payoutId`, or `transferId`)
+ *   2 = exact converted amount, shared `ref` / `partnerRef`, or processor `descriptor` (e.g. Stripe Connect `"POLAR"`) + exact cents
+ *   1 = counterparty names the receiving/sending institution
+ *   0 = amount & date window only
+ */
 export function evidence(o: TransferRow, i: TransferRow): number {
+  const oHay = ` ${norm(`${o.desc} ${o.memo ?? ""}`)} `;
+  const iHay = ` ${norm(`${i.desc} ${i.memo ?? ""}`)} `;
+  const exactToken = (a: string | undefined, b: string | undefined, minLen = 6) => {
+    const na = norm(a);
+    if (na.length < minLen) return false;
+    return norm(b) === na || iHay.includes(` ${na} `) || oHay.includes(` ${na} `);
+  };
+  if (
+    exactToken(o.link?.traceId, i.link?.traceId, 8) ||
+    exactToken(i.link?.traceId, o.link?.traceId, 8) ||
+    exactToken(o.link?.uetr, i.link?.uetr, 16) ||
+    exactToken(o.link?.payoutId, i.link?.payoutId, 6) ||
+    exactToken(o.link?.transferId, i.link?.transferId, 8)
+  ) {
+    return 3;
+  }
   const to = o.link?.to;
   if (to && to.currency === i.currency && Math.abs(to.amount - i.amount) <= Math.max(0.01, 0.005 * i.amount)) return 2;
+  if (exactToken(o.link?.partnerRef, i.link?.partnerRef, 4) || exactToken(i.link?.partnerRef, o.link?.partnerRef, 4)) return 2;
+  const oDesc = norm(o.link?.descriptor);
+  if (oDesc.length >= 4 && (norm(i.link?.descriptor) === oDesc || iHay.includes(` ${oDesc} `))) return 2;
   const ref = norm(o.link?.ref);
-  if (ref.length >= 4 && (norm(i.link?.ref) === ref || ` ${norm(`${i.desc} ${i.memo ?? ""}`)} `.includes(` ${ref} `))) return 2;
+  if (ref.length >= 4 && (norm(i.link?.ref) === ref || iHay.includes(` ${ref} `))) return 2;
   const names = (p: string | undefined, account: string) => {
     const w = bankWord(account);
     return w.length >= 3 && ` ${norm(p)} `.includes(` ${w} `);

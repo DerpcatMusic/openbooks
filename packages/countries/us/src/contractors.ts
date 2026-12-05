@@ -1,10 +1,10 @@
-// Form 1099-NEC: who to send one to, from the vendors, bills and ledger. Reportable = payments for services to a non-corporate US payee
-// totalling the threshold or more in the calendar year ($600 up to 2025, $2,000 for payments after 2025: OBBBA §70433), paid by cash,
-// check, ACH or wire. Payments by credit/debit card or through a third-party network (PayPal, Venmo, Stripe, Square…) are reported by the
-// payment settlement entity on Form 1099-K and are NOT put on a 1099-NEC (Instructions for Forms 1099-MISC and 1099-NEC, "Form 1099-K").
-// Payments to corporations are exempt except legal services; a payee with no TIN on file is subject to backup withholding (Pub. 1099 part N).
-// IRS e-filing (IRIS) needs an IRS-issued template that is only available inside the IRIS Taxpayer Portal, so this produces a plain CSV for
-// the user's e-file provider or for typing into IRIS, and the filled recipient copy (Copy B) of the form.
+// Form 1099-NEC & Foreign Contractor Compliance:
+// - Non-corporate US payees: Form W-9 required; Form 1099-NEC due at >= $600 (up to 2025) or >= $2,000 (after 2025: OBBBA §70433)
+//   for cash, check, ACH or wire payments. Card / third-party PSE payments (PayPal, Venmo, Stripe, Square) are excluded (reported on 1099-K).
+//   Corporations are exempt except legal services; missing TIN triggers 24% backup withholding (IRC §3406).
+// - Foreign contractors performing 100% of services outside the US (IRC §862(a)(3), e.g., Israeli subcontractors):
+//   0% US withholding, NO Form 1099-NEC, NO Form 1042-S; payer must retain signed Form W-8BEN / W-8BEN-E + foreign-performance statement on file.
+// - Free IRS IRIS Taxpayer Portal CSV upload generator (`exportIris1099NecCsv`).
 import { ascii } from "./irs.ts";
 
 export type TinType = "ssn" | "ein";
@@ -18,8 +18,14 @@ export interface Vendor1099 {
   country?: string;
   tin?: string;
   tinType?: TinType;
-  /** Form W-9 on file (true, or the date received). */
+  /** Form W-9 on file (true, or the date received) — for U.S. payees. */
   w9?: boolean | string;
+  /** Form W-8BEN / W-8BEN-E on file (true, or ISO date signed) — for foreign contractors. */
+  w8ben?: boolean | string;
+  /** Written attestation / invoice statement that 100% of services were performed outside the United States (IRC §862(a)(3)). */
+  foreignPerformanceCert?: boolean | string;
+  /** Whether services were performed 100% outside the U.S. (default true for foreign contractors; false = U.S.-source IRC §861(a)(3)). */
+  servicesPerformedOutsideUs?: boolean;
   /** individual (default: sole proprietor / LLC owned by a person), corporation (incl. LLC taxed as one), foreign (W-8BEN: no 1099). */
   payee?: "individual" | "corporation" | "foreign";
   /** Never issue a 1099 to this vendor (a reason the user knows, e.g. a government agency). */
@@ -56,6 +62,118 @@ export interface Payer {
   state?: string;
   zip?: string;
   phone?: string;
+}
+
+/** Statutory Form 1099-NEC reporting threshold ($600 through 2025; $2,000 for 2026+ under OBBBA §70433, IRC §6041(a)). */
+export const nec1099Threshold = (year: number): number => (year >= 2026 ? 2000 : 600);
+
+const US_COUNTRY_RE = /^\s*(u\.?s\.?a?\.?|united states( of america)?)\s*$/i;
+export const isForeignVendor = (v: Pick<Vendor1099, "payee" | "country"> | null | undefined): boolean => {
+  if (!v) return false;
+  if (v.payee === "foreign") return true;
+  if (v.payee === "individual" || v.payee === "corporation") return false;
+  return !!(v.country && v.country.trim() && !US_COUNTRY_RE.test(v.country));
+};
+
+export interface ContractorComplianceAssessment {
+  classification: "us_1099_nec" | "us_below_threshold" | "us_corporation_exempt" | "foreign_outside_us_exempt" | "foreign_in_us_1042s" | "exempt";
+  thresholdUsd: number;
+  withholdingRate: number;
+  file1099Nec: boolean;
+  file1042S: boolean;
+  requiredDocsOnFile: ("W-9" | "W-8BEN" | "ForeignPerformanceCertificate")[];
+  missingDocs: ("noW9" | "noTin" | "noAddress" | "noW8Ben" | "noForeignPerfCert")[];
+  citation: string;
+}
+
+/**
+ * Classifies a contractor's U.S. tax reporting & withholding rules for tax year `year`:
+ * - Foreign contractor performing 100% of services outside the U.S. (e.g., Yuval in Israel):
+ *   IRC §862(a)(3) foreign-source -> 0% U.S. withholding, NO Form 1099-NEC, NO Form 1042-S; requires signed Form W-8BEN + foreign-performance certificate on file.
+ * - Foreign contractor performing services physically inside the U.S.:
+ *   IRC §861(a)(3) & §1441 -> 30% Chapter 3 withholding (unless Form 8233 treaty exemption) + Form 1042 / 1042-S (never 1099-NEC).
+ * - U.S. non-corporate contractor (or legal services corporation):
+ *   Form W-9 required; Form 1099-NEC required at >= $600 (2025) or >= $2,000 (2026, OBBBA §70433); 24% backup withholding if TIN missing.
+ */
+export function classifyContractorCompliance(
+  vendor: Vendor1099,
+  reportablePaidUsd: number,
+  year: number,
+  opts?: { isLegalServices?: boolean },
+): ContractorComplianceAssessment {
+  const thresholdUsd = nec1099Threshold(year);
+  if (vendor.exempt) {
+    return {
+      classification: "exempt",
+      thresholdUsd,
+      withholdingRate: 0,
+      file1099Nec: false,
+      file1042S: false,
+      requiredDocsOnFile: [],
+      missingDocs: [],
+      citation: "IRC §6041",
+    };
+  }
+
+  if (isForeignVendor(vendor)) {
+    const outsideUs = vendor.servicesPerformedOutsideUs !== false;
+    const missingDocs: ContractorComplianceAssessment["missingDocs"] = [];
+    if (!vendor.w8ben) missingDocs.push("noW8Ben");
+    if (outsideUs && !vendor.foreignPerformanceCert) missingDocs.push("noForeignPerfCert");
+
+    if (outsideUs) {
+      return {
+        classification: "foreign_outside_us_exempt",
+        thresholdUsd,
+        withholdingRate: 0,
+        file1099Nec: false,
+        file1042S: false,
+        requiredDocsOnFile: ["W-8BEN", "ForeignPerformanceCertificate"],
+        missingDocs,
+        citation: "IRC §862(a)(3) & 26 CFR §1.6041-4(a) (foreign-source services: 0% withholding, no 1099-NEC, no 1042-S)",
+      };
+    }
+    return {
+      classification: "foreign_in_us_1042s",
+      thresholdUsd,
+      withholdingRate: 0.3,
+      file1099Nec: false,
+      file1042S: reportablePaidUsd > 0,
+      requiredDocsOnFile: ["W-8BEN"],
+      missingDocs,
+      citation: "IRC §861(a)(3) & IRC §1441 (U.S.-source personal services by NRA: 30% withholding & Form 1042-S)",
+    };
+  }
+
+  if (vendor.payee === "corporation" && !opts?.isLegalServices) {
+    return {
+      classification: "us_corporation_exempt",
+      thresholdUsd,
+      withholdingRate: 0,
+      file1099Nec: false,
+      file1042S: false,
+      requiredDocsOnFile: ["W-9"],
+      missingDocs: vendor.w9 ? [] : ["noW9"],
+      citation: "26 CFR §1.6041-3(p)(1) (corporate payee exemption; W-9 establishes corporate status)",
+    };
+  }
+
+  const missingDocs: ContractorComplianceAssessment["missingDocs"] = [];
+  if (!vendor.w9) missingDocs.push("noW9");
+  if (!vendor.tin) missingDocs.push("noTin");
+  if (!vendor.address || !(vendor.city || /\d{5}/.test(vendor.address))) missingDocs.push("noAddress");
+
+  const due = reportablePaidUsd >= thresholdUsd;
+  return {
+    classification: due ? "us_1099_nec" : "us_below_threshold",
+    thresholdUsd,
+    withholdingRate: due && !vendor.tin ? 0.24 : 0,
+    file1099Nec: due,
+    file1042S: false,
+    requiredDocsOnFile: ["W-9"],
+    missingDocs: due ? missingDocs : [],
+    citation: year >= 2026 ? "IRC §6041A & OBBBA §70433 ($2,000 threshold)" : "IRC §6041A ($600 threshold)",
+  };
 }
 
 /** Ledger accounts (the part after "type:") whose outflows are payments for services. */
@@ -101,7 +219,7 @@ export interface Row1099 {
   excluded: number;
   payments: Payment1099[];
   status: Status1099;
-  /** Codes the UI translates: noTin, noAddress, noW9, unknownMethod, notVendor, backupWithholding. */
+  /** Codes the UI translates: noTin, noAddress, noW9, noW8Ben, noForeignPerfCert, usSourceForeignServices1042S, unknownMethod, notVendor, backupWithholding. */
   issues: string[];
   /** A 1099-NEC is due for this payee (reportable total at or over the threshold, not exempt). */
   file: boolean;
@@ -117,11 +235,12 @@ export function splitCityStateZip(s: string | undefined) {
 
 export function prepare1099s(i: {
   year: number;
-  threshold: number;
+  threshold?: number;
   vendors: readonly Vendor1099[];
   bills: readonly BillLike[];
   txns: readonly TxnLike[];
 }): Row1099[] {
+  const threshold = i.threshold ?? nec1099Threshold(i.year);
   const byTxn = new Map(i.txns.map((t) => [t.id, t])),
     rows = new Map<string, Row1099>(),
     taken = new Map<string, number>(); // txn id → amount applied to bills
@@ -173,9 +292,17 @@ export function prepare1099s(i: {
     r.payments.sort((a, b) => (a.date < b.date ? -1 : 1));
     if (!v) iss.push("notVendor");
     if (v?.exempt) r.status = "exempt";
-    else if (v?.payee === "foreign") r.status = "foreign";
-    else if (v?.payee === "corporation" && !r.payments.some((p) => p.legal)) r.status = "corporation";
-    else if (r.total >= i.threshold) r.status = "ready";
+    else if (isForeignVendor(v)) {
+      r.status = "foreign";
+      r.file = false;
+      if (v!.servicesPerformedOutsideUs === false) {
+        iss.push("usSourceForeignServices1042S");
+      } else {
+        if (!v!.w8ben) iss.push("noW8Ben");
+        if (v!.foreignPerformanceCert === false) iss.push("noForeignPerfCert");
+      }
+    } else if (v?.payee === "corporation" && !r.payments.some((p) => p.legal)) r.status = "corporation";
+    else if (r.total >= threshold) r.status = "ready";
     else r.status = "below";
     if (r.status === "ready") {
       r.file = true;
@@ -251,6 +378,138 @@ export function csv1099(rows: readonly Row1099[], payer: Payer, year: number): s
         "",
         "",
         "",
+      ]
+        .map(csv)
+        .join(","),
+    );
+  }
+  return out.join("\n") + "\n";
+}
+
+export interface DirectContractor1099Input extends Vendor1099 {
+  /** Reportable non-card / non-PSE service payments in USD for the calendar year. */
+  amount: number;
+  isLegalServices?: boolean;
+  federalWithheld?: number;
+  stateWithheld?: number;
+  statePayerNo?: string;
+  stateIncome?: number;
+  accountNumber?: string;
+}
+
+const formatTinDigits = (tin: string | undefined, kind: TinType): string => {
+  const d = (tin ?? "").replace(/\D/g, "");
+  if (d.length !== 9) return ascii(tin ?? "").trim();
+  return kind === "ein" ? `${d.slice(0, 2)}-${d.slice(2)}` : `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}`;
+};
+
+/**
+ * Generates an IRS IRIS Taxpayer Portal (Information Returns Intake System) upload-ready CSV for Form 1099-NEC.
+ * Automatically filters out foreign contractors performing services outside the U.S. (IRC §862(a)(3)),
+ * non-legal corporate payees, exempt vendors, and payees below `nec1099Threshold(year)` ($600 for 2025, $2,000 for 2026+).
+ * Accepts either `Row1099[]` (from `prepare1099s`) or `DirectContractor1099Input[]`.
+ */
+export function exportIris1099NecCsv(contractors: readonly (Row1099 | DirectContractor1099Input)[], payer: Payer, year: number): string {
+  const head = [
+    "Tax Year",
+    "Form Type",
+    "Payer Name",
+    "Payer TIN Type",
+    "Payer TIN",
+    "Payer Street Address",
+    "Payer City",
+    "Payer State",
+    "Payer ZIP",
+    "Payer Country",
+    "Payer Phone",
+    "Recipient Name",
+    "Recipient TIN Type",
+    "Recipient TIN",
+    "Recipient Street Address",
+    "Recipient City",
+    "Recipient State",
+    "Recipient ZIP",
+    "Recipient Country",
+    "Account Number",
+    "Box 1 Nonemployee Compensation",
+    "Box 2 Direct Sales 5000 Plus",
+    "Box 4 Federal Tax Withheld",
+    "Box 5 State Tax Withheld",
+    "Box 6 State Payer Number",
+    "Box 7 State Income",
+  ];
+  const payerKind: TinType = payer.tinType ?? (/^\s*\d{2}-?\d{7}\s*$/.test(payer.tin ?? "") ? "ein" : "ssn");
+  const payerTin = formatTinDigits(payer.tin, payerKind);
+  const payerPhone = (payer.phone ?? "").replace(/\D/g, "");
+  const threshold = nec1099Threshold(year);
+  const out = [head.map(csv).join(",")];
+
+  for (const item of contractors) {
+    let v: Vendor1099 | null;
+    let recName: string;
+    let box1: number;
+    let fedWh = 0;
+    let stateWh = 0;
+    let stateNo = "";
+    let stateInc = 0;
+    let acctNo = "";
+
+    if ("payments" in item && "file" in item) {
+      if (!item.file || item.status === "foreign" || item.status === "corporation" || item.status === "exempt") continue;
+      v = item.vendor;
+      recName = item.name;
+      box1 = item.total;
+    } else {
+      const assess = classifyContractorCompliance(item, item.amount, year, { isLegalServices: item.isLegalServices });
+      if (!assess.file1099Nec || item.amount < threshold) continue;
+      v = item;
+      recName = item.name;
+      box1 = item.amount;
+      fedWh = item.federalWithheld ?? 0;
+      stateWh = item.stateWithheld ?? 0;
+      stateNo = item.statePayerNo ?? "";
+      stateInc = item.stateIncome ?? 0;
+      acctNo = item.accountNumber ?? "";
+    }
+
+    const recKind: TinType = v?.tin ? tinKind(v) : "ssn";
+    const recTin = v?.tin ? formatTinDigits(v.tin, recKind) : "";
+    const addr = v?.city
+      ? { city: v.city, state: (v.state ?? "").toUpperCase(), zip: v.zip ?? "" }
+      : splitCityStateZip(v?.address?.includes(",") ? v.address.slice(v.address.indexOf(",") + 1) : "");
+
+    out.push(
+      [
+        year,
+        "1099-NEC",
+        ascii(payer.name ?? "").trim(),
+        payerKind.toUpperCase(),
+        payerTin,
+        ascii(payer.address ?? "").trim(),
+        ascii(payer.city ?? "").trim(),
+        ascii(payer.state ?? "")
+          .toUpperCase()
+          .trim(),
+        ascii(payer.zip ?? "").trim(),
+        "US",
+        payerPhone,
+        ascii(recName).trim(),
+        v?.tin ? recKind.toUpperCase() : "",
+        recTin,
+        ascii(v?.address?.split(",")[0] ?? "").trim(),
+        ascii(addr.city).trim(),
+        ascii(addr.state).trim(),
+        ascii(addr.zip).trim(),
+        ascii(v?.country || "US")
+          .toUpperCase()
+          .trim() || "US",
+        ascii(acctNo || v?.id || "").trim(),
+        box1.toFixed(2),
+        "N",
+        fedWh > 0 ? fedWh.toFixed(2) : "0.00",
+        stateWh > 0 ? stateWh.toFixed(2) : "",
+        ascii(stateNo).trim(),
+        stateInc > 0 ? stateInc.toFixed(2) : "",
       ]
         .map(csv)
         .join(","),

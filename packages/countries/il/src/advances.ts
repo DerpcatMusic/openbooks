@@ -10,7 +10,7 @@
 // Bituach Leumi (self-employed, sole proprietor): monthly advance on a declared monthly income between the table's minimum and maximum base:
 //  reduced rate (BL + health) up to the reduced-rate ceiling, full rate above it (tables/<year>.json, btl.gov.il rates for the self-employed).
 //  Due on the 15th of the month after the month it covers: Tax-Authority-style rest-day rule is NOT assumed for BL (shown as 15th; unverified).
-import { bands } from "./calc.ts";
+import { bands, blBaseOf } from "./calc.ts";
 import { dueDate } from "./calendar.ts";
 import type { IlRates } from "./schema.ts";
 
@@ -118,4 +118,123 @@ export function withPaid(rows: readonly AdvanceRow[], paid: readonly PaidAdvance
     const p = paid.filter((x) => x.row === r.id).reduce((a, x) => a + x.amount, 0);
     return { ...r, paid: r2(p), open: r2(Math.max(0, r.amount - p)) };
   });
+}
+
+export interface BlAdvanceDriftOptions {
+  /** Whether the taxpayer is on Osek Zair (where §47A 52% BL deduction is barred). Default false. */
+  readonly zair?: boolean;
+  /** Whether the taxpayer meets the self-employed definition (minimum base applies). Default true. */
+  readonly selfEmployed?: boolean;
+  /** Fractional drift threshold triggering an amendment alert (default 0.15 = 15%). */
+  readonly driftThreshold?: number;
+  /** Current ISO date (YYYY-MM-DD) to check whether Dec 31 cash-basis window is still open. */
+  readonly asOfDate?: string;
+  /** Tax year being evaluated (inferred from asOfDate if provided). */
+  readonly taxYear?: number;
+}
+
+export interface BlAdvanceDriftResult {
+  readonly declaredAnnualBase: number;
+  readonly clampedDeclaredAnnualBase: number;
+  readonly projectedAnnualProfit: number;
+  /** Statutory annual BTL base after circular ITO §47A 52% National Insurance deduction. */
+  readonly expectedAnnualBase: number;
+  readonly recommendedMonthlyBase: number;
+  readonly driftAmount: number;
+  readonly driftRatio: number;
+  readonly driftPct: number;
+  readonly thresholdRatio: number;
+  /** True when |expectedAnnualBase - referenceDeclaredBase| / referenceDeclaredBase > threshold (default 15%). */
+  readonly alert: boolean;
+  readonly direction: "underpaying" | "overpaying" | "aligned";
+  readonly declaredBlDues: number;
+  readonly expectedBlDues: number;
+  readonly declaredTotalDues: number;
+  readonly expectedTotalDues: number;
+  /** Positive = estimated BTL + Health balance underpaid; negative = overpaid. */
+  readonly estimatedDuesShortfall: number;
+  /**
+   * ITO §47A 52% income-tax deduction is strictly CASH-BASIS: only National Insurance actually paid by Dec 31 of the tax year
+   * is deductible in that tax year. Underpaid BL settled next year after Form 1301 assessment loses the current-year deduction!
+   */
+  readonly section47ADeductionAtRisk: number;
+  /** True when underpaying > threshold and Dec 31 has not yet passed (actionable window to file תיקון מקדמות). */
+  readonly amendBeforeDec31Urgent: boolean;
+  /** Under-declared advances also cap BTL insurance replacement benefits ("גמלה חוסמת": reserve duty מילואים, maternity, work injury). */
+  readonly blockingBenefitsRisk: boolean;
+  readonly statute: string;
+}
+
+/**
+ * Check whether projected annual self-employment profit has drifted by >15% from the declared Bituach Leumi advance base,
+ * quantifying the ITO §47A 52% cash-basis deduction at risk if advances (`מקדמות`) are not amended and paid before Dec 31.
+ */
+export function blAdvanceDriftCheck(
+  declaredAnnualBase: number,
+  projectedAnnualProfit: number,
+  T: IlRates,
+  opts: BlAdvanceDriftOptions = {},
+): BlAdvanceDriftResult {
+  const zair = Boolean(opts.zair);
+  const selfEmployed = opts.selfEmployed ?? true;
+  const threshold = opts.driftThreshold ?? 0.15;
+  const minAnnual = selfEmployed ? T.blMinMonthly * 12 : 0;
+  const maxAnnual = T.blMaxMonthly * 12;
+  const redAnnual = T.blReducedMonthly * 12;
+
+  const clampedDeclared = Math.min(Math.max(Math.max(0, declaredAnnualBase), minAnnual), maxAnnual);
+  const expectedBase = blBaseOf(Math.max(0, projectedAnnualProfit), T, selfEmployed, !zair);
+
+  // Measure drift against raw positive declared base if provided, else clamped minimum base
+  const refBase = declaredAnnualBase > 0 ? declaredAnnualBase : clampedDeclared;
+  const driftAmount = r2(expectedBase - refBase);
+  const driftRatio = refBase > 0 ? Math.abs(expectedBase - refBase) / refBase : expectedBase > 0 ? 1 : 0;
+  const alert = driftRatio > threshold + 1e-9;
+  const direction: BlAdvanceDriftResult["direction"] =
+    Math.abs(expectedBase - refBase) <= 1 ? "aligned" : expectedBase > refBase ? "underpaying" : "overpaying";
+
+  const blOn = (b: number) =>
+    bands(b, [
+      [redAnnual, T.blRateReduced],
+      [null, T.blRateFull],
+    ]);
+  const healthOn = (b: number) =>
+    bands(b, [
+      [redAnnual, T.healthRateReduced],
+      [null, T.healthRateFull],
+    ]);
+
+  const declaredBl = r2(blOn(clampedDeclared));
+  const declaredHealth = r2(healthOn(clampedDeclared));
+  const expectedBl = r2(blOn(expectedBase));
+  const expectedHealth = r2(healthOn(expectedBase));
+
+  const blShortfall = Math.max(0, expectedBl - declaredBl);
+  const section47ADeductionAtRisk = zair ? 0 : r2(T.blDeductPct * blShortfall);
+
+  const taxYear = opts.taxYear ?? (opts.asOfDate ? +opts.asOfDate.slice(0, 4) : undefined);
+  const beforeYearEnd = !opts.asOfDate || !taxYear ? true : opts.asOfDate <= `${taxYear}-12-31`;
+
+  return {
+    declaredAnnualBase: r2(Math.max(0, declaredAnnualBase)),
+    clampedDeclaredAnnualBase: r2(clampedDeclared),
+    projectedAnnualProfit: r2(Math.max(0, projectedAnnualProfit)),
+    expectedAnnualBase: r2(expectedBase),
+    recommendedMonthlyBase: r2(expectedBase / 12),
+    driftAmount,
+    driftRatio: Math.round(driftRatio * 10000) / 10000,
+    driftPct: r2(driftRatio * 100),
+    thresholdRatio: threshold,
+    alert,
+    direction,
+    declaredBlDues: declaredBl,
+    expectedBlDues: expectedBl,
+    declaredTotalDues: r2(declaredBl + declaredHealth),
+    expectedTotalDues: r2(expectedBl + expectedHealth),
+    estimatedDuesShortfall: r2(expectedBl + expectedHealth - (declaredBl + declaredHealth)),
+    section47ADeductionAtRisk,
+    amendBeforeDec31Urgent: alert && direction === "underpaying" && beforeYearEnd,
+    blockingBenefitsRisk: direction === "underpaying" && expectedBase - clampedDeclared > 0,
+    statute: "ITO §47A (52% cash-basis BL deduction); National Insurance Regulations (Advance Payments)",
+  };
 }

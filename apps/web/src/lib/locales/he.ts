@@ -27,6 +27,7 @@ import integrity from "./parts/integrity.he.ts";
 import legal from "./parts/legal.he.ts";
 import charts from "./parts/charts.he.ts";
 import assets from "./parts/assets.he.ts";
+import cockpit from "./parts/cockpit.he.ts";
 export default {
   ...a,
   ...b,
@@ -56,6 +57,7 @@ export default {
   ...legal,
   ...charts,
   ...assets,
+  ...cockpit,
   "common.cancel": "ביטול",
   "common.save": "שמירה",
   "common.delete": "מחיקה",

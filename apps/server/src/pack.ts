@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { brokenSplits, zip, type ZipFile } from "@openbooks/core";
 import type { SplitsDoc, Txn } from "@openbooks/schema";
+import type { FilingReceipt } from "./fax.ts";
 
 export function chromePath(): string {
   return Bun.which("google-chrome-stable") ?? Bun.which("chromium") ?? Bun.which("chromium-browser") ?? "google-chrome";
@@ -77,7 +78,8 @@ export async function buildPack(opts: {
 /**
  * Reproducible Year-Close / Accountant Handoff Package (.zip):
  * Includes ALL statement files touching the year (PDF, CSV, JSON — never omitting payout CSVs), all proofs,
- * a complete CSV ledger, locked FX rates, tax form overrides, source coverage gaps, broken splits, and unresolved items.
+ * a complete CSV ledger, locked FX rates, tax form overrides, cryptographic filing transmission receipts,
+ * source coverage gaps, broken splits, and unresolved items.
  */
 export function buildClosePackage(opts: {
   dir: string;
@@ -102,6 +104,7 @@ export function buildClosePackage(opts: {
   formOverrides?: Record<string, unknown>;
   fxRates?: Record<string, unknown>;
   profile?: Record<string, unknown>;
+  filingReceipts?: readonly FilingReceipt[];
 }): Uint8Array {
   const { dir, entity, year } = opts;
   const y = String(year);
@@ -166,6 +169,12 @@ export function buildClosePackage(opts: {
     }
   }
 
+  // Immutable cryptographic filing receipts (e.g. Form 5472 / Form 7004 fax receipts)
+  const yearReceipts = (opts.filingReceipts ?? []).filter((r) => r.year === year);
+  if (yearReceipts.length > 0) {
+    files.push({ name: `filing-receipts-${year}.json`, data: enc.encode(JSON.stringify(yearReceipts, null, 2) + "\n") });
+  }
+
   const manifest = {
     schema: "openbooks-close-pack/v1",
     generatedAt: new Date().toISOString(),
@@ -187,6 +196,7 @@ export function buildClosePackage(opts: {
       uncategorizedCount: uncategorized.length,
       brokenSplits: broken,
     },
+    filingReceipts: yearReceipts,
     formOverrides: opts.formOverrides ?? {},
     fxRates: opts.fxRates ?? {},
     profile: opts.profile ?? {},
@@ -208,6 +218,7 @@ export function buildClosePackage(opts: {
       `Full calendar year covered: ${manifest.coverage.fullCalendarYear ? "YES" : "NO — check missing statements"}`,
       `Statements included (${includedStatements.length}): ${includedStatements.join(", ") || "none"}`,
       `Proofs included (${includedProofs.length}): ${includedProofs.join(", ") || "none"}`,
+      `Filing receipts sealed (${yearReceipts.length}): ${yearReceipts.map((r) => `${r.form} [${r.status}] sha256:${r.pdfSha256.slice(0, 12)}`).join(", ") || "none"}`,
       ``,
       `Reconciliation & Unresolved Items`,
       `---------------------------------`,

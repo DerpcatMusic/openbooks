@@ -3,6 +3,7 @@
 // lands on a weekend or legal holiday (dates.ts). Sources are in `source`; the 6-month extension to file (Form 4868 / 7004) never extends
 // the time to pay, and extended dates are listed as their own deadline.
 import type { CountryPack } from "@openbooks/core";
+import { wyomingAnnualLicenseFee } from "./compliance.ts";
 import { dueOn, iso } from "./dates.ts";
 import { usTrack } from "./entity.ts";
 import { usTable } from "./tables.ts";
@@ -17,7 +18,9 @@ export interface UsDeadlineFacts {
   state?: string;
   /** Formation date YYYY-MM-DD: Wyoming's annual report is due the first day of the anniversary month. */
   formed?: string;
-  /** The owner is a US person with foreign financial accounts over $10,000 combined at any time in the year before: FBAR. */
+  /** Assets physically located and employed in Wyoming for W.S. §17-29-209 license fee calculation ($60 minimum up to $300,000). */
+  wyomingAssetsUsd?: number;
+  /** The owner or domestic LLC is a US person (31 CFR §1010.350) with foreign financial accounts over $10,000 combined at any time in the year before: FBAR. */
   foreignAccountsOver10k?: boolean;
   /** llc-ccorp / s-corp: the legal form decides which Delaware fee applies (LLC annual tax June 1; corporation franchise tax March 1). */
   entityForm?: "llc" | "corporation";
@@ -237,17 +240,22 @@ export const usDeadlines = (y: number, f: UsDeadlineFacts): Deadline[] => {
       SRC.deCorp,
     );
   if (wy && track !== "individual") {
-    const m = f.formed && /^\d{4}-(\d{2})-/.test(f.formed) ? f.formed.slice(5, 7) : null;
-    if (m)
+    const m = f.formed && /^(\d{4})-(\d{2})-/.test(f.formed) ? /^(\d{4})-(\d{2})-/.exec(f.formed) : null;
+    // Wyoming annual report begins on the first anniversary year after formation (W.S. §17-29-209)
+    if (m && +m[1]! < y) {
+      const fee = wyomingAnnualLicenseFee(f.wyomingAssetsUsd ?? 0);
+      const feeLabelEn = f.wyomingAssetsUsd != null ? `$${fee.toFixed(2)}` : "minimum $60";
+      const feeLabelHe = f.wyomingAssetsUsd != null ? `${fee.toFixed(2)} דולר` : "מינימום 60 דולר";
       add(
-        `${y}-${m}-01`,
+        `${y}-${m[2]!}-01`,
         "wy.annual",
-        "Wyoming annual report and license tax (minimum $60), due the first day of the month the company was formed",
-        "דוח שנתי ואגרת רישיון בוויומינג (מינימום 60 דולר), בראשון לחודש שבו נוסדה החברה",
+        `Wyoming annual report and license tax (${feeLabelEn}; W.S. §17-29-209), due the first day of the formation anniversary month (+60 days delinquent dissolution)`,
+        `דוח שנתי ואגרת רישיון בוויומינג (${feeLabelHe}; W.S. §17-29-209), בראשון לחודש שבו נוסדה החברה (פירוק מנהלי בפיגור 60 יום)`,
         undefined,
         "https://wyobiz.wyo.gov",
         SRC.wy,
       );
+    }
   }
 
   if (f.foreignAccountsOver10k)

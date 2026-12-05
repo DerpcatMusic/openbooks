@@ -28,6 +28,7 @@ import integrity from "./parts/integrity.en.ts";
 import legal from "./parts/legal.en.ts";
 import charts from "./parts/charts.en.ts";
 import assets from "./parts/assets.en.ts";
+import cockpit from "./parts/cockpit.en.ts";
 export default {
   ...a,
   ...b,
@@ -57,6 +58,7 @@ export default {
   ...legal,
   ...charts,
   ...assets,
+  ...cockpit,
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.delete": "Delete",

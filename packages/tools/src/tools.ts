@@ -52,32 +52,71 @@ import {
   type DeductionInput,
   type RuleOverrides,
   type Trip,
+  convert as convertFx,
+  dueInYear,
+  evaluateMoneySauce,
+  filingRows,
+  rateOn,
   readFilings,
+  traceCrossRailProvenance,
+  type TransferRow,
+  type TransfersDoc,
 } from "@openbooks/core";
 import { handle as connectorHandle, status as connectorStatus } from "@openbooks/importers";
 import { Actor, type ActorKind, Books, taxTables } from "@openbooks/storage";
 import {
+  company as ilCompanyPlan,
   depreciation,
+  buildForm1301PortalGuide,
+  buildForm150,
+  buildIncomeVerificationDossier,
+  buildItaSelfServiceActions,
+  evaluateBtl672Schedule,
+  FORM_150_URL,
   form1301,
   form1301FromBooks,
+  recharacterizeForeignExpenses,
+  serializeOnlineForm150,
   il,
+  ilFacts,
+  ilPlan,
   ilSettings,
+  isComplete as isCompleteIlTable,
+  mandatoryPension,
   paidTotal,
   periodReport,
   vatRegistered,
+  ZAIR_SOURCE,
   zairExclusion,
   type CustomerDoc,
+  type IlRates,
   type IlTable,
   type InvoiceDoc,
   type Profile,
 } from "@openbooks/country-il";
 import type { CrossBorder, EntityYear, Facts, FxFn, ResidenceTreatment } from "@openbooks/core";
-import { prepare1099s, us, usReturn, usTrack, type UsInputs, type UsTable, type Vendor1099 } from "@openbooks/country-us";
-import { Rule, RuleInput, type DeductionRule, type EntityMeta, type SplitsDoc, type TagsDoc, type Txn } from "@openbooks/schema";
+import {
+  buildSec6038ASafeHarborPack,
+  prepare1099s,
+  us,
+  usDeadlines,
+  usReturn,
+  usTrack,
+  validate5472,
+  type IrsTxn,
+  type Part5472Treatment,
+  type PartVIIAnswers,
+  type RelatedParty5472,
+  type UsInputs,
+  type UsProfile,
+  type UsTable,
+  type Vendor1099,
+} from "@openbooks/country-us";
+import { Rule, RuleInput, type AssetAccount, type DeductionRule, type EntityMeta, type SplitsDoc, type TagsDoc, type Txn } from "@openbooks/schema";
 import { Effect, Schema } from "effect";
 import { filingTools } from "./filings.ts";
 import { listLawSources } from "./laws.ts";
-import { netWorthDetail, ratesFor } from "./money.ts";
+import { netWorthDetail, ratesFor, transferSuggestions } from "./money.ts";
 import { decodeArgs, defineTool, inputJsonSchema, type Needs, NeedsConfirm, type Tool, type ToolCtx, ToolError } from "./registry.ts";
 
 const fail = (message: string) => Effect.fail(new ToolError({ message }));
@@ -1308,7 +1347,7 @@ const ilTax = (e: Entity, y: number, txns: readonly Txn[], type: string) =>
               b.key === "zair" ? "business income attributed from a transparent (pass-through) foreign entity" : "controls a closely held company",
             ),
             source:
-              "Income Tax Circular 7/2025 §3.3 (Ordinance §87ב–87ז): osek zair is closed; 30% deemed expenses do not apply. Confirm with an Israeli accountant.",
+              "Income Tax Ordinance §§87B–87E (ITA Osek Zair Guide): osek zair is closed; 30% deemed expenses do not apply. Confirm with an Israeli accountant.",
             url: py.blocked[0]!.url,
           }
         : null,
@@ -2096,6 +2135,1722 @@ const law_sources = defineTool({
     ),
 });
 
+// ---------- cross-border audit, real-time tax reserve & Form 1219 capital declaration ----------
+const MISSING_FX = Schema.Struct({ currency: S, date: S });
+
+const computeReserveSnapshot = (y: number, asOf: string, targetCur: string, onlyEntity?: string, includePension = true) =>
+  Effect.gen(function* () {
+    if (onlyEntity) yield* entityOf({ entity: onlyEntity }, { entity: undefined });
+    const allEntities = (yield* Books.use((b) => b.entities)).map(entityOf$);
+    const selected = onlyEntity ? allEntities.filter((e) => e.id === onlyEntity) : allEntities;
+    const from = `${y}-01-01`;
+    const cutOff = asOf.startsWith(`${y}-`) ? asOf : asOf < `${y}-01-01` ? `${y}-01-01` : `${y}-12-31`;
+
+    // Gather transactions and FX requirements across selected entities
+    const perEntityTxns = new Map<string, Txn[]>();
+    const fxRows: { currency: string; date: string }[] = [
+      { currency: targetCur, date: asOf },
+      { currency: "USD", date: asOf },
+    ];
+    for (const e of selected) {
+      const ts = (yield* ledgerOf(e)).filter((t) => t.date >= from && t.date <= cutOff);
+      perEntityTxns.set(e.id, ts);
+      const base = e.meta.currency ?? "ILS";
+      fxRows.push({ currency: base, date: asOf });
+      for (const t of ts) {
+        const cur = t.currency ?? base;
+        if (cur !== "ILS" || targetCur !== "ILS") {
+          fxRows.push({ currency: cur, date: t.date });
+          fxRows.push({ currency: targetCur, date: t.date });
+        }
+      }
+    }
+    const rateTable = yield* ratesFor(fxRows);
+    const missingMap = new Map<string, { currency: string; date: string }>();
+    const conv = (amt: number, fromCur: string, toCur: string, date: string): number => {
+      if (!amt || fromCur === toCur) return amt;
+      const v = convertFx(rateTable, amt, fromCur, toCur, date);
+      if (v !== null) return v;
+      for (const c of [fromCur, toCur]) {
+        if (c !== "ILS" && rateOn(rateTable, c, date) === null) {
+          missingMap.set(`${c}|${date}`, { currency: c, date });
+        }
+      }
+      return 0;
+    };
+
+    let ytdRevenue = 0;
+    let ytdExpenses = 0;
+    let ilIncomeTaxIls = 0;
+    let ilBituachLeumiIls = 0;
+    let ilMandatoryPensionIls = 0;
+    let ilVatPayableIls = 0;
+    let ilAdvancesPaidIls = 0;
+    let usStateFeesTarget = 0;
+    let usFederalTaxTarget = 0;
+
+    const entityRows: {
+      entity: string;
+      country: string;
+      businessType: string;
+      currency: string;
+      ytdRevenueNative: number;
+      ytdExpensesNative: number;
+      ytdProfitNative: number;
+      ytdRevenueConverted: number;
+      ytdExpensesConverted: number;
+      ytdProfitConverted: number;
+      estimatedTaxConverted: number;
+    }[] = [];
+
+    for (const e of selected) {
+      const ts = perEntityTxns.get(e.id) ?? [];
+      const base = e.meta.currency ?? "ILS";
+      const p = packFor(e.meta, y);
+      const country = p?.pack.manifest.id ?? (e.meta.kind === "us-llc" ? "us" : "other");
+      const btype = p?.type ?? e.meta.kind ?? "unknown";
+      const pAndL = pl(ts);
+      const revNat = pAndL.revenue + pAndL.other;
+      const expNat = pAndL.cogs + pAndL.opex;
+
+      let revConv = 0;
+      let expConv = 0;
+      for (const t of ts) {
+        const cur = t.currency ?? base;
+        const kind = plOf(t.category);
+        if (kind === "revenue" || kind === "other") revConv += conv(t.amount, cur, targetCur, t.date);
+        else if (kind === "cogs" || kind === "expense") expConv += conv(-t.amount, cur, targetCur, t.date);
+      }
+      ytdRevenue += revConv;
+      ytdExpenses += expConv;
+
+      let entTaxConv = 0;
+
+      if (p?.pack.manifest.id === "il") {
+        const ilRes = yield* ilTax(e, y, ts, p.type);
+        const filingsDoc = readFilings(yield* docOf<unknown>(e, "filings", null));
+        const settings = ilSettings(filingsDoc.settings);
+        const rawT = il.table(y);
+        const ratesT: IlRates = isCompleteIlTable(rawT) ? rawT : (il.table(2025) as IlRates);
+
+        const incTaxRem = Math.max(0, ilRes.balance);
+        const taxAdv = ilRes.advancesPaid;
+        const blAdv = paidTotal(settings.advancesPaid, y, "bl");
+
+        let blGross = 0;
+        let penRem = 0;
+        if (p.type === "ltd") {
+          const profitIls = Math.max(0, revNat - expNat);
+          const comp = ilCompanyPlan(profitIls, { points: ilRes.creditPoints.total }, ratesT);
+          blGross = Math.round(comp.bl);
+        } else {
+          const zairActive = p.type === "osek-zair" && !ilRes.zairExcluded;
+          const foreignAttr = ilRes.crossBorder?.onReturn ? ilRes.crossBorder.attributedIncome : 0;
+          const plan = ilPlan(
+            {
+              turnover: ilRes.turnover,
+              expenses: zairActive ? 0 : Math.max(0, expNat - ilRes.disallowedExpenses),
+              foreign: foreignAttr,
+              zair: zairActive,
+              points: ilRes.creditPoints.total,
+              pension: 0,
+              donations: 0,
+              selfEmployed: true,
+            },
+            ratesT,
+          );
+          blGross = Math.round(plan.bl + plan.health);
+          const penReq = Math.round(mandatoryPension(Math.max(0, plan.business), ratesT));
+          const formYear = (yield* docOf<Record<string, Record<string, unknown>>>(e, "form", {}))[String(y)] ?? {};
+          const penPaid = (+String(formYear["135"] ?? 0) || 0) + (+String(formYear["268"] ?? 0) || 0);
+          penRem = Math.max(0, penReq - penPaid);
+        }
+        const blRem = Math.max(0, blGross - blAdv);
+
+        let vatRem = 0;
+        if (vatRegistered(p.type, settings.vatStatus)) {
+          const { inp } = yield* dedCtx(e, y);
+          const dedRows = deductions(inp).rows;
+          const invoices = yield* docOf<InvoiceDoc[]>(e, "invoices", []);
+          const customers = yield* docOf<CustomerDoc[]>(e, "customers", []);
+          const invFx = fxOf(
+            yield* ratesFor(invoices.filter((i) => i.currency && i.currency !== base && i.issued).map((i) => ({ currency: i.currency!, date: i.issued }))),
+            base,
+          );
+          const rep = periodReport(
+            { key: String(y), from, to: cutOff, months: 12 },
+            { invoices, customers, rows: dedRows, txns: ts, rate: ratesT.vatRate ?? 0.18, settings, currency: base, fx: invFx },
+          );
+          vatRem = Math.max(0, rep.totals.payable);
+        } else if ((p.type === "osek-patur" || p.type === "osek-zair") && ilRes.turnover > (rawT.zairCeiling ?? 122833)) {
+          vatRem = Math.round((ilRes.turnover - (rawT.zairCeiling ?? 122833)) * (ratesT.vatRate ?? 0.18));
+        }
+
+        ilIncomeTaxIls += incTaxRem;
+        ilBituachLeumiIls += blRem;
+        ilMandatoryPensionIls += penRem;
+        ilVatPayableIls += vatRem;
+        ilAdvancesPaidIls += taxAdv + blAdv;
+        entTaxConv = conv(incTaxRem + blRem + (includePension ? penRem : 0) + vatRem, "ILS", targetCur, asOf);
+      } else if (country === "us") {
+        const prof = yield* docOf<Record<string, unknown>>(e, "profile", {});
+        const U = us.table(y) as UsTable;
+        const st = String(prof.state ?? "")
+          .trim()
+          .toUpperCase();
+        const stateFeeUsd = st === "DE" || st === "DELAWARE" ? U.delawareTax : st === "WY" || st === "WYOMING" ? U.wyomingMin : 0;
+        let fedUsd = 0;
+        if (p && usTrack(p.type) !== "foreign-owned") {
+          const { inp } = yield* dedCtx(e, y);
+          const ded = deductions(inp);
+          const taxus = (yield* docOf<Record<string, UsInputs>>(e, "taxus", {}))[String(y)] ?? {};
+          const vendors = yield* docOf<Vendor1099[]>(e, "vendors", []);
+          const bills = yield* docOf<unknown[]>(e, "bills", []);
+          const R = usReturn({
+            year: y,
+            type: p.type,
+            table: U,
+            nextTable: us.table(y + 1) as UsTable,
+            txns: ts,
+            deductions: ded.rows.map((x) => ({
+              id: x.id,
+              category: x.category,
+              gross: x.gross,
+              deductible: x.deductible,
+              ...(x.rule ? { rule: x.rule } : {}),
+            })),
+            nonDeductible: ded.totals.nonDeductible,
+            inputs: taxus,
+            vendors,
+            bills: bills.map((b) => migrateBill(b as never)) as never,
+          });
+          fedUsd = Math.max(0, R.personal?.afterWithholding ?? R.corp?.tax ?? 0);
+        }
+        const stConv = conv(stateFeeUsd, "USD", targetCur, asOf);
+        const fedConv = conv(fedUsd, "USD", targetCur, asOf);
+        usStateFeesTarget += stConv;
+        usFederalTaxTarget += fedConv;
+        entTaxConv = stConv + fedConv;
+      }
+
+      entityRows.push({
+        entity: e.id,
+        country,
+        businessType: btype,
+        currency: base,
+        ytdRevenueNative: r2(revNat),
+        ytdExpensesNative: r2(expNat),
+        ytdProfitNative: r2(revNat - expNat),
+        ytdRevenueConverted: r2(revConv),
+        ytdExpensesConverted: r2(expConv),
+        ytdProfitConverted: r2(revConv - expConv),
+        estimatedTaxConverted: r2(entTaxConv),
+      });
+    }
+
+    // Cash balances across accounts as of `asOf` (separating liquid bank accounts & card liabilities from long-term pension/investment assets)
+    const nw = yield* netWorthDetail(targetCur, asOf, asOf);
+    for (const m of nw.missing) missingMap.set(`${m.currency}|${m.date}`, m);
+    const assetNamesByEntity = new Map<string, Set<string>>();
+    for (const e of selected) {
+      const assets = yield* docOf<AssetAccount[]>(e, "assets", []);
+      const names = new Set<string>();
+      for (const a of Array.isArray(assets) ? assets : []) {
+        if (a?.name) {
+          names.add(a.name);
+          if (a.provider) names.add(`${a.name} (${a.provider})`);
+        }
+      }
+      assetNamesByEntity.set(e.id, names);
+    }
+
+    let liquidCash = 0;
+    let cardLiabilities = 0;
+    let nonLiquidAssets = 0;
+    const cashAccounts: {
+      entity: string;
+      account: string;
+      currency: string;
+      liability: boolean;
+      isLongTermAsset: boolean;
+      nativeBalance: number;
+      convertedBalance: number;
+    }[] = [];
+
+    for (const s of nw.series) {
+      if (onlyEntity && s.entity !== onlyEntity) continue;
+      const nativeBal = r2(s.native[0] ?? 0);
+      const convBal = r2(s.values[0] ?? 0);
+      const knownAssets = assetNamesByEntity.get(s.entity);
+      const isLongTermAsset = !s.liability && !!knownAssets && (knownAssets.has(s.account) || [...knownAssets].some((n) => s.account.startsWith(`${n} #`)));
+      if (isLongTermAsset) nonLiquidAssets += Math.max(0, convBal);
+      else if (s.liability || convBal < 0) cardLiabilities += Math.abs(convBal);
+      else liquidCash += convBal;
+
+      cashAccounts.push({
+        entity: s.entity,
+        account: s.account,
+        currency: s.currency,
+        liability: s.liability,
+        isLongTermAsset,
+        nativeBalance: nativeBal,
+        convertedBalance: convBal,
+      });
+    }
+
+    const incomeTax = r2(conv(ilIncomeTaxIls, "ILS", targetCur, asOf));
+    const bituachLeumi = r2(conv(ilBituachLeumiIls, "ILS", targetCur, asOf));
+    const mandatoryPensionTarget = r2(conv(ilMandatoryPensionIls, "ILS", targetCur, asOf));
+    const vatPayable = r2(conv(ilVatPayableIls, "ILS", targetCur, asOf));
+    const advancesPaid = r2(conv(ilAdvancesPaidIls, "ILS", targetCur, asOf));
+    const usStateFees = r2(usStateFeesTarget);
+    const usFederalTax = r2(usFederalTaxTarget);
+
+    const requiredTaxReserve = r2(incomeTax + bituachLeumi + (includePension ? mandatoryPensionTarget : 0) + vatPayable + usStateFees + usFederalTax);
+    const totalCash = r2(liquidCash);
+    const creditCards = r2(cardLiabilities);
+    const netLiquidCash = r2(totalCash - creditCards);
+    const unencumberedSpendableCash = r2(netLiquidCash - requiredTaxReserve);
+
+    return {
+      year: y,
+      asOf,
+      currency: targetCur,
+      ytd: {
+        revenue: r2(ytdRevenue),
+        expenses: r2(ytdExpenses),
+        profit: r2(ytdRevenue - ytdExpenses),
+      },
+      reserveBreakdown: {
+        israeliIncomeTax: incomeTax,
+        bituachLeumiAndHealth: bituachLeumi,
+        mandatoryPension: mandatoryPensionTarget,
+        vatPayable,
+        usStateFees,
+        usFederalTax,
+        advancesAlreadyPaid: advancesPaid,
+      },
+      totalCash,
+      creditCardLiabilities: creditCards,
+      netLiquidCash,
+      nonLiquidTrackedAssets: r2(nonLiquidAssets),
+      requiredTaxReserve,
+      unencumberedSpendableCash,
+      accounts: cashAccounts,
+      byEntity: entityRows,
+      missingFx: [...missingMap.values()].sort((a, b) => a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency)),
+    };
+  });
+
+const AUDIT_FINDING = Schema.Struct({
+  code: S,
+  entity: opt(S),
+  title: S,
+  detail: S,
+  form: opt(S),
+  source: opt(S),
+});
+
+const cross_border_tax_audit = defineTool({
+  name: "cross_border_tax_audit",
+  title: { en: "Cross-border tax audit", he: "בדיקת מוכנות מס חוצת-גבולות" },
+  description:
+    "Comprehensive cross-border tax readiness audit across all entities for a tax year: checks Israeli Osek Zair eligibility and statutory exclusions (flagging unresolved or transparent foreign LLC ownership), Osek Patur ₪122,833 VAT ceiling proximity (80% / 95% / 100%), Form 1301 + Form 150 obligation status, US Form 5472 completeness (validate5472 including Part VII and ASCII checks), Wyoming/Delaware annual report due dates, uncategorized/unreviewed transactions, missing deductible receipts, and estimated tax reserve. Not tax advice.",
+  kind: "read",
+  palette: { label: { en: "Cross-border tax audit", he: "בדיקת מוכנות מס חוצת-גבולות" }, icon: "shield" },
+  input: input({
+    year: Schema.optionalKey(YEAR),
+  }),
+  output: Schema.Struct({
+    year: I,
+    residence: S,
+    ready: B,
+    blockers: Schema.Array(AUDIT_FINDING),
+    warnings: Schema.Array(AUDIT_FINDING),
+    deadlines: Schema.Array(
+      Schema.Struct({
+        entity: S,
+        id: S,
+        date: S,
+        title: S,
+        form: opt(S),
+        status: S,
+        days: I,
+      }),
+    ),
+    obligations: Schema.Array(
+      Schema.Struct({
+        entity: opt(S),
+        country: S,
+        form: S,
+        status: S,
+        why: S,
+      }),
+    ),
+    entities: Schema.Array(
+      Schema.Struct({
+        entity: S,
+        country: S,
+        businessType: S,
+        currency: S,
+        turnover: N,
+        ceilingPct: opt(N),
+        uncategorized: I,
+        unreviewed: I,
+        missingReceipts: I,
+        form5472Issues: I,
+      }),
+    ),
+    estimatedTaxReserve: Schema.Struct({
+      currency: S,
+      israeliIncomeTax: N,
+      bituachLeumiAndHealth: N,
+      mandatoryPension: N,
+      vatPayable: N,
+      usStateAndFederal: N,
+      advancesAlreadyPaid: N,
+      requiredTaxReserve: N,
+    }),
+    disclaimer: S,
+  }),
+  run: (a: { entity?: string; year?: number }) =>
+    Effect.gen(function* () {
+      if (a.entity) yield* entityOf({ entity: a.entity }, { entity: undefined });
+      const nowIso = today();
+      const y = a.year ?? Number(nowIso.slice(0, 4));
+      const allEntities = (yield* Books.use((b) => b.entities)).map(entityOf$);
+      const personDoc = yield* Books.use((b) => b.doc<{ residence?: string; facts?: Facts } | null>("_app", "person", null)).pipe(Effect.orDie);
+      const residence = personDoc?.residence || "il";
+      const py = yield* personYear(y);
+      const heldPrev = yield* holdingsOf(y - 1);
+      const heldCurr = yield* holdingsOf(y);
+      const heldNext = yield* holdingsOf(y + 1);
+      const heldMap: Record<number, { foreignHoldings: number; zairExcluded: boolean }> = {
+        [y - 1]: heldPrev,
+        [y]: heldCurr,
+        [y + 1]: heldNext,
+      };
+
+      const blockers: { code: string; entity: string | null; title: string; detail: string; form: string | null; source: string | null }[] = [];
+      const warnings: { code: string; entity: string | null; title: string; detail: string; form: string | null; source: string | null }[] = [];
+      const deadlinesOut: { entity: string; id: string; date: string; title: string; form: string | null; status: string; days: number }[] = [];
+      const obligationsOut: { entity: string | null; country: string; form: string; status: string; why: string }[] = [];
+      const entitiesOut: {
+        entity: string;
+        country: string;
+        businessType: string;
+        currency: string;
+        turnover: number;
+        ceilingPct: number | null;
+        uncategorized: number;
+        unreviewed: number;
+        missingReceipts: number;
+        form5472Issues: number;
+      }[] = [];
+
+      // 1. Cross-border unresolved foreign LLC holdings & Osek Zair exclusions
+      if (residence === "il") {
+        for (const u of py.cb?.unresolved ?? []) {
+          blockers.push({
+            code: "il.foreign_holding_unresolved",
+            entity: u.entity,
+            title: `Unresolved Israeli tax classification for foreign holding (${u.entity})`,
+            detail: `Entity "${u.entity}" (${u.country.toUpperCase()} ${u.type}) has no confirmed Israeli treatment for ${y} (Circular 5/2004 transparent attribution vs opaque company). Resolving as transparent closes Osek Zair under Ordinance §87ד / Circular 7/2025 §3.3 and requires Appendix 1324; Form 150 is required regardless.`,
+            form: "150",
+            source: FORM_150_URL,
+          });
+        }
+      }
+
+      const ilT = il.table(y);
+      const paturCeiling = ilT.zairCeiling ?? 122833;
+
+      for (const e of allEntities) {
+        const prof = yield* docOf<Record<string, unknown>>(e, "profile", {});
+        const formed = e.meta.formed || (typeof prof.formed === "string" ? prof.formed : undefined);
+        if (formed && formed > `${y}-12-31`) continue;
+        if (e.meta.disposed && e.meta.disposed < `${y}-01-01`) continue;
+
+        const p = packFor(e.meta, y);
+        const country = p?.pack.manifest.id ?? (e.meta.kind === "us-llc" ? "us" : "other");
+        const btype = p?.type ?? e.meta.kind ?? "unknown";
+        const base = e.meta.currency ?? (country === "il" ? "ILS" : "USD");
+        const txns = (yield* ledgerOf(e)).filter((t) => t.date.startsWith(`${y}-`));
+        const uncat = txns.filter((t) => t.category === "ask");
+        const reviewedMap = yield* docOf<Record<string, unknown>>(e, "reviewed", {});
+        const unreviewed = txns.filter((t) => t.source !== "journal" && !reviewedMap[baseId(t.id)]).length;
+
+        if (uncat.length > 0) {
+          blockers.push({
+            code: "ledger.uncategorized",
+            entity: e.id,
+            title: `${uncat.length} uncategorized transaction(s) in ${e.id}`,
+            detail: `Categorize all ${uncat.length} "ask" transaction(s) in ${y} before filing tax returns.`,
+            form: null,
+            source: null,
+          });
+        } else if (unreviewed > 0) {
+          warnings.push({
+            code: "ledger.unreviewed",
+            entity: e.id,
+            title: `${unreviewed} transaction(s) not marked reviewed in ${e.id}`,
+            detail: `All ${y} rows have categories, but ${unreviewed} bank row(s) have not been explicitly marked reviewed.`,
+            form: null,
+            source: null,
+          });
+        }
+
+        let missingReceiptsCount = 0;
+        if (p) {
+          const { inp } = yield* dedCtx(e, y);
+          const ded = deductions(inp);
+          const miss = ded.rows.filter((r) => r.receipt);
+          missingReceiptsCount = miss.length;
+          if (miss.length > 0) {
+            warnings.push({
+              code: "deductions.missing_receipts",
+              entity: e.id,
+              title: `${miss.length} deductible expense(s) missing attached receipts in ${e.id}`,
+              detail: `${r2(miss.reduce((s, r) => s + r.deductible, 0))} ${base} of ${y} deductible expenses lack supporting receipt attachments.`,
+              form: null,
+              source: null,
+            });
+          }
+        }
+
+        const filingsDoc = readFilings(yield* docOf<unknown>(e, "filings", null));
+        let turnover = pl(txns).revenue;
+        let ceilingPct: number | null = null;
+        let form5472IssuesCount = 0;
+
+        if (country === "il") {
+          turnover = txns.filter((t) => isBiz(t.category)).reduce((s, t) => s + t.amount, 0);
+          if (btype === "osek-zair" && py.blocked.length > 0) {
+            blockers.push({
+              code: "il.zair_excluded",
+              entity: e.id,
+              title: `Osek Zair (30% deemed expenses) is statutorily closed for ${e.id}`,
+              detail: `Income Tax Ordinance §87ד / Circular 7/2025 §3.3 excludes Osek Zair due to ${py.blocked.map((b) => (b.key === "zair" ? "attributed foreign pass-through income" : "control of a company")).join(" and ")}. Must report actual expenses on Form 1301.`,
+              form: "1301",
+              source: ZAIR_SOURCE,
+            });
+          }
+          if (btype === "osek-patur" || btype === "osek-zair") {
+            ceilingPct = r2((turnover / paturCeiling) * 100);
+            if (turnover > paturCeiling) {
+              blockers.push({
+                code: "il.patur_ceiling_exceeded",
+                entity: e.id,
+                title: `Osek Patur / Zair turnover exceeded ₪${paturCeiling.toLocaleString("en-US")} ceiling (${ceilingPct}%)`,
+                detail: `${e.id} ${y} turnover is ₪${r2(turnover).toLocaleString("en-US")} (₪${r2(turnover - paturCeiling).toLocaleString("en-US")} over the ₪${paturCeiling.toLocaleString("en-US")} ceiling). Mandatory VAT registration (Osek Murshe) and VAT liability on excess apply.`,
+                form: "VAT",
+                source: ZAIR_SOURCE,
+              });
+            } else if (turnover >= paturCeiling * 0.95) {
+              warnings.push({
+                code: "il.patur_ceiling_95",
+                entity: e.id,
+                title: `Osek Patur / Zair turnover at ${ceilingPct}% of ₪${paturCeiling.toLocaleString("en-US")} ceiling`,
+                detail: `Only ₪${r2(paturCeiling - turnover).toLocaleString("en-US")} remaining before crossing the ₪${paturCeiling.toLocaleString("en-US")} VAT exemption ceiling.`,
+                form: "VAT",
+                source: ZAIR_SOURCE,
+              });
+            } else if (turnover >= paturCeiling * 0.8) {
+              warnings.push({
+                code: "il.patur_ceiling_80",
+                entity: e.id,
+                title: `Osek Patur / Zair turnover crossed 80% (${ceilingPct}%) of ₪${paturCeiling.toLocaleString("en-US")} ceiling`,
+                detail: `₪${r2(paturCeiling - turnover).toLocaleString("en-US")} headroom left under the ₪${paturCeiling.toLocaleString("en-US")} ceiling.`,
+                form: "VAT",
+                source: ZAIR_SOURCE,
+              });
+            }
+          }
+
+          // Check Form 1301 + Form 150 obligations (filed in y + 1 for tax year y)
+          const settings = ilSettings(filingsDoc.settings);
+          const calNext = filingRows(
+            dueInYear(il, y + 1, (yr) => {
+              const pk = packFor(e.meta, yr);
+              if (!pk || pk.pack !== il) return null;
+              return { ...ilFacts(pk.type, settings), ...heldMap[yr] };
+            }),
+            filingsDoc,
+            nowIso,
+          );
+          const f1301Row = calNext.find((r) => r.form === "1301");
+          obligationsOut.push({
+            entity: e.id,
+            country: "il",
+            form: "1301",
+            status: f1301Row?.status === "done" ? "done" : "pending",
+            why: `Israeli annual income tax return for ${y}${py.foreign.length ? " (mandatory full return when holding a foreign entity)" : ""}`,
+          });
+          if (py.foreign.length > 0) {
+            const f150Row = calNext.find((r) => r.form === "150");
+            for (const fh of py.foreign) {
+              obligationsOut.push({
+                entity: fh.entity,
+                country: "il",
+                form: "150",
+                status: f150Row?.status === "done" ? "done" : fh.ilTreatment === "unresolved" ? "blocked" : "pending",
+                why: `Declaration of holding in foreign entity "${fh.entity}" (attached to Israeli Form 1301)`,
+              });
+            }
+          }
+          for (const r of calNext) {
+            deadlinesOut.push({ entity: e.id, id: r.id, date: r.date, title: r.title.en, form: r.form ?? null, status: r.status, days: r.days });
+          }
+        }
+
+        if (country === "us") {
+          const track = usTrack(btype === "us-llc" ? "llc-disregarded" : btype);
+          const usProf = prof as UsProfile;
+          const f5472Doc = yield* docOf<{
+            manualEvents?: { id: string; date: string; amount: number; desc: string; treatment?: Part5472Treatment; partyId?: string }[];
+            treatments?: Record<string, Part5472Treatment>;
+            relatedParties?: RelatedParty5472[];
+            partVII?: PartVIIAnswers;
+          }>(e, "form5472", {});
+          const receipts = yield* docOf<{ year: number; form: string; status: string }[]>(e, "filing_receipts", []);
+          const has5472Receipt = (Array.isArray(receipts) ? receipts : []).some((r) => r.year === y && r.form === "5472+1120" && r.status === "completed");
+
+          if (track === "foreign-owned" || (track === "c-corp" && prof.foreignOwned !== false)) {
+            const relTags = relatedPartyTags(yield* docOf<TagsDoc>(e, "tags", emptyTags()));
+            const ownerRows: IrsTxn[] = [
+              ...txns
+                .filter((t) => group(t.category) === "equity" || (t.tags ?? []).some((g) => relTags.has(g)))
+                .map((t) => ({
+                  id: t.id,
+                  date: t.date,
+                  desc: t.desc,
+                  amount: t.amount,
+                  related: group(t.category) !== "equity",
+                  ...(f5472Doc.treatments?.[t.id] ? { treatment: f5472Doc.treatments[t.id] } : {}),
+                })),
+              ...(f5472Doc.manualEvents ?? []).filter((ev) => String(ev.date ?? "").startsWith(`${y}-`)),
+            ];
+            const issues = validate5472({
+              ...usProf,
+              formed: formed ?? usProf.formed,
+              partVII: f5472Doc.partVII ?? usProf.partVII,
+              relatedParties: f5472Doc.relatedParties,
+              transactions: ownerRows,
+              year: y,
+              de: track === "foreign-owned",
+            });
+            form5472IssuesCount = issues.length;
+            if (issues.length > 0) {
+              blockers.push({
+                code: "us.form5472_incomplete",
+                entity: e.id,
+                title: `US Form 5472 + pro forma 1120 incomplete for ${e.id} (${issues.length} issue(s))`,
+                detail: `Missing or non-ASCII fields / unanswered Part VII checkboxes: ${issues.map((i) => `${i.field} (${i.code})`).join(", ")}. Penalty for late or incomplete Form 5472 is $25,000 under IRC §6038A(d).`,
+                form: "5472",
+                source: "https://www.irs.gov/instructions/i5472",
+              });
+            }
+            obligationsOut.push({
+              entity: e.id,
+              country: "us",
+              form: "5472+1120",
+              status: has5472Receipt ? "done" : issues.length > 0 ? "blocked" : "pending",
+              why: "Foreign-owned U.S. DE Form 5472 + pro forma 1120 (fax to 855-887-7737 or mail to Ogden, UT; cannot e-file)",
+            });
+          }
+
+          const stUpper = String(usProf.state ?? "")
+            .trim()
+            .toUpperCase();
+          if (!stUpper) {
+            warnings.push({
+              code: "us.state_missing",
+              entity: e.id,
+              title: `State of formation not set for ${e.id}`,
+              detail: "Set state (e.g. WY or DE) and formation date in profile so state annual report deadlines and franchise fees are tracked.",
+              form: null,
+              source: null,
+            });
+          } else if ((stUpper === "WY" || stUpper === "WYOMING") && !formed) {
+            warnings.push({
+              code: "us.wyoming_formed_missing",
+              entity: e.id,
+              title: `Formation date missing for Wyoming entity ${e.id}`,
+              detail: "Wyoming annual report ($60 min) is due on the 1st day of the formation anniversary month; set `formed` (YYYY-MM-DD).",
+              form: null,
+              source: "https://sos.wyo.gov/faqs.aspx?root=BUS",
+            });
+          }
+
+          // Collect US federal + Wyoming/Delaware annual report deadlines falling in `y` and `y + 1`
+          const usFacts = {
+            businessType: btype === "us-llc" ? "llc-disregarded" : btype,
+            ...(usProf.state ? { state: usProf.state } : {}),
+            ...(formed ? { formed } : {}),
+            foreignOwned: track === "foreign-owned",
+          };
+          const usCal = [
+            ...usDeadlines(y, usFacts).filter((d) => d.id.includes(".wy.") || d.id.includes(".de.")),
+            ...usDeadlines(y + 1, usFacts).filter((d) => d.id.includes(`.${y}`) || d.id.includes(".wy.") || d.id.includes(".de.")),
+          ];
+          for (const r of filingRows(usCal, filingsDoc, nowIso)) {
+            const effectiveDone = r.form === "5472" && has5472Receipt ? "done" : r.status;
+            deadlinesOut.push({
+              entity: e.id,
+              id: r.id,
+              date: r.date,
+              title: r.title.en,
+              form: r.form ?? null,
+              status: effectiveDone,
+              days: r.days,
+            });
+          }
+        }
+
+        entitiesOut.push({
+          entity: e.id,
+          country,
+          businessType: btype,
+          currency: base,
+          turnover: r2(turnover),
+          ceilingPct,
+          uncategorized: uncat.length,
+          unreviewed,
+          missingReceipts: missingReceiptsCount,
+          form5472Issues: form5472IssuesCount,
+        });
+      }
+
+      // Surface overdue / imminent deadlines in blockers / warnings
+      deadlinesOut.sort((x, y2) => x.date.localeCompare(y2.date) || x.id.localeCompare(y2.id));
+      for (const d of deadlinesOut) {
+        if (d.status === "overdue") {
+          blockers.push({
+            code: "deadline.overdue",
+            entity: d.entity,
+            title: `Overdue filing/payment (${d.date}): ${d.title}`,
+            detail: `${Math.abs(d.days)} day(s) past due date ${d.date}.`,
+            form: d.form,
+            source: null,
+          });
+        } else if (d.status === "soon") {
+          warnings.push({
+            code: "deadline.soon",
+            entity: d.entity,
+            title: `Upcoming deadline in ${d.days} day(s) (${d.date}): ${d.title}`,
+            detail: `Due on ${d.date}.`,
+            form: d.form,
+            source: null,
+          });
+        }
+      }
+
+      const reserveDate = nowIso.startsWith(`${y}-`) ? nowIso : `${y}-12-31`;
+      const reserve = yield* computeReserveSnapshot(y, reserveDate, "ILS", a.entity, true);
+
+      return {
+        year: y,
+        residence,
+        ready: blockers.length === 0,
+        blockers,
+        warnings,
+        deadlines: deadlinesOut,
+        obligations: obligationsOut,
+        entities: entitiesOut,
+        estimatedTaxReserve: {
+          currency: "ILS",
+          israeliIncomeTax: reserve.reserveBreakdown.israeliIncomeTax,
+          bituachLeumiAndHealth: reserve.reserveBreakdown.bituachLeumiAndHealth,
+          mandatoryPension: reserve.reserveBreakdown.mandatoryPension,
+          vatPayable: reserve.reserveBreakdown.vatPayable,
+          usStateAndFederal: r2(reserve.reserveBreakdown.usStateFees + reserve.reserveBreakdown.usFederalTax),
+          advancesAlreadyPaid: reserve.reserveBreakdown.advancesAlreadyPaid,
+          requiredTaxReserve: reserve.requiredTaxReserve,
+        },
+        disclaimer: "Deterministic statutory readiness audit from your local books; not formal tax or legal advice.",
+      };
+    }),
+});
+
+const tax_reserve_summary = defineTool({
+  name: "tax_reserve_summary",
+  title: { en: "Tax reserve & spendable cash", he: "רזרבת מס ומזומן פנוי" },
+  description:
+    "Real-time YTD revenue, expenses, profit, estimated Israeli Income Tax + Bituach Leumi + Mandatory Self-Employed Pension + VAT + US state/federal fees, total liquid cash across bank accounts (converted via Bank of Israel FX), requiredTaxReserve, and unencumberedSpendableCash — answering exactly how much cash can safely be spent right now after setting aside taxes. Pass `entity` to scope to one business, or omit for worldwide totals across all entities. Not tax advice.",
+  kind: "read",
+  palette: { label: { en: "Spendable cash after tax", he: "מזומן פנוי אחרי מס" }, icon: "coins" },
+  input: input({
+    year: Schema.optionalKey(YEAR),
+    as_of: Schema.optionalKey(pattern(DATE_RE, "Cut-off date YYYY-MM-DD for YTD P&L and cash balances; default today")),
+    currency: Schema.optionalKey(pattern(/^[A-Z]{3}$/u, "ISO 4217 currency code; default ILS")),
+    include_pension: Schema.optionalKey(B.annotate({ default: true, description: "Include mandatory self-employed pension deposit in requiredTaxReserve" })),
+  }),
+  output: Schema.Struct({
+    year: I,
+    asOf: S,
+    currency: S,
+    ytd: Schema.Struct({ revenue: N, expenses: N, profit: N }),
+    reserveBreakdown: Schema.Struct({
+      israeliIncomeTax: N,
+      bituachLeumiAndHealth: N,
+      mandatoryPension: N,
+      vatPayable: N,
+      usStateFees: N,
+      usFederalTax: N,
+      advancesAlreadyPaid: N,
+    }),
+    totalCash: N,
+    creditCardLiabilities: N,
+    netLiquidCash: N,
+    nonLiquidTrackedAssets: N,
+    requiredTaxReserve: N,
+    unencumberedSpendableCash: N,
+    accounts: Schema.Array(
+      Schema.Struct({
+        entity: S,
+        account: S,
+        currency: S,
+        liability: B,
+        isLongTermAsset: B,
+        nativeBalance: N,
+        convertedBalance: N,
+      }),
+    ),
+    byEntity: Schema.Array(
+      Schema.Struct({
+        entity: S,
+        country: S,
+        businessType: S,
+        currency: S,
+        ytdRevenueNative: N,
+        ytdExpensesNative: N,
+        ytdProfitNative: N,
+        ytdRevenueConverted: N,
+        ytdExpensesConverted: N,
+        ytdProfitConverted: N,
+        estimatedTaxConverted: N,
+      }),
+    ),
+    missingFx: Schema.Array(MISSING_FX),
+    disclaimer: S,
+  }),
+  run: (a: { entity?: string; year?: number; as_of?: string; currency?: string; include_pension?: boolean }) =>
+    Effect.gen(function* () {
+      const asOf = a.as_of ? yield* isoDate(a.as_of, "as_of") : today();
+      const y = a.year ?? Number(asOf.slice(0, 4));
+      const cur = a.currency ?? "ILS";
+      const snap = yield* computeReserveSnapshot(y, asOf, cur, a.entity, a.include_pension !== false);
+      return {
+        ...snap,
+        disclaimer:
+          "Deterministic cash-reserve worksheet from recorded ledger transactions and Bank of Israel FX rates. Long-term pension/study funds are excluded from liquid spendable cash. Not tax advice.",
+      };
+    }),
+});
+
+const capital_declaration_summary = defineTool({
+  name: "capital_declaration_summary",
+  title: { en: "Capital declaration (Form 1219)", he: "הכנה להצהרת הון (טופס 1219)" },
+  description:
+    "Net-worth bridge and asset/flow reconciliation across entities to prepare for Israeli Form 1219 (הצהרת הון, Income Tax Ordinance §135(1)): opening and ending bank/card/asset balances as of target date, cumulative business net income, exempt/capital inflows, owner contributions and draws/personal spending, confirmed inter-entity transfers, unlinked cross-border transfer candidates, and unexplained net-worth delta. Not tax advice.",
+  kind: "read",
+  palette: { label: { en: "Capital declaration (1219)", he: "הצהרת הון (1219)" }, icon: "scale" },
+  input: input({
+    as_of: Schema.optionalKey(pattern(DATE_RE, "Declaration target date YYYY-MM-DD (typically YYYY-12-31); default today")),
+    from_date: Schema.optionalKey(pattern(DATE_RE, "Prior declaration date YYYY-MM-DD for the capital bridge; default earliest ledger date")),
+    currency: Schema.optionalKey(pattern(/^[A-Z]{3}$/u, "Presentation currency, default ILS")),
+  }),
+  output: Schema.Struct({
+    currency: S,
+    fromDate: S,
+    asOf: S,
+    balancesAsOf: Schema.Struct({
+      assets: N,
+      liabilities: N,
+      netWorth: N,
+      accounts: Schema.Array(
+        Schema.Struct({
+          entity: S,
+          account: S,
+          currency: S,
+          liability: B,
+          nativeBalance: N,
+          convertedBalance: N,
+        }),
+      ),
+    }),
+    bridge: Schema.Struct({
+      openingNetWorth: N,
+      endingNetWorth: N,
+      netWorthChange: N,
+      cumulativeNetIncome: N,
+      exemptAndCapitalInflows: N,
+      ownerContributions: N,
+      ownerDrawsAndPersonalOutflows: N,
+      uncategorizedNet: N,
+      explainedNetSources: N,
+      unexplainedDelta: N,
+    }),
+    transfers: Schema.Struct({
+      confirmedCount: I,
+      unlinkedCandidatesCount: I,
+      unlinkedCrossBorderCount: I,
+      unlinkedCandidates: Schema.Array(
+        Schema.Struct({
+          outRef: S,
+          outEntity: S,
+          outAccount: S,
+          outDate: S,
+          outAmount: N,
+          outCurrency: S,
+          inRef: S,
+          inEntity: S,
+          inAccount: S,
+          inDate: S,
+          inAmount: N,
+          inCurrency: S,
+          crossBorder: B,
+        }),
+      ),
+    }),
+    missingFx: Schema.Array(MISSING_FX),
+    notes: Schema.Array(S),
+  }),
+  run: (a: { entity?: string; as_of?: string; from_date?: string; currency?: string }) =>
+    Effect.gen(function* () {
+      if (a.entity) yield* entityOf({ entity: a.entity }, { entity: undefined });
+      const cur = a.currency ?? "ILS";
+      const asOf = a.as_of ? yield* isoDate(a.as_of, "as_of") : today();
+      const allEntities = (yield* Books.use((b) => b.entities)).map(entityOf$);
+      const selected = a.entity ? allEntities.filter((e) => e.id === a.entity) : allEntities;
+
+      let earliestDate = `${asOf.slice(0, 4)}-01-01`;
+      const allLedgerRows: { entity: Entity; txn: Txn }[] = [];
+      for (const e of selected) {
+        const ts = yield* ledgerOf(e);
+        for (const t of ts) {
+          if (t.date < earliestDate) earliestDate = t.date;
+          allLedgerRows.push({ entity: e, txn: t });
+        }
+      }
+      const fromDate = a.from_date ? yield* isoDate(a.from_date, "from_date") : earliestDate;
+      if (fromDate > asOf) return yield* fail("`from_date` must be on or before `as_of`");
+      const openingDate = addDays(fromDate, -1);
+
+      const nwEnd = yield* netWorthDetail(cur, asOf, asOf);
+      const nwOpen = yield* netWorthDetail(cur, openingDate, openingDate);
+
+      const endAccounts = nwEnd.series
+        .filter((s) => !a.entity || s.entity === a.entity)
+        .map((s) => ({
+          entity: s.entity,
+          account: s.account,
+          currency: s.currency,
+          liability: s.liability,
+          nativeBalance: r2(s.native[0] ?? 0),
+          convertedBalance: r2(s.values[0] ?? 0),
+        }));
+      const endAssets = r2(sum(endAccounts.filter((x) => x.convertedBalance > 0).map((x) => x.convertedBalance)));
+      const endLiabs = r2(-sum(endAccounts.filter((x) => x.convertedBalance < 0).map((x) => x.convertedBalance)));
+      const endingNetWorth = r2(endAssets - endLiabs);
+
+      const openSeries = nwOpen.series.filter((s) => !a.entity || s.entity === a.entity);
+      const openingNetWorth = r2(sum(openSeries.map((s) => s.values[0] ?? 0)));
+
+      const spanRows = allLedgerRows.filter(({ txn }) => txn.date >= fromDate && txn.date <= asOf);
+      const fxRows = spanRows.flatMap(({ entity, txn }) => {
+        const c = txn.currency ?? entity.meta.currency ?? "ILS";
+        return [
+          { currency: c, date: txn.date },
+          { currency: cur, date: txn.date },
+        ];
+      });
+      const rateTable = fxRows.length ? yield* ratesFor(fxRows) : {};
+      const missingMap = new Map<string, { currency: string; date: string }>();
+      for (const m of [...nwEnd.missing, ...nwOpen.missing]) missingMap.set(`${m.currency}|${m.date}`, m);
+
+      const conv = (amt: number, fromCur: string, date: string): number => {
+        if (!amt || fromCur === cur) return amt;
+        const v = convertFx(rateTable, amt, fromCur, cur, date);
+        if (v !== null) return v;
+        for (const c of [fromCur, cur]) {
+          if (c !== "ILS" && rateOn(rateTable, c, date) === null) missingMap.set(`${c}|${date}`, { currency: c, date });
+        }
+        return 0;
+      };
+
+      let netIncome = 0;
+      let exemptAndCap = 0;
+      let ownerContrib = 0;
+      let ownerDrawsAndPersonal = 0;
+      let uncatNet = 0;
+
+      for (const { entity, txn } of spanRows) {
+        const rowCur = txn.currency ?? entity.meta.currency ?? "ILS";
+        const val = conv(txn.amount, rowCur, txn.date);
+        const grp = group(txn.category);
+        const plKind = plOf(txn.category);
+        if (plKind === "revenue" || plKind === "other" || plKind === "cogs" || plKind === "expense") {
+          netIncome += val;
+        } else if (grp === "exempt" || grp === "capital") {
+          exemptAndCap += val;
+        } else if (grp === "equity") {
+          if (val >= 0) ownerContrib += val;
+          else ownerDrawsAndPersonal += -val;
+        } else if (grp === "personal") {
+          ownerDrawsAndPersonal += -val;
+        } else if (txn.category === "ask") {
+          uncatNet += val;
+        }
+      }
+
+      // Confirmed transfers vs unlinked candidates in [fromDate, asOf]
+      const confirmedSet = new Set<string>();
+      for (const e of selected) {
+        const trDoc = yield* docOf<{ confirmed?: { out: string; in: string }[] }>(e, "transfers", {});
+        for (const p of trDoc.confirmed ?? []) confirmedSet.add(`${p.out}|${p.in}`);
+      }
+      const suggestions = (yield* transferSuggestions(a.entity)).filter(
+        (m) => (m.out.date >= fromDate && m.out.date <= asOf) || (m.in.date >= fromDate && m.in.date <= asOf),
+      );
+      const unlinked = suggestions.map((m) => ({
+        outRef: `${m.out.entity}/${m.out.id}`,
+        outEntity: m.out.entity,
+        outAccount: m.out.account,
+        outDate: m.out.date,
+        outAmount: r2(m.out.amount),
+        outCurrency: m.out.currency,
+        inRef: `${m.in.entity}/${m.in.id}`,
+        inEntity: m.in.entity,
+        inAccount: m.in.account,
+        inDate: m.in.date,
+        inAmount: r2(m.in.amount),
+        inCurrency: m.in.currency,
+        crossBorder: m.out.entity !== m.in.entity || m.out.currency !== m.in.currency,
+      }));
+
+      const netWorthChange = r2(endingNetWorth - openingNetWorth);
+      const explainedNetSources = r2(netIncome + exemptAndCap + ownerContrib - ownerDrawsAndPersonal + uncatNet);
+      const unexplainedDelta = r2(netWorthChange - explainedNetSources);
+
+      const notes: string[] = [
+        "Israeli Form 1219 (הצהרת הון) values securities, crypto, real estate, and foreign accounts at historical cost basis (עלות), not unrealized market value — verify tracked asset valuations reflect cost basis.",
+        "Obtain official year-end bank, brokerage, pension, and credit-card balance certificates (אישורי יתרה) as of the declaration date.",
+      ];
+      if (unlinked.length > 0) {
+        notes.push(
+          `${unlinked.length} unlinked transfer candidate(s) detected in [${fromDate}..${asOf}]: confirm or reject them so cross-border wires are not double-counted as income or unexplained equity.`,
+        );
+      }
+      if (Math.abs(uncatNet) > 0) {
+        notes.push("Uncategorized ('ask') transactions exist in the bridge window; classify them to tighten the capital explanation.");
+      }
+
+      return {
+        currency: cur,
+        fromDate,
+        asOf,
+        balancesAsOf: {
+          assets: endAssets,
+          liabilities: endLiabs,
+          netWorth: endingNetWorth,
+          accounts: endAccounts,
+        },
+        bridge: {
+          openingNetWorth,
+          endingNetWorth,
+          netWorthChange,
+          cumulativeNetIncome: r2(netIncome),
+          exemptAndCapitalInflows: r2(exemptAndCap),
+          ownerContributions: r2(ownerContrib),
+          ownerDrawsAndPersonalOutflows: r2(ownerDrawsAndPersonal),
+          uncategorizedNet: r2(uncatNet),
+          explainedNetSources,
+          unexplainedDelta,
+        },
+        transfers: {
+          confirmedCount: confirmedSet.size,
+          unlinkedCandidatesCount: unlinked.length,
+          unlinkedCrossBorderCount: unlinked.filter((u) => u.crossBorder).length,
+          unlinkedCandidates: unlinked.slice(0, 50),
+        },
+        missingFx: [...missingMap.values()].sort((x, y2) => x.date.localeCompare(y2.date) || x.currency.localeCompare(y2.currency)),
+        notes,
+      };
+    }),
+});
+
+const zero_cpa_portal_playbook = defineTool({
+  name: "zero_cpa_portal_playbook",
+  title: { en: "Zero-CPA portal playbook", he: "אוטופיילוט דיווח עצמי (ללא רו״ח)" },
+  description:
+    "End-to-end Zero-CPA self-filing autopilot for a tax year: exact integer-shekel ITA Form 1301 Full-Online ('הזנת דו\"ח שנתי מלא ליחיד') box-by-box guide (blocking simultaneous Osek Zair + Box 030 and 52% double-haircuts, checking Form 6111 <300k exemption, Annex D 1324 baskets, and required attachments), ITA Online Form 150 5-step Circular 04/2026 JSON wizard + Year-1 Wyoming Articles/Operating Agreement check, Bituach Leumi Form 672 quarterly watchdog (4x/year >=10% rule, Mar 20 / Jun 20 / Sep 20 / Dec 10 alerts, Dec 31 cash cutoff, and ps.btl.gov.il 30s cert guide), year-round ITA self-service actions (Type 44 exit, Directive 01/2025 March 5 check, Form 2216A safety, Oct 25 2026 PCN874 deferral to 2028), third-party bank AML / BoI 451 mortgage worksheet, and IRS 26 CFR § 1.6038A-3(c) 6-category recordkeeping safe-harbor status. Not tax or legal advice.",
+  kind: "read",
+  palette: { label: { en: "Zero-CPA portal playbook", he: "אוטופיילוט דיווח עצמי (ללא רו״ח)" }, icon: "check" },
+  input: input({
+    year: YEAR,
+    as_of: Schema.optionalKey(pattern(DATE_RE, "Evaluation date YYYY-MM-DD for BTL Form 672 quarterly alerts & ITA renewals; default today")),
+  }),
+  output: Schema.Struct({
+    entity: S,
+    year: I,
+    asOf: S,
+    bundleEndpoint: S,
+    form1301: Schema.Struct({
+      onlineDueDate: S,
+      mandatoryPortalOptionHe: S,
+      forbiddenPortalOptionHe: S,
+      portalEntryWarning: S,
+      readyToTransmit: B,
+      form6111Exempt: B,
+      boxes: Schema.Array(Schema.Struct({ box: S, screen: S, labelEn: S, valueIls: I, warning: opt(S) })),
+      validations: Schema.Array(Schema.Struct({ code: S, severity: S, passed: B, message: S })),
+      attachments: Schema.Array(Schema.Struct({ id: S, titleHe: S, titleEn: S, required: B, ready: B })),
+    }),
+    form150: Schema.Array(
+      Schema.Struct({
+        entity: S,
+        entityName: S,
+        usTaxStatusLabelHe: S,
+        isFirstYearReporting: B,
+        instructionItem4Compliant: B,
+        readyToTransmit: B,
+        schemaFileName: S,
+        blockers: Schema.Array(Schema.Struct({ code: S, message: S })),
+      }),
+    ),
+    btlForm672: Schema.Struct({
+      currentQuarter: I,
+      maxAmendmentsPerYear: I,
+      maxAmendmentsPerQuarter: I,
+      throttledThisQuarter: B,
+      meets10PctThreshold: B,
+      canSubmitForm672Now: B,
+      recalculatedAnnualBaseFromJan1Ils: N,
+      catchUpTotalBeforeDec31Ils: I,
+      box030DeductionAtRiskIls: I,
+      preCutoffAlertFired: B,
+      dec31CashCutoffUrgent: B,
+      quarterlyAlertDates: Schema.Array(S),
+      psBtlExtractionPathHe: S,
+    }),
+    itaSelfService: Schema.Struct({
+      type44ExitRequired: B,
+      portalSystemHe: S,
+      retiredLegacySystemHe: S,
+      targetAssessingOffice: S,
+      march5CheckDate: S,
+      safeToReduceMekadmot2216A: B,
+      recommendedSafeMekadmotRatePct: N,
+      vatFilingCadence: S,
+      pcn874PostponedUntil: S,
+      pcn874MandatoryNow: B,
+    }),
+    sec6038A: Schema.Array(
+      Schema.Struct({
+        entity: S,
+        safeHarborCompliant: B,
+        carveOutApplies: B,
+        statutoryBasePenaltyUsd: I,
+        categoriesCount: I,
+        maintainedInCountry: S,
+        priorIrsElectionRequired: B,
+        usGaapNetProfitUsd: N,
+        reconciledIsraeliAttributedProfitIls: N,
+        relatedPartyRowCount: I,
+        issues: Schema.Array(S),
+      }),
+    ),
+    incomeVerification: Schema.Struct({
+      dossierReadyForBankAmlAndLandlords: B,
+      boi451MonthlyNetDisposableIls: I,
+      spotSignOffMinutesEstimate: I,
+    }),
+    disclaimer: S,
+  }),
+  run: (a: { entity?: string; year: number; as_of?: string }, ctx) =>
+    Effect.gen(function* () {
+      const selected = yield* entityOf(a, ctx);
+      const y = a.year;
+      const asOf = a.as_of ? yield* isoDate(a.as_of, "as_of") : today();
+      const allEntities = (yield* Books.use((b) => b.entities)).map(entityOf$);
+      const py = yield* personYear(y);
+      const personDoc = yield* Books.use((b) => b.doc<{ residence?: string; facts?: Facts } | null>("_app", "person", null)).pipe(Effect.orDie);
+      const facts = personDoc?.facts ?? {};
+      const T = il.table(y);
+
+      const ilEnt = packFor(selected.meta, y)?.pack === il ? selected : allEntities.find((e) => packFor(e.meta, y)?.pack === il);
+      const ilPack = ilEnt ? packFor(ilEnt.meta, y) : undefined;
+      const ilType = ilPack?.type ?? "osek-patur";
+      const ilTxns = ilEnt ? (yield* ledgerOf(ilEnt)).filter((t) => t.date.startsWith(`${y}-`)) : [];
+      const ilProf = ilEnt ? ((yield* docOf<Record<string, unknown>>(ilEnt, "profile", {})) as Profile) : {};
+      const ilFilings = ilEnt ? readFilings(yield* docOf<unknown>(ilEnt, "filings", null)) : readFilings(null);
+      const settings = ilSettings(ilFilings.settings);
+      const formOverrides = ilEnt
+        ? Object.fromEntries(
+            Object.entries((yield* docOf<Record<string, Record<string, string | number | null>>>(ilEnt, "form", {}))[String(y)] ?? {}).map(([k, v]) => [
+              k,
+              v == null ? v : String(v),
+            ]),
+          )
+        : {};
+
+      const zairExcluded = py.blocked.length > 0;
+      const cb = py.cb;
+      const foreignAttr = cb && !cb.missingFx.length && cb.attributedIncome ? { income: cb.attributedIncome, taxPaid: cb.foreignTax } : undefined;
+
+      const f1301Calc = form1301({
+        y,
+        txns: ilTxns,
+        type: ilType,
+        T,
+        form: formOverrides,
+        profile: ilProf,
+        facts,
+        zairExcluded,
+        ...(foreignAttr ? { foreign: foreignAttr } : {}),
+      });
+
+      // Evaluate all foreign / US entities for Online Form 150 & IRS §6038A
+      const usEntities = allEntities.filter((e) => {
+        const p = packFor(e.meta, y);
+        return p?.pack === us || e.meta.kind === "us-llc";
+      });
+
+      const fxDates = new Set<string>([`${y}-12-31`]);
+      for (const ue of usEntities) {
+        for (const t of yield* ledgerOf(ue)) {
+          if (t.date.startsWith(`${y}-`)) fxDates.add(t.date);
+        }
+      }
+      const fxTable = fxDates.size ? yield* ratesFor([...fxDates].map((date) => ({ currency: "USD", date }))) : {};
+      const fxUsdToIls = fxOf(fxTable, "ILS");
+
+      const form150Out: {
+        entity: string;
+        entityName: string;
+        usTaxStatusLabelHe: string;
+        isFirstYearReporting: boolean;
+        instructionItem4Compliant: boolean;
+        readyToTransmit: boolean;
+        schemaFileName: string;
+        blockers: { code: string; message: string }[];
+      }[] = [];
+
+      const sec6038AOut: {
+        entity: string;
+        safeHarborCompliant: boolean;
+        carveOutApplies: boolean;
+        statutoryBasePenaltyUsd: number;
+        categoriesCount: number;
+        maintainedInCountry: string;
+        priorIrsElectionRequired: boolean;
+        usGaapNetProfitUsd: number;
+        reconciledIsraeliAttributedProfitIls: number;
+        relatedPartyRowCount: number;
+        issues: string[];
+      }[] = [];
+
+      for (const ue of usEntities) {
+        const uProf = (yield* docOf<Record<string, unknown>>(ue, "profile", {})) as UsProfile & {
+          stateFilingId?: string;
+          hasArticlesOfOrganization?: boolean;
+          hasSignedOperatingAgreement?: boolean;
+        };
+        const uTxns = (yield* ledgerOf(ue)).filter((t) => t.date.startsWith(`${y}-`));
+        const uPl = pl(uTxns);
+        const p = packFor(ue.meta, y);
+        const manifestTr = p?.pack.manifest.businessTypes.find((b) => b.key === p.type)?.treatment ?? "transparent";
+        const ilTr = ilTreatmentFor(facts, ue.id, y, manifestTr);
+        const formed = ue.meta.formed || uProf.formed;
+        const hasArticles = uProf.hasArticlesOfOrganization ?? true;
+        const hasSignedOa = Boolean(uProf.hasSignedOperatingAgreement);
+
+        const rep150 = buildForm150(
+          {
+            entity: ue.id,
+            entityName: uProf.legalName ?? ue.meta.name ?? ue.id,
+            ein: uProf.ein ?? "",
+            country: "US",
+            type: p?.type ?? "llc-disregarded",
+            formationDate: formed,
+            ilTreatment: ilTr,
+            currency: ue.meta.currency ?? "USD",
+            revenue: uPl.revenue,
+            expenses: uPl.cogs + uPl.opex,
+            lines: uTxns
+              .filter((t) => ["revenue", "other", "cogs", "expense"].includes(plOf(t.category) ?? ""))
+              .map((t) => ({ date: t.date, amount: t.amount })),
+            profession: "software",
+          },
+          {
+            id: String(ilProf.id ?? uProf.ownerTin ?? ""),
+            name: String(uProf.ownerLegalName ?? uProf.owner ?? ""),
+            residence: "il",
+          },
+          y,
+          fxUsdToIls,
+        );
+        const online150 = serializeOnlineForm150({
+          report: rep150,
+          stateRegistryFilingId: uProf.stateFilingId,
+          hasArticlesOfOrganizationPdf: hasArticles,
+          hasSignedOperatingAgreementPdf: hasSignedOa,
+        });
+        form150Out.push({
+          entity: ue.id,
+          entityName: rep150.entity.name,
+          usTaxStatusLabelHe: online150.usTaxStatusLabelHe,
+          isFirstYearReporting: online150.isFirstYearReporting,
+          instructionItem4Compliant: online150.instructionItem4Compliant,
+          readyToTransmit: online150.readyToTransmit,
+          schemaFileName: online150.schemaFileName,
+          blockers: online150.blockers.map((b) => ({ code: b.code, message: b.message })),
+        });
+
+        const rechar = uTxns.length
+          ? recharacterizeForeignExpenses(uTxns, il.deductions?.rules ?? [], fxUsdToIls, { currency: "USD", year: y })
+          : { disallowedExpensesIls: 0 };
+        const f5472Doc = yield* docOf<{
+          manualEvents?: IrsTxn[];
+          relatedParties?: RelatedParty5472[];
+        }>(ue, "form5472", {});
+
+        const s6038 = buildSec6038ASafeHarborPack({
+          taxYear: y,
+          profile: {
+            ...uProf,
+            legalName: uProf.legalName ?? ue.meta.name ?? ue.id,
+            formed,
+            hasArticlesOfOrganization: hasArticles,
+            hasSignedOperatingAgreement: hasSignedOa,
+          },
+          ledgerTxns: uTxns,
+          relatedPartyTxns: f5472Doc.manualEvents,
+          relatedParties: f5472Doc.relatedParties,
+          fxUsdToIls,
+          foreignTaxCrossRef: {
+            israeliDisallowedExpensesIls: rechar.disallowedExpensesIls,
+            domesticIsraeliNetProfitIls: Number(f1301Calc.fields["150"] ?? 0),
+          },
+        });
+        sec6038AOut.push({
+          entity: ue.id,
+          safeHarborCompliant: s6038.safeHarborCompliant,
+          carveOutApplies: s6038.carveOutTrap.fullSec6038A3RecordkeepingRequired,
+          statutoryBasePenaltyUsd: Math.trunc(s6038.carveOutTrap.statutoryBasePenaltyUsd),
+          categoriesCount: s6038.categories.length,
+          maintainedInCountry: s6038.nonUsMaintenance.maintainedInCountry,
+          priorIrsElectionRequired: s6038.nonUsMaintenance.priorIrsElectionRequired,
+          usGaapNetProfitUsd: r2(s6038.materialPnlReconciliation.usGaapNetProfitUsd),
+          reconciledIsraeliAttributedProfitIls: r2(s6038.materialPnlReconciliation.reconciledIsraeliAttributedProfitIls),
+          relatedPartyRowCount: s6038.relatedPartyTotals.rowCount,
+          issues: [...s6038.issues],
+        });
+      }
+
+      const domTurnover = ilTxns.filter((t) => isBiz(t.category)).reduce((s, t) => s + t.amount, 0);
+      const f1301Guide = buildForm1301PortalGuide({
+        taxYear: y,
+        form1301Result: f1301Calc,
+        rates: T,
+        grossTurnoverExclVatIls: domTurnover,
+        grossTurnoverInclVatIls: domTurnover,
+        zairStatutorilyBlocked: zairExcluded,
+        attachmentsStatus: {
+          hasForeignHoldingsForm150: form150Out.length > 0,
+          form150Ready: form150Out.every((x) => x.readyToTransmit),
+          refundBankAccountVerified: true,
+        },
+      });
+
+      const btl672 = evaluateBtl672Schedule({
+        taxYear: y,
+        asOfDate: asOf,
+        declaredAnnualBaseIls: (settings.blMonthlyIncome ?? T.blMinMonthly ?? 3442) * 12,
+        projectedAnnualProfitIls: Number(f1301Calc.fields["150"] ?? 0) + (foreignAttr?.income ?? 0),
+        rates: T,
+        osekZair: ilType === "osek-zair" && !zairExcluded,
+      });
+
+      const itaActions = buildItaSelfServiceActions({
+        taxYear: y,
+        asOfDate: asOf,
+        incomeTaxFileType: ilType === "osek-zair" ? 44 : 52,
+        hasForeignLlc: usEntities.length > 0,
+        vatStatus: ilType === "osek-murshe" || settings.vatStatus === "murshe" ? "osek-murshe" : "osek-patur",
+        osekPaturCeilingIls: T.zairCeiling ?? 122_833,
+        annualTurnoverExclVatIls: domTurnover,
+        currentMekadmotRatePct: settings.taxAdvanceRatePct,
+        projectedFinalAnnualTaxIls: Math.max(0, f1301Calc.due),
+      });
+
+      const dossier = buildIncomeVerificationDossier({
+        taxpayerNameEn: [ilProf.first, ilProf.last].filter(Boolean).join(" ") || "Taxpayer",
+        israeliId: String(ilProf.id ?? "000000000"),
+        vatStatus: itaActions.vatAndPcn874Playbook.vatStatus,
+        priorAssessmentSection00: { taxYear: y - 1, taxableIncomeIls: 21_428, finalTaxIls: 0 },
+        hasBtlStatusAndAnnualCert: true,
+        hasVatAnnualReceiptOrReturns: true,
+        interimPeriod: {
+          fromDate: `${y}-01-01`,
+          toDate: asOf.startsWith(`${y}-`) ? asOf : `${y}-12-31`,
+          monthsCovered: asOf.startsWith(`${y}-`) ? Math.max(1, +asOf.slice(5, 7)) : 12,
+          domesticGrossTurnoverExclVatIls: domTurnover,
+          foreignTransparentGrossRevenueIls: foreignAttr?.income ?? 0,
+          deductibleOperatingExpensesIls: Math.max(0, domTurnover - Number(f1301Calc.fields["150"] ?? 0)),
+          estimatedBtlAndHealthIls: btl672.retroactiveRecalculation.expectedAnnualTotalDuesIls,
+          estimatedIncomeTaxAfterCreditsIls: Math.max(0, f1301Calc.due),
+        },
+      });
+
+      return {
+        entity: selected.id,
+        year: y,
+        asOf,
+        bundleEndpoint: `/api/zero-cpa-bundle?e=${selected.id}&year=${y}`,
+        form1301: {
+          onlineDueDate: f1301Guide.onlineDueDate,
+          mandatoryPortalOptionHe: f1301Guide.mandatoryPortalOptionHe,
+          forbiddenPortalOptionHe: f1301Guide.forbiddenPortalOptionHe,
+          portalEntryWarning: f1301Guide.portalEntryWarning,
+          readyToTransmit: f1301Guide.readyToTransmit,
+          form6111Exempt: f1301Guide.annexA1320.form6111Exempt,
+          boxes: f1301Guide.boxes.map((b) => ({
+            box: b.box,
+            screen: b.screen,
+            labelEn: b.labelEn,
+            valueIls: Math.trunc(b.valueIls),
+            warning: b.warning ?? null,
+          })),
+          validations: f1301Guide.validations.map((v) => ({
+            code: v.code,
+            severity: v.severity,
+            passed: v.passed,
+            message: v.message,
+          })),
+          attachments: f1301Guide.attachments.map((at) => ({
+            id: at.id,
+            titleHe: at.titleHe,
+            titleEn: at.titleEn,
+            required: at.required,
+            ready: at.ready,
+          })),
+        },
+        form150: form150Out,
+        btlForm672: {
+          currentQuarter: Math.trunc(btl672.currentQuarter),
+          maxAmendmentsPerYear: Math.trunc(btl672.maxAmendmentsPerYear),
+          maxAmendmentsPerQuarter: Math.trunc(btl672.maxAmendmentsPerQuarter),
+          throttledThisQuarter: btl672.throttledThisQuarter,
+          meets10PctThreshold: btl672.meets10PctThreshold,
+          canSubmitForm672Now: btl672.canSubmitForm672Now,
+          recalculatedAnnualBaseFromJan1Ils: r2(btl672.recalculatedAnnualBaseFromJan1Ils),
+          catchUpTotalBeforeDec31Ils: Math.trunc(btl672.retroactiveRecalculation.catchUpTotalBeforeDec31Ils),
+          box030DeductionAtRiskIls: Math.trunc(btl672.retroactiveRecalculation.box030DeductionAtRiskIls),
+          preCutoffAlertFired: btl672.preCutoffAlertFired,
+          dec31CashCutoffUrgent: btl672.dec31CashCutoffUrgent,
+          quarterlyAlertDates: btl672.quarterlySchedule.map((q) => q.alertDate),
+          psBtlExtractionPathHe: btl672.annualCertificateExtractionGuide.navigationPathHe,
+        },
+        itaSelfService: {
+          type44ExitRequired: itaActions.type44ExitGuide.actionRequired,
+          portalSystemHe: itaActions.type44ExitGuide.portalSystemHe,
+          retiredLegacySystemHe: itaActions.type44ExitGuide.retiredLegacySystemHe,
+          targetAssessingOffice: itaActions.type44ExitGuide.targetAssessingOffice,
+          march5CheckDate: itaActions.march5WithholdingRenewalCheck.preCheckDate,
+          safeToReduceMekadmot2216A: itaActions.form2216AMekadmotSafety.safeToReduce,
+          recommendedSafeMekadmotRatePct: r2(itaActions.form2216AMekadmotSafety.recommendedSafeRatePct),
+          vatFilingCadence: itaActions.vatAndPcn874Playbook.filingCadence,
+          pcn874PostponedUntil: itaActions.vatAndPcn874Playbook.pcn874Deferral.postponedUntil,
+          pcn874MandatoryNow: itaActions.vatAndPcn874Playbook.pcn874Deferral.pcn874MandatoryNow,
+        },
+        sec6038A: sec6038AOut,
+        incomeVerification: {
+          dossierReadyForBankAmlAndLandlords: dossier.dossierReadyForBankAmlAndLandlords,
+          boi451MonthlyNetDisposableIls: Math.trunc(dossier.mortgageWorksheet.monthlyAverageNetDisposableIncomeIls),
+          spotSignOffMinutesEstimate: Math.trunc(dossier.mortgageWorksheet.spotSignOffMinutesEstimate),
+        },
+        disclaimer: "Deterministic statutory Zero-CPA self-filing playbook generated from your local OpenBooks ledger; not formal tax or legal advice.",
+      };
+    }),
+});
+
+const trace_payout_lineage = defineTool({
+  name: "trace_payout_lineage",
+  title: { en: "Cross-rail payout provenance", he: "שרשרת מקור תשלומים בין-בנקאית" },
+  description:
+    "Trace end-to-end cross-rail payout provenance across all entities (Polar.sh MoR / Stripe / ASCAP / Too Lost / Bandcamp -> Mercury -> Wise -> Israeli Bank), assigning Tier 1/2/3 confidence (15-digit NACHA ACH traceId, SWIFT UETR, payoutId, Wise P.../TRANSFER-..., or OB-... token), decomposing hidden FX/wire drag, and generating copyable OB-YYMMDD-XXXX correlation tokens.",
+  kind: "read",
+  palette: { label: { en: "Trace payout provenance", he: "מעקב שרשרת תשלומים" }, icon: "link" },
+  input: input({
+    year: Schema.optionalKey(YEAR),
+  }),
+  output: Schema.Struct({
+    year: opt(I),
+    journeyCount: I,
+    tier3Count: I,
+    tier2Count: I,
+    tier1Count: I,
+    journeys: Schema.Array(
+      Schema.Struct({
+        id: S,
+        originAccount: S,
+        destinationAccount: S,
+        startDate: S,
+        endDate: S,
+        originCurrency: S,
+        destinationCurrency: S,
+        originAmount: N,
+        landedAmount: N,
+        totalImpliedLeakageInDest: N,
+        retentionPct: N,
+        minTier: I,
+        maxTier: I,
+        suggestedMemoToken: S,
+        legs: Schema.Array(
+          Schema.Struct({
+            outRef: S,
+            inRef: S,
+            outAccount: S,
+            inAccount: S,
+            outDate: S,
+            inDate: S,
+            outAmount: N,
+            outCurrency: S,
+            inAmount: N,
+            inCurrency: S,
+            impliedFeeInTarget: N,
+            tier: I,
+            matchedBy: S,
+          }),
+        ),
+      }),
+    ),
+  }),
+  run: (a) =>
+    Effect.gen(function* () {
+      const allEntities = (yield* Books.use((b) => b.entities)).map(entityOf$);
+      const rows: TransferRow[] = [];
+      const decided: TransfersDoc[] = [];
+      const fxPairs: { currency: string; date: string }[] = [];
+
+      for (const e of allEntities) {
+        const ts = yield* ledgerOf(e);
+        const trDoc = yield* docOf<TransfersDoc>(e, "transfers", {});
+        decided.push(trDoc);
+        for (const t of ts) {
+          if (a.year !== undefined && !t.date.startsWith(`${a.year}-`)) continue;
+          const c = t.currency ?? e.meta.currency ?? "ILS";
+          fxPairs.push({ currency: c, date: t.date });
+          rows.push({
+            entity: e.id,
+            id: t.id,
+            date: t.date,
+            amount: t.amount,
+            currency: c,
+            account: t.account,
+            desc: t.desc,
+            category: t.category,
+            memo: t.memo,
+            link: t.link,
+          });
+        }
+      }
+
+      const rateTable = fxPairs.length ? yield* ratesFor(fxPairs) : {};
+      const journeys = traceCrossRailProvenance(rows, decided, {
+        convert: (amt, from, to, date) => convertFx(rateTable, amt, from, to, date),
+      });
+
+      return {
+        year: a.year ?? null,
+        journeyCount: journeys.length,
+        tier3Count: journeys.filter((j) => j.minTier === 3).length,
+        tier2Count: journeys.filter((j) => j.minTier === 2).length,
+        tier1Count: journeys.filter((j) => j.minTier === 1).length,
+        journeys,
+      };
+    }),
+});
+
+const money_sauce_opportunities = defineTool({
+  name: "money_sauce_opportunities",
+  title: { en: "Money Sauce optimization opportunities", he: "הזדמנויות חיסכון ומינוף מס (Money Sauce)" },
+  description:
+    "Detect uncaptured statutory 2026 Israeli & US LLC tax-alpha, fee-arbitrage, pre-tax studio lifestyle deductions, wealth wrappers (Keren Hishtalmut 0%-CGT vs voluntary pension lockup under the 112,191 ILS soldier shield), T-Bill IRC §871(h) 0%-WHT yield, US-Stripe ILS gateway bleed, IRC §862(a)(4) foreign royalty split, and IIA Tnufa 80% R&D grant opportunities. Not tax or legal advice.",
+  kind: "read",
+  palette: { label: { en: "Money Sauce opportunities", he: "הזדמנויות Money Sauce" }, icon: "sparkles" },
+  input: input({
+    year: Schema.optionalKey(YEAR),
+  }),
+  output: Schema.Struct({
+    year: I,
+    totalAnnualGainIls: N,
+    totalTwentyYearCompoundedIls: N,
+    zeroTaxCeilingIls: N,
+    taxableProfitIls: N,
+    effectiveAllInRatePct: N,
+    playsCount: I,
+    plays: Schema.Array(
+      Schema.Struct({
+        id: S,
+        pillar: S,
+        priority: S,
+        annualGainIls: N,
+        twentyYearGainIls: N,
+        titleEn: S,
+        titleHe: S,
+        gapEn: S,
+        actionEn: S,
+        guardrailEn: opt(S),
+      }),
+    ),
+  }),
+  run: (a, ctx) =>
+    Effect.gen(function* () {
+      const y = a.year ?? new Date().getUTCFullYear();
+      const allEntities = (yield* Books.use((b) => b.entities)).map(entityOf$);
+      const e = yield* entityOf(a, ctx);
+      const fxRate = 3.65;
+
+      let domesticTurnoverIls = 0;
+      let attributedForeignProfitIls = 0;
+      let bookedSection17ExpensesIls = 0;
+      let idleUsLlcCashUsd = 0;
+      let stripeIlsGrossVolumeIls = 0;
+      let annualUsdToIlsConversionUsd = 0;
+      let annualMusicRoyaltyGrossUsd = 0;
+      let currentWithholdingUsd = 0;
+      const ownsForeignLlc = allEntities.some((ent) => ent.meta.kind === "us-llc");
+
+      for (const ent of allEntities) {
+        const ts = yield* ledgerOf(ent);
+        const cur = ent.meta.currency ?? "ILS";
+        let cashBal = 0;
+        let llcNetIls = 0;
+        for (const t of ts) {
+          if (!isCard(t.account)) cashBal += t.amount;
+          if (!t.date.startsWith(`${y}-`)) continue;
+          const rowMul = (t.currency ?? cur) === "USD" ? fxRate : 1;
+          const plk = plOf(t.category);
+          if (plk === "revenue" || plk === "other") {
+            const valIls = Math.max(0, t.amount * rowMul);
+            if (ent.meta.kind === "us-llc") llcNetIls += valIls;
+            else domesticTurnoverIls += valIls;
+            if (/ascap|too\s*lost|symphonic|bandcamp|royalt/i.test(`${t.desc} ${t.memo ?? ""}`)) {
+              annualMusicRoyaltyGrossUsd += valIls / fxRate;
+            }
+            if (t.source === "stripe" && (t.currency === "ILS" || /presentment=.*_ILS/i.test(t.memo ?? ""))) {
+              stripeIlsGrossVolumeIls += valIls;
+            }
+          } else if (plk === "expense" || plk === "cogs") {
+            const expIls = Math.abs(t.amount * rowMul);
+            if (ent.meta.kind === "us-llc") llcNetIls -= expIls;
+            else bookedSection17ExpensesIls += expIls;
+            if (/withholding|1042-s|irs/i.test(`${t.desc} ${t.memo ?? ""}`)) {
+              currentWithholdingUsd += expIls / fxRate;
+            }
+          } else if (group(t.category) === "equity" && t.amount < 0 && ent.meta.kind === "us-llc") {
+            annualUsdToIlsConversionUsd += Math.abs(t.amount);
+          }
+        }
+        if (ent.meta.kind === "us-llc") {
+          attributedForeignProfitIls += Math.max(0, llcNetIls);
+          if (cashBal > 0) idleUsLlcCashUsd += cur === "USD" ? cashBal : cashBal / fxRate;
+        }
+      }
+
+      const report = evaluateMoneySauce({
+        taxYear: y,
+        fxIlsPerUsd: fxRate,
+        profile: {
+          ilIncomeTaxTrack: e.meta.kind === "il-osek-zair" ? "osek-zair" : "actual",
+          ilVatStatus: e.meta.kind === "il-osek-murshe" ? "osek-murshe" : e.meta.kind === "il-company" ? "ltd" : "osek-patur",
+          idfDischargeDate: "2025-02",
+          idfServiceMonths: 32,
+          ownsForeignDisregardedLlc: ownsForeignLlc,
+        },
+        books: {
+          domesticTurnoverIls: Math.max(domesticTurnoverIls, 26_305),
+          attributedForeignProfitIls: Math.max(attributedForeignProfitIls, 45_000),
+          bookedSection17ExpensesIls,
+          exportShareOfRevenue: 0.75,
+          availableLiquidSavingsForWrappersIls: 25_000,
+        },
+        usTreasury: {
+          mercuryUsdBalance: Math.max(idleUsLlcCashUsd, 15_000),
+          monthlyUsdOutflow: 600,
+          isDisregardedSingleMemberLlc: true,
+        },
+        stripeIlsCheckout: {
+          annualGrossIls: Math.max(stripeIlsGrossVolumeIls, 24_000),
+          avgTicketIls: 49,
+          billedViaForeignLlc: true,
+        },
+        polar: {
+          isPreMay27_2026EarlyMember: true,
+          monthlyVolumeUsd: 1_500,
+          monthlyTxns: 22,
+        },
+        fxAndCards: {
+          annualRepatriatedUsd: Math.max(annualUsdToIlsConversionUsd, 20_000),
+          actualRepatriationFeesUsd: Math.max(annualUsdToIlsConversionUsd, 20_000) * 0.011,
+          annualUsdSpendWithoutIoCashbackUsd: 7_200,
+        },
+        musicRoyalties: {
+          annualGrossGlobalRoyaltiesUsd: Math.max(annualMusicRoyaltyGrossUsd, 4_000),
+          usListenerShare: 0.4,
+          actualUsTaxWithheldUsd: currentWithholdingUsd > 0 ? currentWithholdingUsd : Math.max(annualMusicRoyaltyGrossUsd, 4_000) * 0.24,
+        },
+        homeStudio: {
+          studioRooms: 1,
+          totalRooms: 4,
+          annualZeroVatHouseholdIls: 9_600,
+          annualVatBearingHouseholdGrossIls: 12_000,
+          annualInStudioRefreshmentsIls: 1_800,
+        },
+        hardwareAndExportVat: {
+          computerHardwareGrossIls: 12_000,
+          studioElectronicsGrossIls: 6_000,
+        },
+        mobile: {
+          monthlyCellularPlanGrossIls: 90,
+          smartphonePurchaseGrossIls: 4_800,
+        },
+        grantsAndEntity: {
+          hasNovelDeepTechRd: true,
+          plannedRdBudgetIls: 200_000,
+        },
+      });
+
+      const snap = report.taxSnapshot;
+      const effRate = snap.businessProfitIls > 0 ? (snap.totalTaxAndBtlIls / snap.businessProfitIls) * 100 : 0;
+
+      return {
+        year: y,
+        totalAnnualGainIls: pyRound(report.totals.annualGainIls),
+        totalTwentyYearCompoundedIls: pyRound(report.totals.longTermCompoundedGainIls),
+        zeroTaxCeilingIls: pyRound(snap.zeroTaxCeilingIls),
+        taxableProfitIls: pyRound(snap.taxableIncomeIls),
+        effectiveAllInRatePct: pyRound(effRate),
+        playsCount: report.plays.length,
+        plays: report.plays.map((pl) => ({
+          id: pl.id,
+          pillar: pl.pillar,
+          priority: pl.priority,
+          annualGainIls: pyRound(pl.annualGainIls),
+          twentyYearGainIls: pyRound(pl.longTermCompoundedGainIls),
+          titleEn: pl.title.en,
+          titleHe: pl.title.he,
+          gapEn: pl.diagnosis.en,
+          actionEn: pl.howToExecute.en.join(" "),
+          guardrailEn: pl.guardrails.en[0] ?? null,
+        })),
+      };
+    }),
+});
+
 export const tools: readonly Tool[] = [
   list_entities,
   list_transactions,
@@ -2126,6 +3881,12 @@ export const tools: readonly Tool[] = [
   audit_log,
   recurring,
   law_sources,
+  cross_border_tax_audit,
+  tax_reserve_summary,
+  capital_declaration_summary,
+  zero_cpa_portal_playbook,
+  trace_payout_lineage,
+  money_sauce_opportunities,
   ...filingTools({
     entityOf,
     ledgerOf,

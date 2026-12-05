@@ -1,10 +1,13 @@
-// read(): picks the statement reader for a file exactly like books.py read().
+// read(): picks the statement reader for a file (books.py read() + Stripe, Polar.sh, and Music Royalty statements).
 import type { CsvProfile, EntityMeta, StatementCheck, StatementRow } from "@openbooks/schema";
 import { bitCsv } from "./readers/bit.ts";
 import { csvDecode, mappedCsv } from "./readers/csv.ts";
 import { mercuryCsv, mercuryJson } from "./readers/mercury.ts";
 import { onezeroJson, onezeroPdf } from "./readers/onezero.ts";
+import { isPolarCsvHeader, polarCsv, polarJson } from "./readers/polar.ts";
+import { decodeRoyaltyText, detectRoyaltyProvider, royaltyCsv } from "./readers/royalties.ts";
 import { scraperJson } from "./readers/scraper.ts";
+import { isStripeCsvHeader, stripeCsv, stripeJson } from "./readers/stripe.ts";
 import { parseJson, uidAmount } from "./uid.ts";
 
 /** A statement file. For PDFs the caller passes `pdftotext -layout` output as `text`; read() fills `text` for JSON and mapped CSV. */
@@ -42,14 +45,32 @@ function pick(f: ReadFile, ctx: ReadContext): ReadResult {
     const d = parseJson(text);
     if (typeof d !== "object" || d === null || Array.isArray(d)) throw new TypeError("not a JSON object"); // Python: .get on a list/None raises
     const src = (d as { source?: unknown }).source;
-    return (src === "onezero" ? onezeroJson : src === "scraper" ? scraperJson : mercuryJson)({ ...f, text }, ctx);
+    if (src === "onezero") return onezeroJson({ ...f, text }, ctx);
+    if (src === "scraper") return scraperJson({ ...f, text });
+    if (src === "stripe") return stripeJson({ ...f, text });
+    if (src === "polar") return polarJson({ ...f, text });
+    return mercuryJson({ ...f, text });
   }
   if (s === ".csv") {
+    // Handle UTF-16LE/BE BOM (e.g. Bandcamp Raw Data CSV exports) before falling back to UTF-8 / CP1255
+    if (f.bytes.length >= 2 && ((f.bytes[0] === 0xff && f.bytes[1] === 0xfe) || (f.bytes[0] === 0xfe && f.bytes[1] === 0xff))) {
+      const text16 = decodeRoyaltyText(f);
+      if (detectRoyaltyProvider(text16) !== null) return royaltyCsv({ ...f, text: text16 });
+    }
     const text = csvDecode(f.bytes);
+    if (isStripeCsvHeader(text)) return stripeCsv({ ...f, text }); // before "Date (UTC)": Stripe has "Transfer Date (UTC)"
     if (text.split("\n", 1)[0]!.includes("Date (UTC)")) return mercuryCsv(f); // Python's mercury_csv re-reads the file as strict UTF-8
+    if (isPolarCsvHeader(text)) return polarCsv({ ...f, text });
+    if (detectRoyaltyProvider(text) !== null) return royaltyCsv({ ...f, text });
     const m = mappedCsv({ ...f, text }, ctx);
     if (m) return m;
     return bitCsv(f, ctx); // Python's bit() re-reads the file as strict UTF-8 too
+  }
+  if (s === ".tsv") {
+    const text = decodeRoyaltyText(f);
+    if (detectRoyaltyProvider(text) !== null) return royaltyCsv({ ...f, text });
+    const m = mappedCsv({ ...f, text }, ctx);
+    if (m) return m;
   }
   throw new Error("unsupported");
 }

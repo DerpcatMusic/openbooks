@@ -32,7 +32,7 @@
     nowMs = Date.now();
   });
 
-  const WHAT: Record<string, string> = { mercury: "connections.what.mercury", plaid: "connections.what.plaid", simplefin: "banks.what.simplefin", wise: "banks.what.wise", enablebanking: "banks.what.enablebanking", onezero: "connections.what.onezero", "il-bank": "connections.what.ilBank", "il-card": "connections.what.ilCard" };
+  const WHAT: Record<string, string> = { mercury: "connections.what.mercury", plaid: "connections.what.plaid", stripe: "connections.what.stripe", polar: "connections.what.polar", simplefin: "banks.what.simplefin", wise: "banks.what.wise", enablebanking: "banks.what.enablebanking", onezero: "connections.what.onezero", "il-bank": "connections.what.ilBank", "il-card": "connections.what.ilCard" };
   const what = (k: string) => {
     const key = WHAT[k] ?? WHAT[PROVIDERS[k]?.group ?? ""];
     return key ? t(key) : "";
@@ -69,7 +69,7 @@
           : [t("connections.pill.notConnected"), "neutral"];
   // Enable Banking consent: shown with its end date, flagged in the last 14 days
   const daysLeft = (iso?: string) => (iso ? Math.ceil((Date.parse(iso) - Date.now()) / 864e5) : null);
-  const iconOf = (type: string) => (PROVIDERS[type]?.group === "il-card" ? "wallet" : "bank");
+  const iconOf = (type: string) => (PROVIDERS[type]?.group === "il-card" || PROVIDERS[type]?.group === "pay" ? "wallet" : "bank");
   const toggleHistory = (key: string) => (openHistory = { ...openHistory, [key]: !openHistory[key] });
 
   // ---------- requests: each answers with the new state ----------
@@ -391,7 +391,7 @@
             <div class="px-2 pt-3 pb-1 text-[12px] text-sub">{g.label}</div>
             {#each g.items as [k, Pv] (k)}
               <button type="button" aria-pressed={pick === k} onclick={() => choose(k)} class="{listBtn} {pick === k ? 'bg-accent/10 text-ink' : 'text-ink-2 hover:bg-hover'}">
-                <Icon name={Pv.group === "il-card" ? "wallet" : "bank"} size={15} class="shrink-0 text-sub" /><span class="min-w-0">{Pv.name}</span>
+                <Icon name={Pv.group === "il-card" || Pv.group === "pay" ? "wallet" : "bank"} size={15} class="shrink-0 text-sub" /><span class="min-w-0">{Pv.name}</span>
               </button>
             {/each}
           {/each}
@@ -419,6 +419,18 @@
                 <li>{t("connections.mercury1")}</li>
                 <li>{t("connections.mercury2")}</li>
                 <li>{t("connections.mercury3")}</li>
+              </ol>
+            {:else if pick === "stripe"}
+              <ol class="list-decimal space-y-1 ps-5 text-[13px] text-sub">
+                <li>{t("connections.stripe1")}</li>
+                <li>{t("connections.stripe2")}</li>
+                <li>{t("connections.stripe3")}</li>
+              </ol>
+            {:else if pick === "polar"}
+              <ol class="list-decimal space-y-1 ps-5 text-[13px] text-sub">
+                <li>{t("connections.polar1")}</li>
+                <li>{t("connections.polar2")}</li>
+                <li>{t("connections.polar3")}</li>
               </ol>
             {:else if pick === "onezero"}
               <p class="text-[13px] text-sub">{t("connections.onezeroHint")}</p>
@@ -589,7 +601,7 @@
 
   <div class="space-y-2 text-[13px] text-sub">
     <p class="flex items-start gap-2"><Icon name="shield" size={15} class="mt-0.5 shrink-0" /><span>{t("connections.privacy")}</span></p>
-    {#if ent().currency === "ILS" || (P && P.group !== "us")}
+    {#if ent().currency === "ILS" || (P && P.group !== "us" && P.group !== "pay")}
       <p class="flex items-start gap-2"><Icon name="alert" size={15} class="mt-0.5 shrink-0" /><span>{t("connections.scrapersNote")}</span></p>
     {/if}
   </div>

@@ -10,6 +10,8 @@ import {
   chartOfAccounts,
   convert,
   currencyOf,
+  fxOf,
+  readFilings,
   invoiceSources,
   makeAssetId,
   mergeImportedAssets,
@@ -56,7 +58,19 @@ import {
 } from "@openbooks/tools";
 import { createAutoSync, parseAutoSyncConfig, SyncLock, type AutoSyncOverride, type SyncCandidate } from "./autosync.ts";
 import { createCryptoService } from "./crypto.ts";
-import { foreign } from "./guard.ts";
+import { createOpportunitiesService } from "./opportunities.ts";
+import {
+  type FaxFormKind,
+  type FaxProvider,
+  type FilingReceipt,
+  getPublicFaxConfig,
+  listFaxReceipts,
+  pollFaxStatus,
+  saveFaxCredentials,
+  sendFax,
+} from "./fax.ts";
+import { guardRequest, withSecurityHeaders } from "./guard.ts";
+import { buildZeroCpaAuditBundle, type ZeroCpaEntityInput } from "./bundle.ts";
 import { buildClosePackage, buildPack } from "./pack.ts";
 import { Actor } from "@openbooks/storage";
 import { Books, Changes, defaultLayer, type Services, Vault } from "./services.ts";
@@ -74,15 +88,33 @@ export interface ServerOptions {
   chrome?: string;
   /** Override background bank auto-sync (default: env OPENBOOKS_AUTOSYNC, 6h stale threshold). */
   autosync?: AutoSyncOverride;
+  /** Optional explicit API bearer token override (defaults to process.env.OPENBOOKS_API_TOKEN when set). */
+  apiToken?: string;
 }
 
 type R = Services;
-const RESERVED = new Set(["form", "profile", "overrides", "rules"]);
+const RESERVED = new Set(["form", "profile", "overrides", "rules", "filing_receipts", "filing-receipts"]);
 const KINDS = [".pdf", ".csv", ".json"];
 const ext = (f: string) => (f.includes(".") ? f.slice(f.lastIndexOf(".")).toLowerCase() : "");
-const json = (obj: unknown, status = 200) => new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json" } });
+const json = (obj: unknown, status = 200, extraHeaders?: Record<string, string>) =>
+  new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json", ...extraHeaders } });
 const enc = new TextEncoder();
 const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
+
+function decodePdfInput(raw: unknown): Uint8Array | null {
+  if (raw instanceof Uint8Array) return raw;
+  if (Array.isArray(raw) && raw.every((x) => typeof x === "number" && x >= 0 && x <= 255)) {
+    return new Uint8Array(raw);
+  }
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed) return new Uint8Array(0);
+    const b64 = trimmed.startsWith("data:") ? (trimmed.split(",")[1] ?? "") : trimmed;
+    if (!/^[A-Za-z0-9+/_=\s-]+$/.test(b64)) return null;
+    return new Uint8Array(Buffer.from(b64, "base64"));
+  }
+  return null;
+}
 
 /** Thrown inside handlers to answer with a JSON error (books.py send_json(..., code)). */
 class Reply {
@@ -132,6 +164,12 @@ export async function startServer(o: ServerOptions) {
   const publish = (c: Parameters<Changes["Service"]["publish"]>[0]) => run(Changes.use((ch) => ch.publish(c)));
   const syncLock = new SyncLock();
   const crypto = createCryptoService();
+  const opportunities = createOpportunitiesService({
+    home: o.home,
+    onUpdated: () => {
+      void publish({ entity: null, topics: ["external"] }).catch(() => {});
+    },
+  });
   const convertFromUsd = async (amountUsd: number, toCurrency: string, date: string): Promise<number | null> => {
     if (toCurrency === "USD") return amountUsd;
     const table = await run(
@@ -310,6 +348,56 @@ export async function startServer(o: ServerOptions) {
     return json({ status: await vault((v) => v.status) });
   };
 
+  const faxApi = async (path: string, q: URLSearchParams, body: Record<string, unknown>) => {
+    const e = await entity(q.get("e") ?? (typeof body.entity === "string" ? body.entity : null));
+    if (path === "/api/fax/config") {
+      const provider = typeof body.provider === "string" ? body.provider.trim() : "";
+      if (provider !== "srfax" && provider !== "sinch") throw new Reply({ error: 'provider must be "srfax" or "sinch"' }, 400);
+      if (!body.credentials || typeof body.credentials !== "object" || Array.isArray(body.credentials)) {
+        throw new Reply({ error: "credentials object required" }, 400);
+      }
+      const summary = await run(saveFaxCredentials(e, provider, body.credentials as Record<string, unknown>));
+      return json({ ok: true, config: summary });
+    }
+    if (path === "/api/fax/send") {
+      const pdfBytes = decodePdfInput(body.pdfBase64 ?? body.pdf);
+      if (!pdfBytes) throw new Reply({ error: "pdfBase64 (base64 PDF string) is required" }, 400);
+      const receipt = await run(
+        sendFax({
+          entity: e,
+          year: Number(body.year),
+          form: String(body.form ?? "") as FaxFormKind,
+          provider: String(body.provider ?? "") as FaxProvider,
+          pdfBytes,
+          recipient: typeof body.recipient === "string" ? body.recipient : undefined,
+          allowCustomRecipient: body.allowCustomRecipient === true,
+          confirm: body.confirm === true,
+          credentials:
+            body.credentials && typeof body.credentials === "object" && !Array.isArray(body.credentials)
+              ? (body.credentials as Record<string, unknown>)
+              : undefined,
+          saveCredentials: body.saveCredentials !== false,
+          fileName: typeof body.fileName === "string" ? body.fileName : undefined,
+        }),
+      );
+      return json({ ok: true, receipt });
+    }
+    if (path === "/api/fax/status") {
+      const id = String(body.id ?? body.receiptId ?? body.providerFaxId ?? q.get("id") ?? "").trim();
+      if (!id) throw new Reply({ error: "receipt id required" }, 400);
+      const receipt = await run(pollFaxStatus({ entity: e, id }));
+      return json({ ok: true, receipt });
+    }
+    if (path === "/api/fax/receipts") {
+      const rawYear = body.year ?? q.get("year");
+      const year = rawYear !== undefined && rawYear !== null && rawYear !== "" ? Number(rawYear) : undefined;
+      if (year !== undefined && (!Number.isInteger(year) || year < 1990 || year > 2100)) throw new Reply({ error: "bad year" }, 400);
+      const receipts = await run(listFaxReceipts(e, year));
+      return json({ entity: e, receipts });
+    }
+    return json({ error: "not found" }, 404);
+  };
+
   const get = async (u: URL, req: Request, server: Bun.Server<unknown>) => {
     const q = u.searchParams,
       path = u.pathname;
@@ -339,6 +427,7 @@ export async function startServer(o: ServerOptions) {
       }
     }
     if (path === "/api/person") return json(await person());
+    if (path === "/api/opportunities") return json(opportunities.getState());
     if (path === "/api/laws") {
       const jur = q.get("jurisdiction");
       const primaryOnly = q.get("primary") === "1" || q.get("primary") === "true";
@@ -352,6 +441,23 @@ export async function startServer(o: ServerOptions) {
       );
     }
     if (path === "/api/vault") return json({ status: await vault((v) => v.status) });
+    if (path === "/api/fax/receipts") {
+      const e = await entity(q.get("e"));
+      const rawYear = q.get("year");
+      const year = rawYear !== null && rawYear !== "" ? Number.parseInt(rawYear, 10) : undefined;
+      if (year !== undefined && (!Number.isInteger(year) || year < 1990 || year > 2100)) throw new Reply({ error: "bad year" }, 400);
+      return json({ entity: e, receipts: await run(listFaxReceipts(e, year)) });
+    }
+    if (path === "/api/fax/status") {
+      const e = await entity(q.get("e"));
+      const id = (q.get("id") ?? q.get("receiptId") ?? "").trim();
+      if (!id) throw new Reply({ error: "receipt id required" }, 400);
+      return json({ ok: true, receipt: await run(pollFaxStatus({ entity: e, id })) });
+    }
+    if (path === "/api/fax/config") {
+      const e = await entity(q.get("e"));
+      return json(await run(getPublicFaxConfig(e)));
+    }
     if (path === "/api/assets") {
       const e = await entity(q.get("e"));
       return json({ assets: await books((bs) => bs.doc<AssetAccount[]>(e, "assets", [])) });
@@ -415,12 +521,84 @@ export async function startServer(o: ServerOptions) {
         ),
       });
     }
+    if (path === "/api/zero-cpa-bundle") {
+      const e = await entity(q.get("e"));
+      const year = Number.parseInt(q.get("year") ?? "", 10);
+      if (!Number.isInteger(year) || year < 1990 || year > 2100) throw new Reply({ error: "bad year" }, 400);
+      const allEntities = await books((b) => b.entities);
+      const states = await Promise.all(allEntities.map(async (ent) => ({ meta: ent, st: await books((b) => b.state(ent.id)) })));
+      const pInfo = await person();
+
+      const isIlKind = (m: EntityMeta) => {
+        const t = m.types?.[String(year)] ?? m.kind ?? "";
+        return t.startsWith("il") || t.startsWith("osek-") || t === "ltd";
+      };
+      const isUsKind = (m: EntityMeta) => {
+        const t = m.types?.[String(year)] ?? m.kind ?? "";
+        return t.startsWith("us") || t.startsWith("llc-") || t === "c-corp" || t === "s-corp";
+      };
+
+      const requested = states.find((x) => x.meta.id === e)!;
+      const ilState = isIlKind(requested.meta) ? requested : states.find((x) => isIlKind(x.meta));
+      const usState = isUsKind(requested.meta) ? requested : states.find((x) => isUsKind(x.meta));
+
+      const toBundleEntity = (item: typeof requested, country: "il" | "us"): ZeroCpaEntityInput => {
+        const rawType = item.meta.types?.[String(year)] ?? item.meta.kind ?? (country === "il" ? "osek-patur" : "llc-disregarded");
+        const businessType = rawType === "il-osek-zair" ? "osek-zair" : rawType === "us-llc" ? "llc-disregarded" : rawType;
+        const filingsDoc = readFilings(item.st.docs?.filings ?? null);
+        const f5472Raw = (item.st.docs?.form5472 ?? {}) as Record<string, unknown>;
+        return {
+          id: item.meta.id,
+          name: item.meta.name ?? item.meta.id,
+          country,
+          businessType,
+          currency: currencyOf(item.meta),
+          ...(item.meta.formed ? { formedDate: item.meta.formed } : {}),
+          dir: join(home, item.meta.id),
+          txns: item.st.txns,
+          profile: (item.st.profile ?? {}) as Record<string, unknown>,
+          formOverrides: (item.st.form?.[year] ?? {}) as Record<string, string | null | undefined>,
+          filingsSettings: filingsDoc.settings,
+          invoices: Array.isArray(item.st.docs?.invoices) ? (item.st.docs.invoices as never) : [],
+          customers: Array.isArray(item.st.docs?.customers) ? (item.st.docs.customers as never) : [],
+          form5472: {
+            manualEvents: Array.isArray(f5472Raw.manualEvents) ? (f5472Raw.manualEvents as never) : [],
+            relatedParties: Array.isArray(f5472Raw.relatedParties) ? (f5472Raw.relatedParties as never) : [],
+            nonmonetaryTransactions: Array.isArray(f5472Raw.nonmonetaryTransactions) ? (f5472Raw.nonmonetaryTransactions as never) : [],
+          },
+          filingReceipts: Array.isArray(item.st.docs?.filing_receipts) ? (item.st.docs.filing_receipts as FilingReceipt[]) : [],
+        };
+      };
+
+      const fxDates = [...new Set([...(usState?.st.txns ?? []).filter((t) => t.date.startsWith(`${year}-`)).map((t) => t.date), `${year}-12-31`])];
+      const rateTable = fxDates.length ? await run(ratesFor(fxDates.map((date) => ({ currency: "USD", date })))) : {};
+      const fxUsdToIls = fxOf(rateTable, "ILS");
+
+      const bundle = buildZeroCpaAuditBundle({
+        taxYear: year,
+        primaryEntityId: e,
+        ...(ilState ? { ilEntity: toBundleEntity(ilState, "il") } : {}),
+        ...(usState ? { usEntity: toBundleEntity(usState, "us") } : {}),
+        personFacts: pInfo.person.facts,
+        fxUsdToIls,
+        generatedAt: q.get("generatedAt") || `${year + 1}-01-15T00:00:00.000Z`,
+      });
+
+      return new Response(new Uint8Array(bundle.zip), {
+        headers: {
+          "Content-Type": "application/zip",
+          "Content-Disposition": `attachment; filename="${e}-zero-cpa-bundle-${year}.zip"`,
+          "X-Bundle-SHA256": bundle.sha256,
+        },
+      });
+    }
     if (path === "/api/close-pack") {
       const e = await entity(q.get("e"));
       const year = Number.parseInt(q.get("year") ?? "", 10);
       if (!Number.isInteger(year)) throw new Reply({ error: "bad year" }, 400);
       const st = await books((b) => b.state(e));
       const fxRates = await books((b) => b.doc<Record<string, unknown>>("_app", "fx", {}));
+      const filingReceipts = Array.isArray(st.docs?.filing_receipts) ? (st.docs.filing_receipts as FilingReceipt[]) : [];
       const booksMeta = (st.docs?.books as { basis?: string; startDate?: string } | undefined) ?? {};
       const basis = booksMeta.basis === "accrual" ? "accrual" : "cash";
       let exportTxns = st.txns;
@@ -468,6 +646,7 @@ export async function startServer(o: ServerOptions) {
         formOverrides: (st.form?.[year] ?? {}) as Record<string, unknown>,
         fxRates,
         profile: st.profile ?? {},
+        filingReceipts,
       });
       return new Response(new Uint8Array(bytes), {
         headers: {
@@ -510,6 +689,7 @@ export async function startServer(o: ServerOptions) {
       }
     };
     if (path === "/api/ai" || path.startsWith("/api/ai/")) return aiApi(path, req, server, raw.length ? body() : {});
+    if (path.startsWith("/api/fax/")) return faxApi(path, q, raw.length ? body() : {});
     if (path === "/api/tools/run") {
       // ⌘K: the click is the user's yes; the tool runs on the app's current business
       const b = body();
@@ -531,6 +711,70 @@ export async function startServer(o: ServerOptions) {
         throw err;
       }
       return state(String(id));
+    }
+    if (path === "/api/opportunities/ai-discover") {
+      const b = body();
+      const prompt = String(b.prompt ?? "").trim();
+      if (!prompt) throw new Reply({ error: "prompt required" }, 400);
+      let aiCfg: { provider?: string; model?: string; key?: string; url?: string } | null = null;
+      try {
+        aiCfg = (await run(loadAi)) as { provider?: string; model?: string; key?: string; url?: string } | null;
+      } catch {
+        aiCfg = null;
+      }
+      return json(await opportunities.aiDiscover(prompt, aiCfg));
+    }
+    if (path === "/api/opportunities/sync") {
+      return json(await opportunities.syncNow());
+    }
+    if (path === "/api/opportunities/status") {
+      const b = body();
+      const id = String(b.id ?? "").trim();
+      const st = String(b.status ?? "").trim();
+      if (!id || !["new", "saved", "applied", "claimed", "dismissed"].includes(st)) {
+        throw new Reply({ error: "invalid opportunity id or status" }, 400);
+      }
+      return json(opportunities.setStatus(id, st as "new" | "saved" | "applied" | "claimed" | "dismissed"));
+    }
+    if (path === "/api/opportunities/custom") {
+      const b = body();
+      const title = String(b.title ?? "").trim();
+      const url = String(b.url ?? "").trim();
+      const front = String(b.front ?? "global_perks").trim();
+      if (!title || !url || !["ai_credits", "mercury_perks", "oss_freebies", "audio", "anatome", "queue", "global_perks", "compliance"].includes(front)) {
+        throw new Reply({ error: "title, url, and valid front required" }, 400);
+      }
+      return json(
+        opportunities.addCustom({
+          front: front as "ai_credits" | "mercury_perks" | "oss_freebies" | "audio" | "anatome" | "queue" | "global_perks" | "compliance",
+          kind: typeof b.kind === "string" ? (b.kind as any) : undefined,
+          title,
+          url,
+          summary: typeof b.summary === "string" ? b.summary : undefined,
+          valueLabel: typeof b.valueLabel === "string" ? b.valueLabel : undefined,
+          numericValueUsd: typeof b.numericValueUsd === "number" ? b.numericValueUsd : undefined,
+          sourceName: typeof b.sourceName === "string" ? b.sourceName : undefined,
+          deadline: typeof b.deadline === "string" ? b.deadline : undefined,
+          actionNote: typeof b.actionNote === "string" ? b.actionNote : undefined,
+        }),
+      );
+    }
+    if (path === "/api/opportunities/feeds") {
+      const b = body();
+      if (!b.id || !b.name || !b.url) throw new Reply({ error: "id, name, and url required" }, 400);
+      return json(
+        opportunities.upsertFeed({
+          id: String(b.id),
+          name: String(b.name),
+          front: String(b.front ?? "global_perks") as any,
+          kind: String(b.kind ?? "live_feed") as any,
+          url: String(b.url),
+          format: String(b.format ?? "rss") as any,
+          enabled: b.enabled !== false,
+          maxItems: Number(b.maxItems ?? 6) || 6,
+          defaultValueLabel: String(b.defaultValueLabel ?? "Live Deal"),
+        }),
+      );
     }
     if (path === "/api/laws/refresh") {
       const b = body();
@@ -655,7 +899,7 @@ export async function startServer(o: ServerOptions) {
       case "/api/meta": {
         // {name?, short?, flag?, currency?, formed?, disposed?, import?, types?: {year: business type}}: rename or change structure
         const patch = Object.fromEntries(
-          Object.entries(b).filter(([k]) => ["name", "short", "flag", "currency", "types", "formed", "disposed", "import"].includes(k)),
+          Object.entries(b).filter(([k]) => ["name", "short", "flag", "currency", "formed", "disposed", "import", "types"].includes(k)),
         );
         await books((bs) => bs.setMeta(e, patch));
         break;
@@ -823,29 +1067,49 @@ export async function startServer(o: ServerOptions) {
     idleTimeout: 255, // the proof pack waits for Chrome
     async fetch(req, server) {
       const u = new URL(req.url);
+      const verdict = guardRequest(req.headers, { method: req.method, apiToken: o.apiToken });
       if (u.pathname === "/mcp") {
-        // books.py → mcp_server.http: another site (Origin) or a DNS-rebound name (Host) gets a JSON-RPC 403
-        if (foreign(req.headers))
-          return json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Forbidden: MCP is only served to local clients" } }, 403);
-        return mcp.fetch(req);
+        // books.py → mcp_server.http: another site (Origin / Sec-Fetch-Site) or a DNS-rebound name (Host) gets a JSON-RPC 403
+        if (!verdict.ok) {
+          if (verdict.reason === "token") {
+            return withSecurityHeaders(
+              json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Unauthorized: valid Bearer token required" } }, 401, {
+                "WWW-Authenticate": "Bearer",
+              }),
+            );
+          }
+          return withSecurityHeaders(
+            json({ jsonrpc: "2.0", id: null, error: { code: -32600, message: "Forbidden: MCP is only served to local clients" } }, 403),
+          );
+        }
+        return withSecurityHeaders(await mcp.fetch(req));
       }
-      if (foreign(req.headers)) return json({ error: "forbidden" }, 403);
+      if (!verdict.ok) {
+        if (verdict.reason === "token") {
+          return withSecurityHeaders(json({ error: "unauthorized" }, 401, { "WWW-Authenticate": "Bearer" }));
+        }
+        return withSecurityHeaders(json({ error: "forbidden" }, 403));
+      }
       try {
-        if (req.method === "GET" || req.method === "HEAD") return await get(u, req, server);
-        if (req.method === "POST") return await post(u, req, server);
-        return json({ error: "method not allowed" }, 501);
+        if (req.method === "GET" || req.method === "HEAD") return withSecurityHeaders(await get(u, req, server));
+        if (req.method === "POST") return withSecurityHeaders(await post(u, req, server));
+        return withSecurityHeaders(json({ error: "method not allowed" }, 501));
       } catch (x) {
-        if (x instanceof Reply) return json(x.body, x.status);
+        if (x instanceof Reply) return withSecurityHeaders(json(x.body, x.status));
         const err = x instanceof Error ? x : Cause.isCause(x) ? Cause.squash(x) : x;
-        if (err instanceof Reply) return json(err.body, err.status);
+        if (err instanceof Reply) return withSecurityHeaders(json(err.body, err.status));
         const tag = (err as { _tag?: string })?._tag;
-        if (tag === "VaultLocked") return json({ error: "unlock OpenBooks in the app first" }, 423);
-        if (tag === "AIError") return json({ error: (err as Error).message }, 400);
-        if (tag === "UnknownEntity") return json({ error: "unknown entity" }, 404);
-        if (tag === "ClosedPeriod") return json({ error: (err as Error).message }, 409); // the books' close date refuses the write
-        if (tag === "BadInput") return json({ error: (err as Error).message }, 400); // a doc that breaks its own rules (unbalanced journal entry, split that doesn't add up…)
+        if (tag === "VaultLocked") return withSecurityHeaders(json({ error: "unlock OpenBooks in the app first" }, 423));
+        if (tag === "FaxError") {
+          const fe = err as { message: string; status?: number };
+          return withSecurityHeaders(json({ error: fe.message }, fe.status ?? 400));
+        }
+        if (tag === "AIError") return withSecurityHeaders(json({ error: (err as Error).message }, 400));
+        if (tag === "UnknownEntity") return withSecurityHeaders(json({ error: "unknown entity" }, 404));
+        if (tag === "ClosedPeriod") return withSecurityHeaders(json({ error: (err as Error).message }, 409)); // the books' close date refuses the write
+        if (tag === "BadInput") return withSecurityHeaders(json({ error: (err as Error).message }, 400)); // a doc that breaks its own rules (unbalanced journal entry, split that doesn't add up…)
         console.error(`${req.method} ${u.pathname}: ${(err as Error)?.name ?? "error"}`); // never the message: it could carry request data
-        return json({ error: "internal error" }, 500);
+        return withSecurityHeaders(json({ error: "internal error" }, 500));
       }
     },
   });
@@ -877,6 +1141,7 @@ export async function startServer(o: ServerOptions) {
       })
     : null;
   autosync?.start();
+  opportunities.startDailyScheduler();
 
   return {
     server,
@@ -886,6 +1151,7 @@ export async function startServer(o: ServerOptions) {
     /** stop serving and release the services (closes books.db) */
     async stop() {
       autosync?.stop();
+      opportunities.stopDailyScheduler();
       await server.stop(true);
       await mcp.close();
       await rt.dispose(); // interrupts the watchers and the poll, closes books.db

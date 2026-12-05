@@ -1,5 +1,5 @@
-// Filing tools: the country pack's deadline calendar with the user's done marks, the Israeli VAT periodic report, and the uniform-structure
-// (OPENFRMT) file. Built by a factory so they share tools.ts's entity/ledger helpers without importing it (tools.ts lists them).
+// Filing tools: the country pack's deadline calendar with the user's done marks, the Israeli VAT periodic report, the uniform-structure
+// (OPENFRMT) file, and immutable filing transmission receipts. Built by a factory so they share tools.ts's entity/ledger helpers.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deductions, dueInYear, filingRows, fxOf, readFilings, zip, type CountryPack, type DeductionInput } from "@openbooks/core";
@@ -37,6 +37,22 @@ export interface Helpers {
   home: Effect.Effect<string, never, never>;
   input: typeof toolInput;
   label: (account: string) => string;
+}
+
+interface StoredFilingReceipt {
+  id: string;
+  entity: string;
+  year: number;
+  form: string;
+  provider: string;
+  providerFaxId: string;
+  recipient: string;
+  pdfSha256: string;
+  pageCount: number;
+  status: string;
+  remoteCsid?: string | null;
+  queuedAt: string;
+  completedAt?: string | null;
 }
 
 const fail = (message: string) => Effect.fail(new ToolError({ message }));
@@ -258,5 +274,71 @@ export function filingTools(h: Helpers): Tool[] {
       }),
   });
 
-  return [filing_calendar, vat_report, export_uniform_file];
+  const list_filing_receipts = defineTool({
+    name: "list_filing_receipts",
+    title: { en: "List filing receipts", he: "אישורי שליחת דיווחים" },
+    description:
+      "Lists immutable cryptographic filing transmission receipts stored in the books for an entity (such as IRS Form 5472 + pro forma 1120 or Form 7004 fax dispatches), including SHA-256 PDF digests, page counts, destination fax number, remote CSID, and transmission status.",
+    kind: "read",
+    palette: { label: { en: "List filing receipts", he: "אישורי שליחת דיווחים" }, icon: "check" },
+    input: h.input({
+      year: Schema.optionalKey(YEAR),
+      form: Schema.optionalKey(Schema.Literals(["5472+1120", "7004"])),
+      status: Schema.optionalKey(Schema.Literals(["queued", "sent", "completed", "failed"])),
+    }),
+    output: Schema.Struct({
+      entity: S,
+      total: I,
+      receipts: Schema.Array(
+        Schema.Struct({
+          id: S,
+          entity: S,
+          year: I,
+          form: S,
+          provider: S,
+          providerFaxId: S,
+          recipient: S,
+          pdfSha256: S,
+          pageCount: I,
+          status: S,
+          remoteCsid: nullable(S),
+          queuedAt: S,
+          completedAt: nullable(S),
+        }),
+      ),
+    }),
+    run: (a: { entity?: string; year?: number; form?: "5472+1120" | "7004"; status?: "queued" | "sent" | "completed" | "failed" }, ctx) =>
+      Effect.gen(function* () {
+        const e = yield* h.entityOf(a, ctx);
+        const raw = yield* h.docOf<StoredFilingReceipt[]>(e, "filing_receipts", []);
+        const list = (Array.isArray(raw) ? raw : [])
+          .filter(
+            (r) =>
+              (a.year === undefined || r.year === a.year) && (a.form === undefined || r.form === a.form) && (a.status === undefined || r.status === a.status),
+          )
+          .slice()
+          .sort((x, y) => String(y.queuedAt ?? "").localeCompare(String(x.queuedAt ?? "")));
+        return {
+          entity: e.id,
+          total: list.length,
+          receipts: list.map((r) => ({
+            id: String(r.id),
+            entity: String(r.entity ?? e.id),
+            year: Math.trunc(Number(r.year)),
+            form: String(r.form),
+            provider: String(r.provider),
+            providerFaxId: String(r.providerFaxId),
+            recipient: String(r.recipient),
+            pdfSha256: String(r.pdfSha256),
+            pageCount: Math.trunc(Number(r.pageCount ?? 1)),
+            status: String(r.status),
+            remoteCsid: r.remoteCsid ?? null,
+            queuedAt: String(r.queuedAt),
+            completedAt: r.completedAt ?? null,
+          })),
+        };
+      }),
+  });
+
+  return [filing_calendar, vat_report, export_uniform_file, list_filing_receipts];
 }

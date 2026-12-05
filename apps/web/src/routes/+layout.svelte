@@ -51,14 +51,21 @@
   // 5 primary destinations only — zero daily sidebar bloat.
   const PRIMARY_NAV = $derived<NavItem[]>([
     { href: "/home", label: t("nav.home"), icon: "home", match: ["/home"] },
-    { href: "/transactions", label: t("nav.transactions"), icon: "list", match: ["/transactions", "/review"], badge: ask || undefined },
+    { href: "/transactions", label: t("nav.transactions"), icon: "list", match: ["/transactions", "/review", "/provenance"], badge: ask || undefined },
     { href: "/invoices", label: t("nav.salesBills"), icon: "file", match: ["/invoices", "/bills", "/vendors", "/counterparties"] },
     { href: "/reports", label: t("nav.reports"), icon: "report", match: ["/reports"] },
-    ...(taxOn ? [{ href: "/filings", label: t("nav.taxHub"), icon: "shield" as IconName, match: ["/filings", "/tax", "/documents", "/taxximizer", "/you"] }] : []),
+    ...(taxOn ? [{ href: "/filings", label: t("nav.taxHub"), icon: "shield" as IconName, match: ["/filings", "/tax", "/documents", "/taxximizer", "/leverage", "/you"] }] : []),
   ]);
 
   // Contextual sub-navigation rendered cleanly at the top of unified workspaces.
   const subTabs = $derived.by<SubTab[]>(() => {
+    if (matches(["/transactions", "/review", "/provenance"])) {
+      return [
+        { href: "/transactions", label: t("nav.transactions"), match: ["/transactions"] },
+        { href: "/review", label: t("nav.review"), match: ["/review"] },
+        { href: "/provenance", label: t("nav.provenance"), match: ["/provenance"] },
+      ];
+    }
     if (matches(["/invoices", "/bills", "/vendors", "/counterparties"])) {
       return [
         { href: "/invoices", label: isUS() ? t("nav.invoices") : t("nav.bills") },
@@ -67,12 +74,13 @@
         { href: "/counterparties", label: t("nav.counterparties") },
       ];
     }
-    if (taxOn && matches(["/filings", "/tax", "/documents", "/taxximizer", "/you"])) {
+    if (taxOn && matches(["/filings", "/tax", "/documents", "/taxximizer", "/leverage", "/you"])) {
       return [
         { href: "/filings", label: t("nav.filings"), match: ["/filings"] },
         { href: isUS() ? "/tax/us" : "/tax/il", label: isUS() ? t(navKey()) : t("nav.form1301"), match: ["/tax"] },
         { href: "/documents", label: t("nav.documents") },
         { href: "/taxximizer", label: t("nav.taxximizer") },
+        { href: "/leverage", label: "Perks & Leverage" },
         { href: "/you", label: t("nav.you") },
       ];
     }

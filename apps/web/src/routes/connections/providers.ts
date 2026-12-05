@@ -1,9 +1,9 @@
 // The one table of banks and their login fields (port of web/src/lib/connect.js). Key = the connector's provider ("mercury",
-// "onezero") or the israeli-bank-scrapers companyId; fields must match that library's loginFields for the company.
+// "stripe", "polar", "onezero") or the israeli-bank-scrapers companyId; fields must match that library's loginFields for the company.
 // Labels and names are translated where read (getters), since this table is built once at load.
 import { t } from "#lib/i18n.svelte.ts";
 
-export type Group = "us" | "agg" | "il-bank" | "il-card";
+export type Group = "us" | "pay" | "agg" | "il-bank" | "il-card";
 export interface LoginField {
   key: string;
   type: "text" | "password" | "email" | "tel";
@@ -21,6 +21,8 @@ export interface Provider {
 
 const F: Record<string, Partial<LoginField>> = {
   token: { type: "password", placeholder: "secret-token:mercury_production_…", mono: true },
+  stripeKey: { type: "password", placeholder: "rk_live_…", mono: true },
+  polarToken: { type: "password", placeholder: "polar_oat_…", mono: true },
   email: { type: "email" },
   password: { type: "password" },
   phoneNumber: { type: "tel", placeholder: "+972 50 123 4567" },
@@ -53,6 +55,8 @@ const p = (id: string, group: Group, fields: string, extra: { otp?: boolean } = 
 export const PROVIDERS: Record<string, Provider> = {
   mercury: p("mercury", "us", "token"),
   plaid: p("plaid", "us", "clientId secret env"),
+  stripe: p("stripe", "pay", "stripeKey"),
+  polar: p("polar", "pay", "polarToken"),
   simplefin: p("simplefin", "agg", "setupToken"),
   wise: p("wise", "agg", "wiseToken"),
   enablebanking: p("enablebanking", "agg", "appId privateKey country bank"),
@@ -77,6 +81,7 @@ export const PROVIDERS: Record<string, Provider> = {
 };
 export const GROUPS: [Group, string][] = [
   ["us", "connect.g.us"],
+  ["pay", "connect.g.pay"],
   ["agg", "banks.g.agg"],
   ["il-bank", "connect.g.ilBank"],
   ["il-card", "connect.g.ilCard"],
