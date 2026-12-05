@@ -48,13 +48,14 @@
   const ask = $derived(S.data?.txns.filter((x) => x.category === "ask").length ?? 0);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-  // 5 primary destinations only — zero daily sidebar bloat.
+  // Primary destinations — clean, single-line sidebar.
   const PRIMARY_NAV = $derived<NavItem[]>([
     { href: "/home", label: t("nav.home"), icon: "home", match: ["/home"] },
     { href: "/transactions", label: t("nav.transactions"), icon: "list", match: ["/transactions", "/review", "/provenance"], badge: ask || undefined },
     { href: "/invoices", label: t("nav.salesBills"), icon: "file", match: ["/invoices", "/bills", "/vendors", "/counterparties"] },
     { href: "/reports", label: t("nav.reports"), icon: "report", match: ["/reports"] },
-    ...(taxOn ? [{ href: "/filings", label: t("nav.taxHub"), icon: "shield" as IconName, match: ["/filings", "/tax", "/documents", "/taxximizer", "/leverage", "/you"] }] : []),
+    ...(taxOn ? [{ href: "/filings", label: t("nav.taxHub"), icon: "shield" as IconName, match: ["/filings", "/tax", "/documents", "/taxximizer", "/you"] }] : []),
+    { href: "/leverage", label: t("nav.leverage"), icon: "sparkle", match: ["/leverage"] },
   ]);
 
   // Contextual sub-navigation rendered cleanly at the top of unified workspaces.
@@ -74,13 +75,12 @@
         { href: "/counterparties", label: t("nav.counterparties") },
       ];
     }
-    if (taxOn && matches(["/filings", "/tax", "/documents", "/taxximizer", "/leverage", "/you"])) {
+    if (taxOn && matches(["/filings", "/tax", "/documents", "/taxximizer", "/you"])) {
       return [
         { href: "/filings", label: t("nav.filings"), match: ["/filings"] },
         { href: isUS() ? "/tax/us" : "/tax/il", label: isUS() ? t(navKey()) : t("nav.form1301"), match: ["/tax"] },
         { href: "/documents", label: t("nav.documents") },
         { href: "/taxximizer", label: t("nav.taxximizer") },
-        { href: "/leverage", label: t("nav.leverage") },
         { href: "/you", label: t("nav.you") },
       ];
     }

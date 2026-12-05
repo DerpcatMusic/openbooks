@@ -5,8 +5,7 @@
   import { icsCalendar, type FilingRow } from "@openbooks/core";
   import { S, mdy, setProfile, toast } from "#lib/stores/books.svelte.ts";
   import { lang, t } from "#lib/i18n.svelte.ts";
-  import { Badge, Button, Card, Dialog, EmptyState, Input, PageHeader, Select, Stat, Switch } from "#lib/ui/index.ts";
-  import type { Tone } from "#lib/ui/index.ts";
+  import { Badge, Button, Card, Dialog, EmptyState, Input, PageHeader, Segmented, Select, Switch } from "#lib/ui/index.ts";
   import { calendar, download, hasCalendar, il, isIL, markFiled, patchIl, unmarkFiled, vatBooks } from "#lib/filings.svelte.ts";
   import { bizType } from "#lib/stores/books.svelte.ts";
   import { entityForm, foreignOwned, numOf, stateName, stateRate, textOf, track } from "#lib/ustax/books.ts";
@@ -16,11 +15,17 @@
   const now = new Date();
   let year = $state(now.getFullYear());
   let all = $state(false);
+  let tab = $state<"timeline" | "guided" | "setup">("timeline");
+  const dotClass = (st: FilingRow["status"]) => (st === "overdue" ? "bg-bad" : st === "soon" ? "bg-warn" : st === "done" ? "bg-good" : "bg-faint");
+  const tabItems = $derived([
+    { key: "timeline", label: t("filings.tab.timeline") },
+    { key: "guided", label: t("filings.tab.guided") },
+    { key: "setup", label: t("filings.tab.setup") },
+  ]);
   const rows = $derived(calendar(year, todayIso()));
   const shown = $derived(all ? rows : rows.filter((r) => r.status !== "done" || r.days > -45).filter((r) => r.days >= -45 || r.status === "overdue"));
   const count = (s: string) => rows.filter((r) => r.status === s).length;
   const years = $derived([now.getFullYear() - 1, now.getFullYear(), now.getFullYear() + 1].map((y) => ({ value: String(y), label: String(y) })));
-  const TONE: Record<string, Tone> = { done: "good", overdue: "bad", soon: "warn", upcoming: "neutral" };
 
   /** Where the generator for a deadline lives. */
   function linkOf(r: FilingRow): { href: string; label: string } | null {
@@ -78,55 +83,78 @@
   {:else if !hasCalendar()}
     <EmptyState icon="calendar" title={t("filings.noCal")} text={t("filings.noCalText")} />
   {:else}
-    <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-      <Stat size="md" raw label={t("filings.status.overdue")} value={count("overdue")} />
-      <Stat size="md" raw label={t("filings.status.soon")} value={count("soon")} />
-      <Stat size="md" raw label={t("filings.status.upcoming")} value={count("upcoming")} />
-      <Stat size="md" raw label={t("filings.status.done")} value={count("done")} />
+    <!-- Flat 4-number temporal pulse strip -->
+    <div class="panel grid grid-cols-2 divide-y divide-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+      <div class="p-4">
+        <div class="text-[13px] text-sub">{t("filings.status.overdue")}</div>
+        <div class="display num mt-1 text-[22px] {count('overdue') > 0 ? 'text-bad' : 'text-ink'}">{count("overdue")}</div>
+      </div>
+      <div class="p-4">
+        <div class="text-[13px] text-sub">{t("filings.status.soon")}</div>
+        <div class="display num mt-1 text-[22px] {count('soon') > 0 ? 'text-warn' : 'text-ink'}">{count("soon")}</div>
+      </div>
+      <div class="p-4">
+        <div class="text-[13px] text-sub">{t("filings.status.upcoming")}</div>
+        <div class="display num mt-1 text-[22px] text-ink">{count("upcoming")}</div>
+      </div>
+      <div class="p-4">
+        <div class="text-[13px] text-sub">{t("filings.status.done")}</div>
+        <div class="display num mt-1 text-[22px] text-good">{count("done")}</div>
+      </div>
     </div>
 
-    <Card flush title={t("filings.deadlines", { y: year })}>
-      {#snippet actions()}
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <Segmented value={tab} onchange={(k) => (tab = k as typeof tab)} size="sm" label={t("filings.title")} items={tabItems} />
+      {#if tab === "timeline"}
         <Switch label={t("filings.showAll")} checked={all} onchange={(v) => (all = v)} />
-      {/snippet}
-      {#if !shown.length}
-        <p class="px-4 py-6 text-[14px] text-sub sm:px-5">{t("filings.none")}</p>
-      {:else}
-        <ul class="divide-y divide-line">
-          {#each shown as r (r.id)}
-            {@const link = linkOf(r)}
-            <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
-              <div class="w-24 shrink-0 num text-[13px] text-ink-2">{mdy(r.date)}</div>
-              <div class="min-w-0 flex-1 basis-60">
-                <div class="text-[14px] text-ink" dir="auto">{r.title[lang()]}</div>
-                <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[12px] text-sub">
-                  {#if r.form}<Badge size="sm">{r.form}</Badge>{/if}
-                  {#if r.unverified}<Badge size="sm" tone="warn">{t("filings.unverified")}</Badge>{/if}
-                  {#if r.done}<span>{t("filings.filedOn", { d: mdy(r.done.on) })}{r.done.confirmation ? ` · ${t("filings.confirmation")} ${r.done.confirmation}` : ""}</span>
-                  {:else if r.status === "overdue"}<span>{t("filings.daysLate", { n: -r.days })}</span>
-                  {:else if r.days === 0}<span>{t("filings.dueToday")}</span>
-                  {:else}<span>{t("filings.inDays", { n: r.days })}</span>{/if}
-                </div>
-              </div>
-              <Badge tone={TONE[r.status]}>{t(`filings.status.${r.status}`)}</Badge>
-              <div class="flex flex-wrap items-center gap-2">
-                {#if link}<Button size="sm" href={link.href}>{link.label}</Button>{/if}
-                {#if r.done}
-                  <Button size="sm" variant="ghost" onclick={() => unmarkFiled(r.id)}>{t("filings.undo")}</Button>
-                {:else}
-                  <Button size="sm" icon="check" onclick={() => ask(r)}>{t("filings.markFiled")}</Button>
-                {/if}
-              </div>
-            </li>
-          {/each}
-        </ul>
       {/if}
-    </Card>
-    <ZeroCpaWizard {year} />
+    </div>
 
-    <p class="text-[12px] text-faint">{t("filings.disclaimer")}</p>
-
-    {#if isIL()}
+    {#if tab === "timeline"}
+      <section class="panel overflow-hidden" aria-label={t("filings.deadlines", { y: year })}>
+        {#if !shown.length}
+          <p class="px-5 py-8 text-center text-[14px] text-sub">{t("filings.none")}</p>
+        {:else}
+          <ul class="divide-y divide-line">
+            {#each shown as r (r.id)}
+              {@const link = linkOf(r)}
+              <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+                <span class="size-2 shrink-0 rounded-full {dotClass(r.status)}" aria-hidden="true"></span>
+                <div class="w-24 shrink-0 num text-[13px] text-sub">{mdy(r.date)}</div>
+                <div class="min-w-0 flex-1 basis-56">
+                  <div class="text-[14px] font-medium text-ink" dir="auto">{r.title[lang()]}</div>
+                  <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-sub">
+                    {#if r.form}<span>{r.form}</span>{/if}
+                    {#if r.done}
+                      <span class="text-good">{t("filings.filedOn", { d: mdy(r.done.on) })}{r.done.confirmation ? ` · ${r.done.confirmation}` : ""}</span>
+                    {:else if r.status === "overdue"}
+                      <span class="text-bad">{t("filings.daysLate", { n: -r.days })}</span>
+                    {:else if r.days === 0}
+                      <span class="text-warn">{t("filings.dueToday")}</span>
+                    {:else}
+                      <span>{t("filings.inDays", { n: r.days })}</span>
+                    {/if}
+                    {#if r.unverified}<Badge size="sm" tone="warn">{t("filings.unverified")}</Badge>{/if}
+                  </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  {#if link}<Button size="sm" variant="ghost" href={link.href}>{link.label}</Button>{/if}
+                  {#if r.done}
+                    <Button size="sm" variant="ghost" onclick={() => unmarkFiled(r.id)}>{t("filings.undo")}</Button>
+                  {:else}
+                    <Button size="sm" variant="secondary" icon="check" onclick={() => ask(r)}>{t("filings.markFiled")}</Button>
+                  {/if}
+                </div>
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      </section>
+      <p class="text-[12px] text-faint">{t("filings.disclaimer")}</p>
+    {:else if tab === "guided"}
+      <ZeroCpaWizard {year} />
+    {:else}
+      {#if isIL()}
       <div class="grid gap-4 lg:grid-cols-2">
         <Card title={t("filings.tools")}>
           <div class="flex flex-wrap gap-2">
@@ -182,6 +210,7 @@
           </div>
         </Card>
       </div>
+    {/if}
     {/if}
   {/if}
 </div>

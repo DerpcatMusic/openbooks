@@ -8,9 +8,9 @@ export type Cadence = "weekly" | "biweekly" | "monthly" | "quarterly" | "yearly"
 const CADENCES: readonly [Cadence, number, number][] = [
   ["weekly", 7, 2],
   ["biweekly", 14, 3],
-  ["monthly", 30.44, 6],
-  ["quarterly", 91.3, 12],
-  ["yearly", 365.25, 20],
+  ["monthly", 30.44, 8],
+  ["quarterly", 91.3, 14],
+  ["yearly", 365.25, 22],
 ];
 const STEP: Record<Cadence, [days: number, months: number]> = { weekly: [7, 0], biweekly: [14, 0], monthly: [0, 1], quarterly: [0, 3], yearly: [0, 12] };
 
@@ -63,21 +63,55 @@ export const recurringDismissed = (key: string, d: Readonly<Record<string, boole
  * A series is lapsed when its account shows later activity well past the expected next charge (`now`, default the latest date in txns,
  * caps it): books that stopped syncing say nothing about whether a subscription stopped.
  */
+/**
+ * Normalize a transaction description into a stable merchant grouping key so repeating card/bank charges with
+ * per-invoice alphanumeric suffixes (e.g. "OPENAI *1A2B3C" vs "OPENAI *9X4K2M", "GITHUB*AB12CD"), mixed casing,
+ * or trailing country/currency tags still group together, while returning a clean display name.
+ */
+function merchantGroup(t: Row): { norm: string; label: string } {
+  if (t.who) {
+    const label = `bit: ${t.who.trim()}`;
+    return { norm: label.toLowerCase(), label };
+  }
+  const raw = t.desc.trim();
+  const stripped = raw
+    .replace(/\b(?:inv|ref|txn|ord|id)[#:\-\s]*[a-z0-9-]{3,}\b/gi, " ")
+    .replace(/(?:[*#])\s*[a-z0-9]*\d[a-z0-9]*\b/gi, " ")
+    .replace(/\b(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{4,}\b/gi, " ")
+    .replace(/[\d.,:/\\"”'*#_-]+/g, " ")
+    .replace(/\b(?:usd|ils|eur|gbp|us|il|ie|gb|nl|de|ca)\s*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const base = payerOf(t);
+  const norm = (stripped || base).toLowerCase();
+  const label = t.source === "mercury" ? (stripped && stripped.toLowerCase() !== raw.toLowerCase() ? stripped : raw) : stripped || base;
+  return { norm, label };
+}
+
 export function recurring(txns: readonly Row[], now?: string): Recurring[] {
-  const groups = new Map<string, Row[]>(),
+  const groups = new Map<string, { rows: Row[]; labels: Map<string, number> }>(),
     seen = new Map<string, string>();
   for (const t of txns) {
     if (t.source === "journal") continue;
     if ((seen.get(t.account ?? "") ?? "") < t.date) seen.set(t.account ?? "", t.date);
     if (!t.amount || ["transfer", "own", "equity"].includes(group(t.category))) continue;
-    const k = recurringKey(payerOf(t), t.amount);
-    groups.set(k, [...(groups.get(k) ?? []), t]);
+    const { norm, label } = merchantGroup(t);
+    if (!norm) continue;
+    const dir = t.amount < 0 ? "out" : "in";
+    const gKey = `${norm}|${dir}`;
+    const bucket = groups.get(gKey) ?? { rows: [], labels: new Map<string, number>() };
+    bucket.rows.push(t);
+    bucket.labels.set(label, (bucket.labels.get(label) ?? 0) + 1);
+    groups.set(gKey, bucket);
   }
   const latest = now ?? txns.reduce((m, t) => (t.date > m ? t.date : m), "");
   const out: Recurring[] = [];
-  for (const [key, ts] of groups) {
+  for (const [gKey, bucket] of groups) {
+    const ts = bucket.rows;
     if (ts.length < 2) continue;
-    const payer = key.slice(0, key.lastIndexOf("|"));
+    const dir = gKey.slice(gKey.lastIndexOf("|") + 1);
+    const payer = [...bucket.labels].sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)[0]![0];
+    const key = `${payer}|${dir}`;
     const cats = new Map<string, number>();
     for (const t of ts) cats.set(t.category, (cats.get(t.category) ?? 0) + 1);
     const account = [...cats].sort((a, b) => b[1] - a[1])[0]![0];
@@ -159,14 +193,16 @@ export function recurring(txns: readonly Row[], now?: string): Recurring[] {
       continue;
     }
 
-    // 2. a varying amount: same-day rows from one payer are one occurrence
+    // 2. FX-drifting fixed subscriptions (e.g. $20/mo billed in ILS with 2–6% FX drift): 2+ monthly/quarterly/yearly charges within 6%
     const byDay = new Map<string, number>();
     for (const t of byDate) byDay.set(t.date, (byDay.get(t.date) ?? 0) + t.amount);
     const hit = runOf([...byDay]);
-    if (!hit || hit.run.length < 3) continue;
+    if (!hit) continue;
     const amounts = hit.run.map(([, a]) => a),
       mid = median(amounts);
-    if (!amounts.every((a) => close(a, mid, 0.35))) continue;
+    const fxSteady = hit.run.length >= 2 && hit.cad[1] >= 28 && amounts.every((a) => close(a, mid, 0.06));
+    const varyingBill = hit.run.length >= 3 && amounts.every((a) => close(a, mid, 0.35));
+    if (!fxSteady && !varyingBill) continue;
     take(hit.run, hit.cad[0], hit.cad[2], byDate, false);
     out.push(...found);
   }

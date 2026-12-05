@@ -16,7 +16,7 @@
     type HomeStudioInputs,
   } from "./sauce.ts";
   import { S, balances, bizType, doc, isUS, saveDoc, yearTxns } from "#lib/stores/books.svelte.ts";
-  import { Badge, Button, Card, Checkbox, Icon, Input, Segmented } from "#lib/ui/index.ts";
+  import { Badge, Button, Checkbox, Icon, Input, Segmented } from "#lib/ui/index.ts";
 
   let {
     year,
@@ -393,23 +393,26 @@
         </div>
       {/if}
 
-      <div class="grid gap-3 lg:grid-cols-3">
-        <Card level={3} title={t("sauce.idf.khTitle", { cap: idfRes.khAnnualCapIls.toLocaleString("en-US") })}>
-          <p class="text-[13px] text-ink-2">{t("sauce.idf.khBody")}</p>
-        </Card>
-        <Card level={3} title={t("sauce.idf.gemelTitle", { cap: idfRes.gemelInvAnnualCapIls.toLocaleString("en-US") })}>
-          <p class="text-[13px] text-ink-2">{t("sauce.idf.gemelBody")}</p>
-        </Card>
-        <Card level={3} title={t("sauce.idf.decTitle", { exp: idfRes.shieldExpiresYm })}>
-          <p class="text-[13px] text-ink-2">
+      <ul class="divide-y divide-line border-t border-line">
+        <li class="py-3">
+          <div class="text-[14px] font-medium text-ink">{t("sauce.idf.khTitle", { cap: idfRes.khAnnualCapIls.toLocaleString("en-US") })}</div>
+          <p class="mt-0.5 text-[13px] text-sub">{t("sauce.idf.khBody")}</p>
+        </li>
+        <li class="py-3">
+          <div class="text-[14px] font-medium text-ink">{t("sauce.idf.gemelTitle", { cap: idfRes.gemelInvAnnualCapIls.toLocaleString("en-US") })}</div>
+          <p class="mt-0.5 text-[13px] text-sub">{t("sauce.idf.gemelBody")}</p>
+        </li>
+        <li class="py-3">
+          <div class="text-[14px] font-medium text-ink">{t("sauce.idf.decTitle", { exp: idfRes.shieldExpiresYm })}</div>
+          <p class="mt-0.5 text-[13px] text-sub">
             {t("sauce.idf.decBody", {
               exp: idfRes.shieldExpiresYm,
               headroom: idfRes.unusedZeroItHeadroomIls.toLocaleString("en-US"),
               save: idfRes.decemberPullForwardTaxSavedIls.toLocaleString("en-US"),
             })}
           </p>
-        </Card>
-      </div>
+        </li>
+      </ul>
     </div>
   {/if}
 </section>

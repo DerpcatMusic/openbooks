@@ -64,6 +64,11 @@
 
   const hasLiveChains = $derived(liveSummary.chains.length > 0);
   let viewMode = $state<"live" | "blueprints">("live");
+  let provTab = $state<"chains" | "tools">("chains");
+  const provTabItems = $derived([
+    { key: "chains", label: t("prov.tab.chains") },
+    { key: "tools", label: t("prov.tab.tools") },
+  ]);
   const effectiveMode = $derived<"live" | "blueprints">(!hasLiveChains ? "blueprints" : viewMode);
 
   const activeChains = $derived<ProvenanceChain[]>(
@@ -172,6 +177,9 @@
     </div>
   </section>
 
+  <Segmented value={provTab} onchange={(k) => (provTab = k as typeof provTab)} size="sm" label={t("prov.title")} items={provTabItems} />
+
+  {#if provTab === "tools"}
   <!-- 1-Click Reference Token Helper + Tier Legend -->
   <div class="grid gap-4 lg:grid-cols-5">
     <Card class="lg:col-span-3" title={t("prov.token.title")} description={t("prov.token.sub")}>
@@ -255,6 +263,7 @@
     </div>
   </Card>
 
+  {:else}
   <!-- End-to-End 5-Hop Lineage Chains -->
   <section class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -347,4 +356,5 @@
       </article>
     {/each}
   </section>
+  {/if}
 </div>

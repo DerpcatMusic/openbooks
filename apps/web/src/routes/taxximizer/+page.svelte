@@ -297,6 +297,13 @@
     const k = (e.target as HTMLElement).closest("tr")?.querySelector<HTMLElement>("[data-k]")?.dataset.k;
     hoverKey = k ?? null;
   };
+
+  let txmTab = $state<"compare" | "moves" | "rules">("compare");
+  const txmTabItems = $derived([
+    { key: "compare", label: t("txm.tab.compare") },
+    { key: "moves", label: t("txm.tab.moves") },
+    { key: "rules", label: t("txm.tab.rules") },
+  ]);
 </script>
 
 <PageHeader title={t("taxximizer.title")} sub={t("taxximizer.sub", { flag: ent().flag ?? "", y })}>
@@ -395,6 +402,9 @@
           </section>
         {/if}
 
+        <Segmented value={txmTab} onchange={(k) => (txmTab = k as typeof txmTab)} size="sm" label={t("taxximizer.title")} items={txmTabItems} />
+
+        {#if txmTab === "moves"}
         <MoneySauceSection
           year={y}
           revenueIls={i.revenue}
@@ -499,6 +509,7 @@
 
         <Deductions {y} revenue={P.revenue} points={i.points} T={isUS() ? null : T} />
         {#if !isUS()}<Moves base={{ turnover: i.revenue, expenses: i.expenses, zair: !zairBlocked && bizType(y) === "osek-zair", points: i.points, pension: 0, donations: 0, selfEmployed: true }} {T} fx={fx ?? null} />{/if}
+        {:else if txmTab === "compare"}
 
         <section class="panel min-w-0 overflow-hidden" role="presentation" onpointerover={hoverRow} onpointerleave={() => (hoverKey = null)}>
           <Table caption={t("taxximizer.title")} {columns} {rows} key={(x) => x.key} selected={(x) => x.key === hoverKey}>
@@ -593,6 +604,7 @@
           </div>
         </Card>
 
+        {:else}
         {#if laws}
           <Card title={t("taxximizer.laws.title")} description={t("taxximizer.laws.sub")}>
             {#snippet actions()}
@@ -647,6 +659,7 @@
           </ul>
           <p class="mt-3 text-[12px] text-faint">{t("taxximizer.disclaimer")}</p>
         </Card>
+        {/if}
       </div>
     </div>
   {/if}

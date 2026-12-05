@@ -141,30 +141,32 @@
     {#if cb && "error" in cb}
       <p class="mt-4 text-[13px] text-bad" dir="ltr">{cb.error}</p>
     {:else if cb}
-      <div class="mt-5 grid gap-3 sm:grid-cols-2">
-        <div class="rounded-xl bg-fill p-3">
+      <div class="mt-4 grid divide-y divide-line border-t border-line pt-3 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+        <div class="pb-3 sm:pe-5 sm:pb-0">
           <div class="text-[13px] text-sub">{t("you.cb.attributed", { country: name(person.residence) })}</div>
           <div class="display mt-0.5 text-[22px] text-ink"><Money value={cb.attributedIncome} currency={home.manifest.currency} cents={false} /></div>
-          <p class="mt-1 text-[12px] text-faint">{t("you.cb.attributedHint")}</p>
+          <p class="mt-1 text-[12px] text-sub">{t("you.cb.attributedHint")}</p>
         </div>
-        <div class="rounded-xl bg-fill p-3">
+        <div class="pt-3 sm:ps-5 sm:pt-0">
           <div class="text-[13px] text-sub">{t("you.cb.credit")}</div>
           <div class="display mt-0.5 text-[22px] text-ink"><Money value={cb.foreignTaxCredit} currency={home.manifest.currency} cents={false} /></div>
-          <p class="mt-1 text-[12px] text-faint">{t("you.cb.creditHint", { country: name(person.residence) })}</p>
+          <p class="mt-1 text-[12px] text-sub">{t("you.cb.creditHint", { country: name(person.residence) })}</p>
         </div>
       </div>
       {#if cb.blocked.length}
-        <div class="mt-4">
-          <h3 class="text-[13px] text-sub">{t("you.cb.blocked")}</h3>
-          <ul class="mt-1 space-y-1">
+        <details class="mt-4 border-t border-line pt-3">
+          <summary class="cursor-pointer list-none text-[13px] font-medium text-sub transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+            {t("you.cb.rulesToggle")} ({cb.blocked.length})
+          </summary>
+          <ul class="mt-2 space-y-1.5">
             {#each cb.blocked as x (x.key)}
-              <li class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-ink-2">
+              <li class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
                 <span>{has(`you.cb.blocked.${x.key}`) ? t(`you.cb.blocked.${x.key}`) : x.key}</span>
                 {#if x.url}<a class="text-[12px] text-accent-ink hover:underline" href={x.url} target="_blank" rel="noreferrer" dir="auto">{x.law}</a>{:else}<span class="text-[12px] text-faint" dir="auto">{x.law}</span>{/if}
               </li>
             {/each}
           </ul>
-        </div>
+        </details>
       {/if}
     {/if}
 

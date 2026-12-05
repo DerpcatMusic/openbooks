@@ -1,14 +1,17 @@
 <script lang="ts">
   // Subscriptions and recurring income: payer, cadence, next date, amount, a price-change badge and a dismiss button.
   // `limit` shortens each side (Home); `restore` lists the dismissed ones too, with a button to bring each back (Reports).
-  import { perMonth, type Recurring } from "@openbooks/core";
+  import { perMonth, recurring as detectRecurring, type Recurring } from "@openbooks/core";
   import { catLabel, fmt, mdy } from "#lib/stores/books.svelte.ts";
   import { t } from "#lib/i18n.svelte.ts";
   import { Badge, IconButton, Money } from "#lib/ui/index.ts";
   import { go } from "#lib/reports/go.ts";
   import { allRecurring, dismissedDoc, isDismissed, setDismissed } from "./recurring.ts";
-  let { currency, limit = 0, restore = false }: { currency: string; limit?: number; restore?: boolean } = $props();
-  const all = $derived(allRecurring());
+
+  type ScanRow = { date: string; amount: number; category: string; desc: string; source: string; who?: string; account?: string };
+  let { currency, limit = 0, restore = false, txns }: { currency: string; limit?: number; restore?: boolean; txns?: readonly ScanRow[] } = $props();
+  const today = new Date().toLocaleDateString("sv");
+  const all = $derived(txns ? detectRecurring(txns, today) : allRecurring());
   const hidden = $derived(dismissedDoc());
   const live = $derived(all.filter((r) => !isDismissed(r, hidden)));
   const sides = $derived(
