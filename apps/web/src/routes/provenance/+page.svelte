@@ -324,7 +324,7 @@
                   </div>
                 {/if}
                 {#if hop.referenceToken}
-                  <div class="truncate rounded bg-fill px-1.5 py-0.5 font-mono text-[10px] text-ink-2" dir="ltr" title={hop.referenceToken}>
+                  <div class="truncate rounded bg-fill px-1.5 py-0.5 text-[12px] text-ink-2 num" dir="ltr" title={hop.referenceToken}>
                     {hop.referenceToken}
                   </div>
                 {/if}

@@ -80,7 +80,7 @@
         { href: isUS() ? "/tax/us" : "/tax/il", label: isUS() ? t(navKey()) : t("nav.form1301"), match: ["/tax"] },
         { href: "/documents", label: t("nav.documents") },
         { href: "/taxximizer", label: t("nav.taxximizer") },
-        { href: "/leverage", label: "Perks & Leverage" },
+        { href: "/leverage", label: t("nav.leverage") },
         { href: "/you", label: t("nav.you") },
       ];
     }

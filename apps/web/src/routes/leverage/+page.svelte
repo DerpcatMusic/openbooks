@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { evaluateLeverageAndPerks, type PerkCategory } from "@openbooks/core";
+  import { evaluateLeverageAndPerks, type OpportunityFront, type PerkCategory, type PerkStatus } from "@openbooks/core";
   import { S } from "#lib/stores/books.svelte.ts";
   import { api } from "#lib/api.ts";
+  import { t } from "#lib/i18n.svelte.ts";
   import OpportunitiesRow from "#lib/opportunities/OpportunitiesRow.svelte";
-  import type { OpportunityFront } from "@openbooks/core";
-  const fmt = (n: number) => `₪${Math.round(n).toLocaleString("en-US")}`;
+  import { Button, PageHeader, Segmented } from "#lib/ui/index.ts";
 
   const STORAGE_KEY = "openbooks:claimed-perks:v1";
 
@@ -12,11 +12,10 @@
   let claimed = $state<string[]>([]);
   let khBalanceOverride = $state<number | null>(null);
   let brokerageOverride = $state<number | null>(null);
-  let showAddDeal = $state(false);
   let customTitle = $state("");
   let customUrl = $state("");
   let customValue = $state("");
-  let customFront = $state<OpportunityFront>("audio");
+  let customFront = $state<OpportunityFront>("ai_credits");
   let customDeadline = $state("");
   let radarKey = $state(0);
 
@@ -28,14 +27,13 @@
         front: customFront,
         title: customTitle.trim(),
         url: customUrl.trim(),
-        valueLabel: customValue.trim() || "Custom Deal",
+        valueLabel: customValue.trim() || "Custom",
         deadline: customDeadline.trim() || undefined,
       });
       customTitle = "";
       customUrl = "";
       customValue = "";
       customDeadline = "";
-      showAddDeal = false;
       radarKey += 1;
     } catch {}
   }
@@ -56,7 +54,7 @@
     }
   }
 
-  // Derive 100% live metrics directly from OpenBooks' reactive ledger & entity state
+  // Derive live metrics directly from OpenBooks' reactive ledger & entity state
   const liveMetrics = $derived.by(() => {
     const entities = S.data?.entities ?? [];
     const txns = S.data?.txns ?? [];
@@ -75,12 +73,12 @@
     let brokerageUsd = 0;
     const stripeMonths = new Set<string>();
 
-    for (const t of txns) {
-      const acct = (t.account || "").toLowerCase();
-      const src = (t.source || "").toLowerCase();
-      const cur = t.currency || (isUs ? "USD" : "ILS");
-      const inUsd = cur === "USD" ? t.amount : t.amount / fx;
-      const inIls = cur === "ILS" ? t.amount : t.amount * fx;
+    for (const tRow of txns) {
+      const acct = (tRow.account || "").toLowerCase();
+      const src = (tRow.source || "").toLowerCase();
+      const cur = tRow.currency || (isUs ? "USD" : "ILS");
+      const inUsd = cur === "USD" ? tRow.amount : tRow.amount / fx;
+      const inIls = cur === "ILS" ? tRow.amount : tRow.amount * fx;
 
       if (acct.includes("mercury") || src === "mercury") {
         hasMercuryAccount = true;
@@ -92,11 +90,11 @@
       if (acct.includes("ibkr") || src === "ibkr-flex") {
         brokerageUsd += Math.max(0, inUsd);
       }
-      if (t.date >= cutoff && t.amount > 0 && t.category.startsWith("revenue:")) {
+      if (tRow.date >= cutoff && tRow.amount > 0 && tRow.category.startsWith("revenue:")) {
         ilTtmTurnoverIls += inIls;
         if (src === "stripe" || acct.includes("stripe")) {
           stripeTtmUsd += inUsd;
-          stripeMonths.add(t.date.slice(0, 7));
+          stripeMonths.add(tRow.date.slice(0, 7));
         }
         if (src === "polar" || acct.includes("polar")) {
           polarTtmUsd += inUsd;
@@ -122,155 +120,179 @@
 
   const report = $derived(evaluateLeverageAndPerks(liveMetrics, new Set(claimed)));
   const visibleItems = $derived(category === "all" ? report.items : report.items.filter((i) => i.category === category));
+  const inProgressCount = $derived(report.items.filter((i) => i.status === "in_progress").length);
+
+  const categoryTabs = $derived([
+    { key: "all", label: t("lev.cat.all") },
+    { key: "us_credits", label: t("lev.cat.us_credits") },
+    { key: "us_doors", label: t("lev.cat.us_doors") },
+    { key: "il_leverage", label: t("lev.cat.il_leverage") },
+    { key: "us_capital", label: t("lev.cat.us_capital") },
+    { key: "portfolio_leverage", label: t("lev.cat.portfolio_leverage") },
+  ]);
+
+  const statusDot = (st: PerkStatus) =>
+    st === "unlocked" ? "bg-good" : st === "in_progress" ? "bg-warn" : st === "claimed" ? "bg-faint" : "bg-bad";
 </script>
 
-<div class="mx-auto max-w-6xl space-y-4 p-4">
-  <div class="flex flex-wrap items-center justify-between gap-3">
-    <div>
-      <h1 class="text-lg font-semibold tracking-tight">Perks, Benefits &amp; Leverage</h1>
-      <p class="text-xs opacity-70">
-        Live eligibility computed directly from your OpenBooks entities, Mercury/Stripe/Polar cashflows, and balances.
-      </p>
-    </div>
-    <div class="flex flex-wrap gap-1.5 text-xs">
-      {#each [
-        ["all", "All"],
-        ["us_credits", "US Credits"],
-        ["us_doors", "US Doors & IP"],
-        ["us_capital", "US Capital/RBF"],
-        ["il_leverage", "IL 0% & Grants"],
-        ["portfolio_leverage", "Portfolio & Home"],
-      ] as const as [key, label]}
-        <button
-          type="button"
-          onclick={() => (category = key)}
-          class="rounded-md border px-2.5 py-1 font-medium transition {category === key ? 'border-emerald-500 bg-emerald-500/15 text-emerald-500' : 'border-current/15 opacity-75 hover:opacity-100'}"
-        >
-          {label}
-        </button>
-      {/each}
-    </div>
-  </div>
+<PageHeader title={t("lev.title")} sub={t("lev.sub")} />
 
-  <!-- Daily-Updating Opportunities & Deals Row -->
-  <div class="space-y-2">
-    <div class="flex items-center justify-end">
-      <button
-        type="button"
-        onclick={() => (showAddDeal = !showAddDeal)}
-        class="rounded-md border border-current/20 px-2.5 py-1 text-xs font-medium opacity-80 hover:opacity-100"
-      >
-        {showAddDeal ? "Close" : "+ Track Custom Deal / Opportunity"}
-      </button>
-    </div>
-    {#if showAddDeal}
-      <form onsubmit={saveCustomDeal} class="grid grid-cols-1 gap-2 rounded-xl border border-current/15 p-3 text-xs sm:grid-cols-6">
-        <select bind:value={customFront} class="rounded border border-current/20 bg-transparent px-2 py-1.5">
-          <option value="ai_credits">AI &amp; Compute Credits</option>
-          <option value="mercury_perks">Mercury LLC Perks</option>
-          <option value="oss_freebies">Open-Source Freebies</option>
-          <option value="audio">Matari Audio</option>
-          <option value="anatome">AnatoMe</option>
-          <option value="queue">Queue</option>
-          <option value="global_perks">Perks &amp; Credits</option>
-          <option value="compliance">Tax / Deadline</option>
-        </select>
-        <input bind:value={customTitle} required placeholder="Deal or opportunity title" class="rounded border border-current/20 bg-transparent px-2 py-1.5 sm:col-span-2" />
-        <input bind:value={customUrl} required type="url" placeholder="https://..." class="rounded border border-current/20 bg-transparent px-2 py-1.5" />
-        <input bind:value={customValue} placeholder="Value (e.g. $5k)" class="rounded border border-current/20 bg-transparent px-2 py-1.5" />
-        <div class="flex gap-1.5">
-          <input bind:value={customDeadline} type="date" class="min-w-0 flex-1 rounded border border-current/20 bg-transparent px-2 py-1.5" />
-          <button type="submit" class="rounded bg-emerald-500 px-3 py-1.5 font-semibold text-black">Add</button>
-        </div>
-      </form>
-    {/if}
-    {#key radarKey}
-      <OpportunitiesRow compact={false} />
-    {/key}
-  </div>
-
-  <!-- Live Telemetry Strip -->
-  <div class="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-    <div class="rounded-xl border border-current/10 p-3">
-      <div class="text-[11px] opacity-65">Unlocked Free US Credits</div>
-      <div class="mt-0.5 font-mono text-lg font-bold text-emerald-500">${report.totalFreeCreditsUsd.toLocaleString()}</div>
-      <div class="text-[10px] opacity-60">0% equity · Claimable now</div>
-    </div>
-    <div class="rounded-xl border border-current/10 p-3">
-      <div class="text-[11px] opacity-65">Unlocked Leverage Capacity</div>
-      <div class="mt-0.5 font-mono text-lg font-bold">{fmt(report.totalUnlockedCapacityIls)}</div>
-      <div class="text-[10px] opacity-60">{report.unlockedCount} unlocked · {report.claimedCount} claimed</div>
-    </div>
-    <label class="block rounded-xl border border-current/10 p-3">
-      <span class="text-[11px] opacity-65">Keren Hishtalmut Balance (₪)</span>
-      <input
-        type="number"
-        min="0"
-        step="1000"
-        value={liveMetrics.kerenHishtalmutIls}
-        oninput={(e) => (khBalanceOverride = Number((e.currentTarget as HTMLInputElement).value) || 0)}
-        class="mt-1 w-full rounded border border-current/15 bg-transparent px-2 py-0.5 font-mono text-sm font-bold"
-      />
-    </label>
-    <label class="block rounded-xl border border-current/10 p-3">
-      <span class="text-[11px] opacity-65">IBKR / Brokerage Portfolio ($)</span>
-      <input
-        type="number"
-        min="0"
-        step="5000"
-        value={liveMetrics.brokeragePortfolioUsd}
-        oninput={(e) => (brokerageOverride = Number((e.currentTarget as HTMLInputElement).value) || 0)}
-        class="mt-1 w-full rounded border border-current/15 bg-transparent px-2 py-0.5 font-mono text-sm font-bold"
-      />
-    </label>
-  </div>
-
-  <!-- Dynamic Perks & Leverage Grid -->
-  <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-    {#each visibleItems as item (item.id)}
-      <div class="flex flex-col justify-between gap-2.5 rounded-xl border border-current/15 p-3.5">
-        <div class="space-y-1.5">
-          <div class="flex items-start justify-between gap-2">
-            <div class="flex items-center gap-1.5 text-[10px] font-mono">
-              <span class="rounded border border-current/20 px-1.5 py-0.5 font-bold">{item.jurisdiction}</span>
-              <span
-                class="rounded px-1.5 py-0.5 font-bold uppercase {item.status === 'claimed'
-                  ? 'bg-slate-500/20 opacity-70'
-                  : item.status === 'unlocked'
-                    ? 'bg-emerald-500/20 text-emerald-500'
-                    : item.status === 'in_progress'
-                      ? 'bg-amber-500/20 text-amber-500'
-                      : 'bg-rose-500/15 text-rose-400'}"
-              >
-                {item.status.replace("_", " ")}
-              </span>
-              {#if item.urgentDeadline}
-                <span class="rounded bg-rose-500/20 px-1.5 py-0.5 font-bold text-rose-400">Due {item.urgentDeadline}</span>
-              {/if}
-            </div>
-            <label class="flex cursor-pointer items-center gap-1 text-[11px] opacity-80">
-              <input type="checkbox" checked={claimed.includes(item.id)} onchange={() => toggleClaimed(item.id)} />
-              <span>Claimed</span>
-            </label>
-          </div>
-
-          <div class="flex items-baseline justify-between gap-2">
-            <h2 class="text-sm font-semibold">{item.title}</h2>
-            <span class="shrink-0 font-mono text-xs font-bold text-emerald-500">{item.valueLabel}</span>
-          </div>
-
-          <div class="text-xs opacity-80">{item.gateSummary}</div>
-          <div class="text-xs"><strong>Action:</strong> {item.nextAction}</div>
-        </div>
-
-        <div class="space-y-1.5 border-t border-current/10 pt-2 text-[11px]">
-          <div class="opacity-75"><strong>Guardrail:</strong> {item.guardrail}</div>
-          <div class="flex items-center justify-between font-mono text-[10px] opacity-70">
-            <span>{item.costOrRate} · {item.progressPct}% gate</span>
-            <a href={item.url} target="_blank" rel="noopener noreferrer" class="text-emerald-500 underline">Source ↗</a>
-          </div>
-        </div>
+<div class="space-y-6 px-4 py-6 sm:px-8">
+  <!-- Flat 3-KPI Pulse Bar -->
+  <section class="grid gap-4 sm:grid-cols-3" aria-label={t("lev.title")}>
+    <div class="panel p-5">
+      <div class="text-[13px] text-sub">{t("lev.kpi.capacity")}</div>
+      <div class="display num mt-1 text-[24px] leading-8 text-ink" dir="ltr">
+        ₪{Math.round(report.totalUnlockedCapacityIls).toLocaleString("en-US")}
       </div>
-    {/each}
-  </div>
+      <div class="mt-1 text-[13px] text-sub num" dir="ltr">
+        +${Math.round(report.totalFreeCreditsUsd).toLocaleString("en-US")}
+      </div>
+    </div>
+
+    <div class="panel p-5">
+      <div class="text-[13px] text-sub">{t("lev.kpi.unlocked")}</div>
+      <div class="display num mt-1 text-[24px] leading-8 text-good">{report.unlockedCount}</div>
+      <div class="mt-1 text-[13px] text-sub">{t("lev.kpi.ofTotal", { n: report.items.length })}</div>
+    </div>
+
+    <div class="panel p-5">
+      <div class="text-[13px] text-sub">{t("lev.kpi.inProgress")}</div>
+      <div class="display num mt-1 text-[24px] leading-8 text-ink">{inProgressCount}</div>
+      <div class="mt-1 text-[13px] text-sub">{t("lev.kpi.claimed", { n: report.claimedCount })}</div>
+    </div>
+  </section>
+
+  <!-- Leverage & Credit Gates (flat editorial rows, zero nested card cages) -->
+  <section class="panel overflow-hidden">
+    <div class="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
+      <Segmented
+        value={category}
+        onchange={(k) => (category = k as PerkCategory | "all")}
+        size="sm"
+        label={t("lev.title")}
+        items={categoryTabs}
+      />
+    </div>
+
+    <details class="border-t border-line px-5 py-3 sm:px-6">
+      <summary class="cursor-pointer list-none text-[13px] font-medium text-sub transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+        {t("lev.overrides")}
+      </summary>
+      <div class="mt-3 space-y-4">
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="block text-[13px] text-sub">
+            {t("lev.overrideKh")}
+            <input
+              type="number"
+              min="0"
+              step="5000"
+              placeholder={String(liveMetrics.kerenHishtalmutIls)}
+              value={khBalanceOverride ?? ""}
+              oninput={(e) => {
+                const v = (e.currentTarget as HTMLInputElement).value;
+                khBalanceOverride = v === "" ? null : Math.max(0, Number(v) || 0);
+              }}
+              class="mt-1 block h-9 w-full rounded-lg border border-line-strong bg-bg px-3 text-[13px] text-ink num outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            />
+          </label>
+          <label class="block text-[13px] text-sub">
+            {t("lev.overrideBrokerage")}
+            <input
+              type="number"
+              min="0"
+              step="10000"
+              placeholder={String(liveMetrics.brokeragePortfolioUsd)}
+              value={brokerageOverride ?? ""}
+              oninput={(e) => {
+                const v = (e.currentTarget as HTMLInputElement).value;
+                brokerageOverride = v === "" ? null : Math.max(0, Number(v) || 0);
+              }}
+              class="mt-1 block h-9 w-full rounded-lg border border-line-strong bg-bg px-3 text-[13px] text-ink num outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            />
+          </label>
+        </div>
+
+        <form class="grid gap-2.5 border-t border-line pt-3 sm:grid-cols-4" onsubmit={saveCustomDeal}>
+          <input
+            type="text"
+            required
+            bind:value={customTitle}
+            placeholder={t("lev.dealTitle")}
+            class="h-9 rounded-lg border border-line-strong bg-bg px-3 text-[13px] text-ink placeholder:text-faint outline-none focus-visible:ring-2 focus-visible:ring-accent/50 sm:col-span-2"
+          />
+          <input
+            type="url"
+            required
+            bind:value={customUrl}
+            placeholder={t("lev.dealUrl")}
+            class="h-9 rounded-lg border border-line-strong bg-bg px-3 text-[13px] text-ink placeholder:text-faint outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          />
+          <div class="flex gap-2">
+            <input
+              type="text"
+              bind:value={customValue}
+              placeholder={t("lev.dealValue")}
+              class="h-9 min-w-0 flex-1 rounded-lg border border-line-strong bg-bg px-3 text-[13px] text-ink placeholder:text-faint outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+            />
+            <Button size="sm" variant="primary" type="submit">{t("lev.saveDeal")}</Button>
+          </div>
+        </form>
+      </div>
+    </details>
+
+    <ul class="divide-y divide-line border-t border-line px-5 sm:px-6">
+      {#each visibleItems as item (item.id)}
+        <li class="py-4">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0 flex-1 basis-72">
+              <div class="flex flex-wrap items-center gap-x-2 text-[14px]">
+                <span class="size-1.5 shrink-0 rounded-full {statusDot(item.status)}" aria-hidden="true"></span>
+                <span class="font-medium text-ink" dir="auto">{item.title}</span>
+                <span class="text-[13px] text-sub">{item.jurisdiction} · {t(`lev.status.${item.status}`)}</span>
+                {#if item.urgentDeadline}
+                  <span class="text-[13px] text-bad num">{t("lev.due", { date: item.urgentDeadline })}</span>
+                {/if}
+              </div>
+              <p class="mt-1 text-[13px] text-sub" dir="auto">{item.gateSummary}</p>
+              <p class="mt-1 text-[13px] text-ink-2" dir="auto">{item.nextAction}</p>
+            </div>
+
+            <div class="flex shrink-0 flex-col items-end gap-1.5 text-[13px]">
+              <span class="font-medium text-ink num" dir="ltr">{item.valueLabel}</span>
+              <div class="flex items-center gap-3 text-sub">
+                <label class="inline-flex cursor-pointer items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={claimed.includes(item.id)}
+                    onchange={() => toggleClaimed(item.id)}
+                    class="rounded border-line-strong accent-accent"
+                  />
+                  <span>{t("lev.status.claimed")}</span>
+                </label>
+                <a
+                  href={item.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="text-accent-ink hover:underline"
+                >
+                  {t("lev.source")}
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <div class="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[12px] text-faint">
+            <span class="min-w-0 truncate" dir="auto">{item.guardrail}</span>
+            <span class="shrink-0 num">{item.costOrRate} · {t("lev.gatePct", { pct: item.progressPct })}</span>
+          </div>
+        </li>
+      {/each}
+    </ul>
+  </section>
+
+  <!-- Tracked Perks, Credits & Grants -->
+  {#key radarKey}
+    <OpportunitiesRow compact={false} />
+  {/key}
 </div>

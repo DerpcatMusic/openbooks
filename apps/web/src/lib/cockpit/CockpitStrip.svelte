@@ -14,8 +14,7 @@
   import { url } from "#lib/nav.ts";
   import { basePoints, personNow } from "#lib/person.ts";
   import { S, attachmentsOf, balances, bizType, doc, isUS, taxTable, yearTxns } from "#lib/stores/books.svelte.ts";
-  import { Badge, Icon, Money } from "#lib/ui/index.ts";
-  import type { Tone } from "#lib/ui/index.ts";
+  import { Icon, Money, Segmented } from "#lib/ui/index.ts";
   import { moneyText } from "#lib/ui/money.ts";
   import { corpInput, foreignOwned, irsInput, track } from "#lib/ustax/books.ts";
   import { readBills, unmatched as unmatchedBills, type Vendor } from "../../routes/bills/bills.ts";
@@ -322,8 +321,18 @@
     return model.items.filter((x) => x.status === filter);
   });
 
-  const statusTone = (st: ComplianceStatus, sev: string): Tone =>
-    st === "done" ? "good" : st === "blocked" || sev === "critical" ? "bad" : sev === "warn" ? "warn" : "accent";
+  const dotClass = (st: ComplianceStatus, sev: string) =>
+    st === "done" ? "bg-good" : st === "blocked" || sev === "critical" ? "bg-bad" : sev === "warn" ? "bg-warn" : "bg-accent";
+
+  const topItems = $derived(visibleItems.slice(0, 3));
+  const restItems = $derived(visibleItems.slice(3));
+
+  const filterItems = $derived([
+    { key: "action", label: `${t("cockpit.status.must_do")} (${model.counts.blocked + model.counts.mustDo})` },
+    { key: "blocked", label: `${t("cockpit.status.blocked")} (${model.counts.blocked})` },
+    { key: "done", label: `${t("cockpit.status.done")} (${model.counts.done})` },
+    { key: "all", label: `${t("cockpit.status.all")} (${model.items.length})` },
+  ]);
 
   const reserveParts = $derived(
     (
@@ -339,53 +348,40 @@
 </script>
 
 <section class="panel overflow-hidden" aria-label={t("cockpit.title")}>
-  <!-- Top: True Spendable Cash vs Ring-Fenced Tax Reserve -->
-  <div class="p-4 sm:p-5">
+  <!-- Flat 3-column ring-fenced cash strip (no nested card cages) -->
+  <div class="p-5 sm:p-6">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <div class="min-w-0">
-        <h2 class="text-[15px] font-medium text-ink">{t("cockpit.title")}</h2>
-        <p class="text-[12px] text-sub">{t("cockpit.sub")}</p>
-      </div>
+      <h2 class="text-[15px] font-medium text-ink">{t("cockpit.title")}</h2>
       {#if model.cash.reserve.total > 0}
-        <span class="text-[12px] font-medium text-warn num">{t("cockpit.reservePct", { pct: model.cash.reserveSharePct })}</span>
+        <span class="text-[13px] text-sub num">{t("cockpit.reservePct", { pct: model.cash.reserveSharePct })}</span>
       {/if}
     </div>
 
-    <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="rounded-xl border border-line-strong bg-fill/45 p-3.5">
-        <div class="text-[12px] font-medium text-sub">{t("cockpit.spendableCash")}</div>
+    <div class="mt-4 grid divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+      <div class="pb-3.5 sm:pe-5 sm:pb-0">
+        <div class="text-[13px] text-sub">{t("cockpit.spendableCash")}</div>
         <div class="display mt-1 text-[22px] leading-7">
           <Money
             value={model.cash.spendableCash}
             {currency}
             cents={false}
-            class={model.cash.spendableCash >= 0 ? "text-good" : "text-bad"} />
+            class={model.cash.spendableCash >= 0 ? "text-ink" : "text-bad"} />
         </div>
-        <div class="mt-1 text-[11px] text-sub">{t("cockpit.totalCash")} − {t("cockpit.taxReserve")}</div>
-      </div>
-
-      <div class="rounded-xl border border-line p-3.5">
-        <div class="text-[12px] text-sub">{t("cockpit.totalCash")}</div>
-        <div class="display mt-1 text-[20px] leading-7 text-ink">
-          <Money value={model.cash.totalCash} {currency} cents={false} />
-        </div>
-        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-fill">
-          <div
-            class="h-full rounded-full bg-good transition-all"
-            style:width="{Math.max(0, 100 - model.cash.reserveSharePct)}%"></div>
+        <div class="mt-1 text-[13px] text-sub num">
+          {t("cockpit.totalCash")} {moneyText(model.cash.totalCash, currency, false)}
         </div>
       </div>
 
-      <div class="rounded-xl border border-line p-3.5">
-        <div class="text-[12px] text-sub">{t("cockpit.taxReserve")}</div>
-        <div class="display mt-1 text-[20px] leading-7">
+      <div class="py-3.5 sm:px-5 sm:py-0">
+        <div class="text-[13px] text-sub">{t("cockpit.taxReserve")}</div>
+        <div class="display mt-1 text-[22px] leading-7">
           <Money
             value={model.cash.reserve.total}
             {currency}
             cents={false}
             class={model.cash.reserve.total > 0 ? "text-warn" : "text-ink"} />
         </div>
-        <div class="mt-1 truncate text-[11px] text-sub" title={reserveParts.map(([k, v]) => `${t(`cockpit.res.${k}`)}: ${moneyText(v, currency, false)}`).join(" · ")}>
+        <div class="mt-1 truncate text-[13px] text-sub" title={reserveParts.map(([k, v]) => `${t(`cockpit.res.${k}`)}: ${moneyText(v, currency, false)}`).join(" · ")}>
           {#if reserveParts.length}
             {reserveParts.map(([k, v]) => `${t(`cockpit.res.${k}`)} ${moneyText(v, currency, false)}`).join(" · ")}
           {:else}
@@ -394,9 +390,9 @@
         </div>
       </div>
 
-      <div class="rounded-xl border border-line p-3.5">
-        <div class="text-[12px] text-sub">{t("cockpit.runway")}</div>
-        <div class="display mt-1 text-[20px] leading-7 text-ink num">
+      <div class="pt-3.5 sm:ps-5 sm:pt-0">
+        <div class="text-[13px] text-sub">{t("cockpit.runway")}</div>
+        <div class="display mt-1 text-[22px] leading-7 text-ink num">
           {#if model.cash.spendableCash < 0}
             <span class="text-bad">{t("cockpit.runwayDeficit")}</span>
           {:else if model.cash.unencumberedRunwayMonths === null}
@@ -405,7 +401,7 @@
             {t("cockpit.runwayMonths", { m: model.cash.unencumberedRunwayMonths })}
           {/if}
         </div>
-        <div class="mt-1 truncate text-[11px] text-sub num">
+        <div class="mt-1 truncate text-[13px] text-sub num">
           {#if model.cash.grossRunwayMonths !== null}
             {t("cockpit.runwayGross", { m: model.cash.grossRunwayMonths })} · {t("cockpit.burnHint", { burn: moneyText(model.cash.monthlyBurn, currency, false) })}
           {:else}
@@ -417,77 +413,85 @@
 
     {#if model.paturGauge}
       {@const g = model.paturGauge}
-      <div class="mt-3.5 rounded-xl border border-line bg-fill/30 px-3.5 py-2.5">
-        <div class="flex flex-wrap items-center justify-between gap-2 text-[12px]">
-          <span class="font-medium text-ink">{t("home.zairCeiling")} (0% export incl.)</span>
+      <div class="mt-4 border-t border-line pt-3.5">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+          <span class="text-sub">{t("home.zairCeiling")}</span>
           <span class="num text-ink-2">
             <Money value={g.turnover} currency="ILS" cents={false} /> / <Money value={g.ceiling} currency="ILS" cents={false} />
-            <span class="ms-1 font-medium {g.level === 'breach' || g.level === 'critical' ? 'text-bad' : g.level === 'warn' ? 'text-warn' : 'text-good'}">({g.pct}%)</span>
+            <span class="ms-1 font-medium {g.level === 'breach' || g.level === 'critical' ? 'text-bad' : g.level === 'warn' ? 'text-warn' : 'text-ink'}">({g.pct}%)</span>
           </span>
         </div>
-        <div class="relative mt-1.5 h-2 overflow-hidden rounded-full bg-fill">
+        <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-fill">
           <div
-            class="h-full rounded-full transition-all {g.level === 'breach' || g.level === 'critical' ? 'bg-bad' : g.level === 'warn' ? 'bg-warn' : 'bg-good'}"
+            class="h-full rounded-full transition-[width] duration-200 {g.level === 'breach' || g.level === 'critical' ? 'bg-bad' : g.level === 'warn' ? 'bg-warn' : 'bg-ink'}"
             style:width="{Math.min(100, g.pct)}%"></div>
         </div>
       </div>
     {/if}
   </div>
 
-  <!-- Bottom: Active Blocked / Must Do / Done Compliance Radar -->
-  <div class="border-t border-line px-4 py-3.5 sm:px-5">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-[13px] font-medium text-ink">{t("cockpit.radar.title")}</span>
-        {#if model.counts.blocked > 0}
-          <Badge size="sm" tone="bad">{t("cockpit.status.blocked")} {model.counts.blocked}</Badge>
-        {/if}
-        {#if model.counts.mustDo > 0}
-          <Badge size="sm" tone="warn">{t("cockpit.status.must_do")} {model.counts.mustDo}</Badge>
-        {/if}
-        <Badge size="sm" tone="good">{t("cockpit.status.done")} {model.counts.done}</Badge>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-1" role="group" aria-label={t("cockpit.radar.title")}>
-        {#each [["action", `${t("cockpit.status.must_do")} (${model.counts.blocked + model.counts.mustDo})`], ["blocked", `${t("cockpit.status.blocked")} (${model.counts.blocked})`], ["done", `${t("cockpit.status.done")} (${model.counts.done})`], ["all", `${t("cockpit.status.all")} (${model.items.length})`]] as [k, lbl] (k)}
-          <button
-            type="button"
-            aria-pressed={filter === k}
-            onclick={() => (filter = k as typeof filter)}
-            class="h-7 rounded-full px-2.5 text-[12px] whitespace-nowrap transition outline-none focus-visible:ring-2 focus-visible:ring-accent/50 {filter === k ? 'bg-ink text-panel font-medium' : 'bg-fill text-ink-2 hover:text-ink'}">
-            {lbl}
-          </button>
-        {/each}
-      </div>
+  <!-- Compliance list separated by a single 1px hairline -->
+  <div class="border-t border-line px-5 py-4 sm:px-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h3 class="text-[14px] font-medium text-ink">{t("cockpit.radar.title")}</h3>
+      <Segmented
+        value={filter}
+        onchange={(k) => (filter = k as typeof filter)}
+        size="sm"
+        label={t("cockpit.radar.title")}
+        items={filterItems} />
     </div>
 
-    {#if visibleItems.length}
+    {#if topItems.length}
       <ul class="mt-2.5 divide-y divide-line">
-        {#each visibleItems as it (it.id)}
+        {#each topItems as it (it.id)}
           <li>
             <a
               href={url(it.href)}
-              class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg py-2.5 text-start transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 outline-none">
-              <Badge size="sm" tone={statusTone(it.status, it.severity)}>
-                {t(`cockpit.status.${it.status}`)}
-              </Badge>
-              <div class="min-w-0 flex-1 basis-52">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="text-[13px] font-medium text-ink" dir="auto">{t(it.titleKey, it.titleParams)}</span>
+              class="flex items-start gap-3 py-2.5 text-start transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 outline-none">
+              <span class="mt-1.5 size-1.5 shrink-0 rounded-full {dotClass(it.status, it.severity)}" aria-hidden="true"></span>
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-baseline gap-x-2 text-[14px]">
+                  <span class="font-medium text-ink" dir="auto">{t(it.titleKey, it.titleParams)}</span>
                   {#if it.badge}
-                    <span class="rounded bg-fill px-1.5 py-0.5 font-mono text-[11px] text-ink-2 whitespace-nowrap" dir="ltr">{it.badge}</span>
+                    <span class="text-[13px] text-sub num" dir="ltr">{it.badge}</span>
                   {/if}
                 </div>
-                <p class="mt-0.5 text-[12px] text-sub [overflow-wrap:anywhere]" dir="auto">{t(it.detailKey, it.detailParams)}</p>
+                <p class="mt-0.5 text-[13px] text-sub [overflow-wrap:anywhere]" dir="auto">{t(it.detailKey, it.detailParams)}</p>
               </div>
-              <span class="ms-auto inline-flex shrink-0 items-center gap-1 text-[12px] font-medium text-accent-ink whitespace-nowrap">
-                {t("cockpit.fixNow")}
-                <Icon name="chevron-right" size={13} class="rtl:-scale-x-100" />
-              </span>
+              <Icon name="chevron-right" size={14} class="mt-1 shrink-0 text-faint rtl:-scale-x-100" />
             </a>
           </li>
         {/each}
       </ul>
+      {#if restItems.length}
+        <details class="mt-1 border-t border-line pt-2.5">
+          <summary class="cursor-pointer list-none text-[13px] font-medium text-sub transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+            {t("cockpit.more", { n: restItems.length })}
+          </summary>
+          <ul class="mt-2 divide-y divide-line">
+            {#each restItems as it (it.id)}
+              <li>
+                <a
+                  href={url(it.href)}
+                  class="flex items-start gap-3 py-2.5 text-start transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 outline-none">
+                  <span class="mt-1.5 size-1.5 shrink-0 rounded-full {dotClass(it.status, it.severity)}" aria-hidden="true"></span>
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-baseline gap-x-2 text-[14px]">
+                      <span class="font-medium text-ink" dir="auto">{t(it.titleKey, it.titleParams)}</span>
+                      {#if it.badge}
+                        <span class="text-[13px] text-sub num" dir="ltr">{it.badge}</span>
+                      {/if}
+                    </div>
+                    <p class="mt-0.5 text-[13px] text-sub [overflow-wrap:anywhere]" dir="auto">{t(it.detailKey, it.detailParams)}</p>
+                  </div>
+                  <Icon name="chevron-right" size={14} class="mt-1 shrink-0 text-faint rtl:-scale-x-100" />
+                </a>
+              </li>
+            {/each}
+          </ul>
+        </details>
+      {/if}
     {/if}
   </div>
 </section>
