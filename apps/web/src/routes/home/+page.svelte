@@ -18,8 +18,6 @@
   import RecurringList from "#lib/home/RecurringList.svelte";
   import Todo from "#lib/home/Todo.svelte";
   import CockpitStrip from "#lib/cockpit/CockpitStrip.svelte";
-  import OpportunitiesRow from "#lib/opportunities/OpportunitiesRow.svelte";
-  import HomeSauceCards from "#lib/sauce/HomeSauceCards.svelte";
   import PeriodPicker from "#lib/reports/PeriodPicker.svelte";
   import { go } from "#lib/reports/go.ts";
   import { change as delta } from "#lib/reports/statements.ts";
@@ -288,7 +286,6 @@
         {/if}
       {/if}
       <PeriodPicker />
-      <Button variant="secondary" size="sm" icon="arrow-up-right" href="/provenance">{t("prov.openBtn")}</Button>
       <Button variant="primary" size="sm" icon="plus" href="/invoices">{t("home.quick.invoice")}</Button>
     </div>
   </header>
@@ -331,18 +328,6 @@
           <Button size="sm" variant="primary" disabled={settling} onclick={() => settle(tr.journeys, "confirmed")}>{t("charts.merged.confirmAll")}</Button>
         </div>
       {/if}
-
-      <OpportunitiesRow compact={true} />
-
-      <Todo />
-
-      <CockpitStrip
-        scope={homeScope}
-        currency={homeScope === "merged" ? mergedCur : cur}
-        {todayIso}
-        pendingTransfers={mergedFlow?.transfers?.pending ?? 0} />
-
-      <HomeSauceCards />
     </div>
   {/if}
 
@@ -572,6 +557,17 @@
           <Insights {p} />
         </section>
       </div>
+    </div>
+  {/if}
+
+  {#if S.data?.txns.length || homeScope === "merged"}
+    <div class="space-y-4">
+      <CockpitStrip
+        scope={homeScope}
+        currency={homeScope === "merged" ? mergedCur : cur}
+        {todayIso}
+        pendingTransfers={mergedFlow?.transfers?.pending ?? 0} />
+      <Todo />
     </div>
   {/if}
 </div>
