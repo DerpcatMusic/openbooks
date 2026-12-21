@@ -294,7 +294,6 @@
     <Menu
       label={t("txns.more")}
       items={[
-        { label: t("nav.provenance"), icon: "arrow-up-right", onselect: () => void goto("/provenance") },
         { label: t("common.export"), icon: "download", disabled: !rows.length, onselect: exportCsv },
         { label: t("nav.rules"), icon: "rules", onselect: () => void goto("/rules") },
         { label: t("nav.tags"), icon: "tag", onselect: () => void goto("/tags") },

@@ -26,6 +26,7 @@
   import IconButton from "./IconButton.svelte";
   import Button from "./Button.svelte";
   import type { IconName } from "./icons.ts";
+  import { surface } from "./styles.ts";
   import { navKey } from "../ustax/books.ts";
   import { vatBooks } from "../filings.svelte.ts";
 
@@ -68,13 +69,11 @@
     const p: [string, string, IconName][] = [
       ["/home", "nav.home", "home"],
       ["/transactions", "nav.transactions", "list"],
-      ["/provenance", "nav.provenance", "arrow-up-right"],
       ["/invoices", us ? "nav.invoices" : "nav.bills", "file"],
       ["/bills", "nav.payableBills", "calendar"],
       ["/vendors", "nav.vendors", "users"],
       ["/review", "nav.review", "sparkle"],
       ["/reports", "nav.reports", "report"],
-      ["/counterparties", "nav.counterparties", "users"],
       ["/rules", "nav.rules", "rules"],
       ["/tags", "nav.tags", "tag"],
       ["/accounts", "nav.accounts", "bank"],
@@ -93,7 +92,6 @@
             ["/you", "nav.you", "user"],
           ] as [string, string, IconName][])
         : []),
-      ["/history", "nav.history", "list"],
       ["/settings", "nav.settings", "settings"],
     ];
     return p.map(([href, key, icon]): PaletteItem => ({ id: `page:${href}`, label: L(key), icon, run: () => go(href) }));
@@ -169,7 +167,7 @@
     sub: `${p.ts.length} · ${fmt(p.total)}`,
     user: true,
     icon: "users",
-    run: () => go(`/counterparties?q=${enc(p.key)}`),
+    run: () => go(`/transactions?q=${enc(p.key)}`),
   });
   const catItem = (c: string): PaletteItem => ({
     id: `cat:${c}`,
@@ -427,7 +425,7 @@
   onclose={() => (S.cmd = false)}
   onclick={(e) => e.target === dlg && close()}
   class={[
-    "m-0 flex-col overflow-hidden border-line-strong bg-panel p-0 text-ink shadow-[var(--shadow)] outline-none open:flex backdrop:bg-black/25",
+    `m-0 flex-col overflow-hidden p-0 outline-none open:flex backdrop:bg-black/25 ${surface}`,
     "fixed inset-0 h-dvh max-h-none w-full max-w-none",
     "sm:inset-x-0 sm:top-[10vh] sm:bottom-auto sm:mx-auto sm:h-auto sm:max-h-[76vh] sm:w-[680px] sm:max-w-[calc(100vw-32px)] sm:rounded-2xl sm:border",
     "transition-[opacity,translate] duration-150 starting:open:translate-y-1 starting:open:opacity-0 motion-reduce:transition-none",
@@ -576,76 +574,21 @@
 </dialog>
 
 <style>
-  .md :global(p) {
-    margin: 0 0 0.6em;
-  }
-  .md :global(p:last-child) {
-    margin-bottom: 0;
-  }
-  .md :global(.md-h) {
-    color: var(--color-ink);
-    font-weight: 500;
-  }
-  .md :global(strong) {
-    color: var(--color-ink);
-    font-weight: 560;
-  }
-  .md :global(ul),
-  .md :global(ol) {
-    margin: 0 0 0.6em;
-    padding-inline-start: 1.25em;
-  }
-  .md :global(ul) {
-    list-style: disc;
-  }
-  .md :global(ol) {
-    list-style: decimal;
-  }
-  .md :global(li) {
-    margin: 0.15em 0;
-  }
-  .md :global(code) {
-    font-size: 0.9em;
-    background: var(--color-fill);
-    border-radius: 4px;
-    padding: 0 4px;
-  }
-  .md :global(a),
-  .md :global(.md-txn) {
-    color: var(--color-accent-ink);
-  }
-  .md :global(a:hover),
-  .md :global(.md-txn:hover) {
-    text-decoration: underline;
-  }
-  .md :global(.md-txn) {
-    font-family: ui-monospace, monospace;
-    font-size: 0.9em;
-    cursor: pointer;
-  }
-  .md :global(.md-t) {
-    overflow-x: auto;
-    margin: 0 0 0.6em;
-  }
-  .md :global(table) {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-    font-variant-numeric: tabular-nums;
-  }
-  .md :global(th) {
-    text-align: start;
-    font-weight: 400;
-    color: var(--color-sub);
-    border-bottom: 1px solid var(--color-line);
-    padding: 4px 8px;
-    white-space: nowrap;
-  }
-  .md :global(td) {
-    border-bottom: 1px solid var(--color-line);
-    padding: 4px 8px;
-  }
-  .md :global(.r) {
-    text-align: end;
-  }
+  .md :global(p) { margin: 0 0 0.6em; }
+  .md :global(p:last-child) { margin-bottom: 0; }
+  .md :global(.md-h) { color: var(--color-ink); font-weight: 500; }
+  .md :global(strong) { color: var(--color-ink); font-weight: 560; }
+  .md :global(:is(ul, ol)) { margin: 0 0 0.6em; padding-inline-start: 1.25em; }
+  .md :global(ul) { list-style: disc; }
+  .md :global(ol) { list-style: decimal; }
+  .md :global(li) { margin: 0.15em 0; }
+  .md :global(code) { font-size: 0.9em; background: var(--color-fill); border-radius: 4px; padding: 0 4px; }
+  .md :global(:is(a, .md-txn)) { color: var(--color-accent-ink); }
+  .md :global(:is(a, .md-txn):hover) { text-decoration: underline; }
+  .md :global(.md-txn) { font-family: ui-monospace, monospace; font-size: 0.9em; cursor: pointer; }
+  .md :global(.md-t) { overflow-x: auto; margin: 0 0 0.6em; }
+  .md :global(table) { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .md :global(:is(th, td)) { border-bottom: 1px solid var(--color-line); padding: 4px 8px; }
+  .md :global(th) { text-align: start; font-weight: 400; color: var(--color-sub); white-space: nowrap; }
+  .md :global(.r) { text-align: end; }
 </style>

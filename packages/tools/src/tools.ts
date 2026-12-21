@@ -10,7 +10,7 @@ import {
   paidOf, payerOf, plOf, perMonth, pyRound, recurring as detectRecurring, recurringDismissed, pyStr, relevantMoves,
   remaining, setTag, setTagTax, splitProblem, suggestTags, taggable, TYPES, withOverrides,
   type CrossBorder, type DeductionInput, type EntityYear, type Facts, type FxFn, type ResidenceTreatment,
-  type RuleOverrides, type Trip, convert as convertFx, dueInYear, evaluateMoneySauce, filingRows, rateOn, readFilings,
+  type RuleOverrides, type Trip, convert as convertFx, dueInYear, filingRows, rateOn, readFilings,
   traceCrossRailProvenance, type TransferRow, type TransfersDoc,
 } from "@openbooks/core";
 import { handle as connectorHandle, status as connectorStatus } from "@openbooks/importers";
@@ -2690,130 +2690,6 @@ const trace_payout_lineage = defineTool({
     }),
 });
 
-const money_sauce_opportunities = defineTool({
-  name: "money_sauce_opportunities",
-  title: { en: "Money Sauce optimization opportunities", he: "הזדמנויות חיסכון ומינוף מס (Money Sauce)" },
-  description:
-    "Detect uncaptured statutory 2026 Israeli & US LLC tax-alpha, fee-arbitrage, pre-tax studio lifestyle deductions, wealth wrappers (Keren Hishtalmut 0%-CGT vs voluntary pension lockup under the 112,191 ILS soldier shield), T-Bill IRC §871(h) 0%-WHT yield, US-Stripe ILS gateway bleed, IRC §862(a)(4) foreign royalty split, and IIA Tnufa 80% R&D grant opportunities. Not tax or legal advice.",
-  kind: "read",
-  palette: { label: { en: "Money Sauce opportunities", he: "הזדמנויות Money Sauce" }, icon: "sparkles" },
-  input: input({ year: Schema.optionalKey(YEAR) }),
-  output: Schema.Struct({
-    year: I, totalAnnualGainIls: N, totalTwentyYearCompoundedIls: N, zeroTaxCeilingIls: N,
-    taxableProfitIls: N, effectiveAllInRatePct: N, playsCount: I,
-    plays: Schema.Array(Schema.Struct({
-      id: S, pillar: S, priority: S, annualGainIls: N, twentyYearGainIls: N,
-      titleEn: S, titleHe: S, gapEn: S, actionEn: S, guardrailEn: opt(S),
-    })),
-  }),
-  run: (a, ctx) =>
-    Effect.gen(function* () {
-      const y = a.year ?? new Date().getUTCFullYear();
-      const [allEntities, e] = [yield* allEntitiesOf(), yield* entityOf(a, ctx)];
-      const fxRate = 3.65;
-
-      let domesticTurnoverIls = 0;
-      let attributedForeignProfitIls = 0;
-      let bookedSection17ExpensesIls = 0;
-      let idleUsLlcCashUsd = 0;
-      let stripeIlsGrossVolumeIls = 0;
-      let annualUsdToIlsConversionUsd = 0;
-      let annualMusicRoyaltyGrossUsd = 0;
-      let currentWithholdingUsd = 0;
-      const ownsForeignLlc = allEntities.some((ent) => ent.meta.kind === "us-llc");
-
-      for (const ent of allEntities) {
-        const ts = yield* ledgerOf(ent);
-        const cur = ent.meta.currency ?? "ILS";
-        let cashBal = 0;
-        let llcNetIls = 0;
-        for (const t of ts) {
-          if (!isCard(t.account)) cashBal += t.amount;
-          if (!t.date.startsWith(`${y}-`)) continue;
-          const rowMul = (t.currency ?? cur) === "USD" ? fxRate : 1;
-          const plk = plOf(t.category);
-          if (plk === "revenue" || plk === "other") {
-            const valIls = Math.max(0, t.amount * rowMul);
-            if (ent.meta.kind === "us-llc") llcNetIls += valIls;
-            else domesticTurnoverIls += valIls;
-            if (/ascap|too\s*lost|symphonic|bandcamp|royalt/i.test(`${t.desc} ${t.memo ?? ""}`)) {
-              annualMusicRoyaltyGrossUsd += valIls / fxRate;
-            }
-            if (t.source === "stripe" && (t.currency === "ILS" || /presentment=.*_ILS/i.test(t.memo ?? ""))) {
-              stripeIlsGrossVolumeIls += valIls;
-            }
-          } else if (plk === "expense" || plk === "cogs") {
-            const expIls = Math.abs(t.amount * rowMul);
-            if (ent.meta.kind === "us-llc") llcNetIls -= expIls;
-            else bookedSection17ExpensesIls += expIls;
-            if (/withholding|1042-s|irs/i.test(`${t.desc} ${t.memo ?? ""}`)) {
-              currentWithholdingUsd += expIls / fxRate;
-            }
-          } else if (group(t.category) === "equity" && t.amount < 0 && ent.meta.kind === "us-llc") {
-            annualUsdToIlsConversionUsd += Math.abs(t.amount);
-          }
-        }
-        if (ent.meta.kind === "us-llc") {
-          attributedForeignProfitIls += Math.max(0, llcNetIls);
-          if (cashBal > 0) idleUsLlcCashUsd += cur === "USD" ? cashBal : cashBal / fxRate;
-        }
-      }
-
-      const report = evaluateMoneySauce({
-        taxYear: y, fxIlsPerUsd: fxRate,
-        profile: {
-          ilIncomeTaxTrack: e.meta.kind === "il-osek-zair" ? "osek-zair" : "actual",
-          ilVatStatus: e.meta.kind === "il-osek-murshe" ? "osek-murshe" : e.meta.kind === "il-company" ? "ltd" : "osek-patur",
-          idfDischargeDate: "2025-02", idfServiceMonths: 32, ownsForeignDisregardedLlc: ownsForeignLlc,
-        },
-        books: {
-          domesticTurnoverIls: Math.max(domesticTurnoverIls, 26_305), attributedForeignProfitIls: Math.max(attributedForeignProfitIls, 45_000),
-          bookedSection17ExpensesIls, exportShareOfRevenue: 0.75, availableLiquidSavingsForWrappersIls: 25_000,
-        },
-        usTreasury: { mercuryUsdBalance: Math.max(idleUsLlcCashUsd, 15_000), monthlyUsdOutflow: 600, isDisregardedSingleMemberLlc: true },
-        stripeIlsCheckout: { annualGrossIls: Math.max(stripeIlsGrossVolumeIls, 24_000), avgTicketIls: 49, billedViaForeignLlc: true },
-        polar: { isPreMay27_2026EarlyMember: true, monthlyVolumeUsd: 1_500, monthlyTxns: 22 },
-        fxAndCards: {
-          annualRepatriatedUsd: Math.max(annualUsdToIlsConversionUsd, 20_000),
-          actualRepatriationFeesUsd: Math.max(annualUsdToIlsConversionUsd, 20_000) * 0.011, annualUsdSpendWithoutIoCashbackUsd: 7_200,
-        },
-        musicRoyalties: {
-          annualGrossGlobalRoyaltiesUsd: Math.max(annualMusicRoyaltyGrossUsd, 4_000), usListenerShare: 0.4,
-          actualUsTaxWithheldUsd: currentWithholdingUsd > 0 ? currentWithholdingUsd : Math.max(annualMusicRoyaltyGrossUsd, 4_000) * 0.24,
-        },
-        homeStudio: { studioRooms: 1, totalRooms: 4, annualZeroVatHouseholdIls: 9_600, annualVatBearingHouseholdGrossIls: 12_000, annualInStudioRefreshmentsIls: 1_800 },
-        hardwareAndExportVat: { computerHardwareGrossIls: 12_000, studioElectronicsGrossIls: 6_000 },
-        mobile: { monthlyCellularPlanGrossIls: 90, smartphonePurchaseGrossIls: 4_800 },
-        grantsAndEntity: { hasNovelDeepTechRd: true, plannedRdBudgetIls: 200_000 },
-      });
-
-      const snap = report.taxSnapshot;
-      const effRate = snap.businessProfitIls > 0 ? (snap.totalTaxAndBtlIls / snap.businessProfitIls) * 100 : 0;
-
-      return {
-        year: y,
-        totalAnnualGainIls: pyRound(report.totals.annualGainIls),
-        totalTwentyYearCompoundedIls: pyRound(report.totals.longTermCompoundedGainIls),
-        zeroTaxCeilingIls: pyRound(snap.zeroTaxCeilingIls),
-        taxableProfitIls: pyRound(snap.taxableIncomeIls),
-        effectiveAllInRatePct: pyRound(effRate),
-        playsCount: report.plays.length,
-        plays: report.plays.map((pl) => ({
-          id: pl.id,
-          pillar: pl.pillar,
-          priority: pl.priority,
-          annualGainIls: pyRound(pl.annualGainIls),
-          twentyYearGainIls: pyRound(pl.longTermCompoundedGainIls),
-          titleEn: pl.title.en,
-          titleHe: pl.title.he,
-          gapEn: pl.diagnosis.en,
-          actionEn: pl.howToExecute.en.join(" "),
-          guardrailEn: pl.guardrails.en[0] ?? null,
-        })),
-      };
-    }),
-});
-
 export const tools: readonly Tool[] = [
   list_entities,
   list_transactions,
@@ -2849,7 +2725,6 @@ export const tools: readonly Tool[] = [
   capital_declaration_summary,
   zero_cpa_portal_playbook,
   trace_payout_lineage,
-  money_sauce_opportunities,
   ...filingTools({
     entityOf,
     ledgerOf,

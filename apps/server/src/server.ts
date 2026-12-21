@@ -58,7 +58,6 @@ import {
 } from "@openbooks/tools";
 import { createAutoSync, parseAutoSyncConfig, SyncLock, type AutoSyncOverride, type SyncCandidate } from "./autosync.ts";
 import { createCryptoService } from "./crypto.ts";
-import { createOpportunitiesService } from "./opportunities.ts";
 import {
   type FaxFormKind,
   type FaxProvider,
@@ -164,12 +163,6 @@ export async function startServer(o: ServerOptions) {
   const publish = (c: Parameters<Changes["Service"]["publish"]>[0]) => run(Changes.use((ch) => ch.publish(c)));
   const syncLock = new SyncLock();
   const crypto = createCryptoService();
-  const opportunities = createOpportunitiesService({
-    home: o.home,
-    onUpdated: () => {
-      void publish({ entity: null, topics: ["external"] }).catch(() => {});
-    },
-  });
   const convertFromUsd = async (amountUsd: number, toCurrency: string, date: string): Promise<number | null> => {
     if (toCurrency === "USD") return amountUsd;
     const table = await run(
@@ -427,7 +420,6 @@ export async function startServer(o: ServerOptions) {
       }
     }
     if (path === "/api/person") return json(await person());
-    if (path === "/api/opportunities") return json(opportunities.getState());
     if (path === "/api/laws") {
       const jur = q.get("jurisdiction");
       const primaryOnly = q.get("primary") === "1" || q.get("primary") === "true";
@@ -711,70 +703,6 @@ export async function startServer(o: ServerOptions) {
         throw err;
       }
       return state(String(id));
-    }
-    if (path === "/api/opportunities/ai-discover") {
-      const b = body();
-      const prompt = String(b.prompt ?? "").trim();
-      if (!prompt) throw new Reply({ error: "prompt required" }, 400);
-      let aiCfg: { provider?: string; model?: string; key?: string; url?: string } | null = null;
-      try {
-        aiCfg = (await run(loadAi)) as { provider?: string; model?: string; key?: string; url?: string } | null;
-      } catch {
-        aiCfg = null;
-      }
-      return json(await opportunities.aiDiscover(prompt, aiCfg));
-    }
-    if (path === "/api/opportunities/sync") {
-      return json(await opportunities.syncNow());
-    }
-    if (path === "/api/opportunities/status") {
-      const b = body();
-      const id = String(b.id ?? "").trim();
-      const st = String(b.status ?? "").trim();
-      if (!id || !["new", "saved", "applied", "claimed", "dismissed"].includes(st)) {
-        throw new Reply({ error: "invalid opportunity id or status" }, 400);
-      }
-      return json(opportunities.setStatus(id, st as "new" | "saved" | "applied" | "claimed" | "dismissed"));
-    }
-    if (path === "/api/opportunities/custom") {
-      const b = body();
-      const title = String(b.title ?? "").trim();
-      const url = String(b.url ?? "").trim();
-      const front = String(b.front ?? "global_perks").trim();
-      if (!title || !url || !["ai_credits", "mercury_perks", "oss_freebies", "audio", "anatome", "queue", "global_perks", "compliance"].includes(front)) {
-        throw new Reply({ error: "title, url, and valid front required" }, 400);
-      }
-      return json(
-        opportunities.addCustom({
-          front: front as "ai_credits" | "mercury_perks" | "oss_freebies" | "audio" | "anatome" | "queue" | "global_perks" | "compliance",
-          kind: typeof b.kind === "string" ? (b.kind as any) : undefined,
-          title,
-          url,
-          summary: typeof b.summary === "string" ? b.summary : undefined,
-          valueLabel: typeof b.valueLabel === "string" ? b.valueLabel : undefined,
-          numericValueUsd: typeof b.numericValueUsd === "number" ? b.numericValueUsd : undefined,
-          sourceName: typeof b.sourceName === "string" ? b.sourceName : undefined,
-          deadline: typeof b.deadline === "string" ? b.deadline : undefined,
-          actionNote: typeof b.actionNote === "string" ? b.actionNote : undefined,
-        }),
-      );
-    }
-    if (path === "/api/opportunities/feeds") {
-      const b = body();
-      if (!b.id || !b.name || !b.url) throw new Reply({ error: "id, name, and url required" }, 400);
-      return json(
-        opportunities.upsertFeed({
-          id: String(b.id),
-          name: String(b.name),
-          front: String(b.front ?? "global_perks") as any,
-          kind: String(b.kind ?? "live_feed") as any,
-          url: String(b.url),
-          format: String(b.format ?? "rss") as any,
-          enabled: b.enabled !== false,
-          maxItems: Number(b.maxItems ?? 6) || 6,
-          defaultValueLabel: String(b.defaultValueLabel ?? "Live Deal"),
-        }),
-      );
     }
     if (path === "/api/laws/refresh") {
       const b = body();
@@ -1141,7 +1069,6 @@ export async function startServer(o: ServerOptions) {
       })
     : null;
   autosync?.start();
-  opportunities.startDailyScheduler();
 
   return {
     server,
@@ -1151,7 +1078,6 @@ export async function startServer(o: ServerOptions) {
     /** stop serving and release the services (closes books.db) */
     async stop() {
       autosync?.stop();
-      opportunities.stopDailyScheduler();
       await server.stop(true);
       await mcp.close();
       await rt.dispose(); // interrupts the watchers and the poll, closes books.db

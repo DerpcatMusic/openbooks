@@ -1,6 +1,5 @@
 // Tax and legal fixes: missing exchange rates, osek zair exclusions, Form 150 / 1324, zair VAT status, US 5472 settings.
 export default {
-  "fx.missing": "No Bank of Israel rate for {cur} yet",
   "taxximizer.why.noRate": "No dollar rate: type one to compare",
   "taxximizer.fxMissing": "There's no dollar rate for these dollar books yet. Type one in Dollar rate to compare structures.",
   "legal.fxMissingDates": {
@@ -42,10 +41,6 @@ export default {
   "legal.unfilled": "The {form} was not downloaded: these fields could not be filled: {list}. Nothing was left out silently; please report this.",
   "legal.noBlank": "The {form} for tax year {y} is not bundled yet (the IRS form changes each year). Download it from irs.gov when it is published.",
   "legal.relatedTag": "Related party (owner)",
-  "legal.partVOther": "{n} other transactions with you (net {total}) are tagged as related-party and go on Part V too.",
-  "legal.receivedFromOwner": "Received from owner",
-  "legal.paidToOwner": "Paid to owner",
-  "legal.otherOwner": "Other transactions with the owner",
   "legal.relatedHint":
     "Other dealings with you (rent, services, loans, expenses you paid for the LLC) also go on Part V: give those transactions the related-party tag.",
   "legal.relatedHintNone":
@@ -126,7 +121,6 @@ export default {
   "legal.1301.fromBooks": "From books",
   "legal.1301.edited": "Edited",
   "legal.1301.incomplete": "Estimate incomplete",
-  "legal.1301.deductionsSection": "Personal deductions & payment credits (135, 136, 112, 030, 268, 037, 036)",
   "fields.section.6": "Personal deductions & credits",
   "fields.135.help": "Self-employed pension deposit deductible under §47 (up to 11% of qualifying income).",
   "fields.136.help": "Study fund (Keren Hishtalmut) deposit deductible under §17(5א) (up to 4.5% of income cap).",
@@ -136,6 +130,5 @@ export default {
   "fields.037.help": "Approved donations under §46 (35% credit above the annual minimum).",
   "fields.036.help": "Life insurance premiums for 25% tax credit.",
   "home.mode.inout": "Cash in / out",
-  "home.chart.inout": "Cash in and out",
   "taxximizer.hoverRev": "At revenue",
 };

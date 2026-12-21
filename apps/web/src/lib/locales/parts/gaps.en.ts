@@ -80,22 +80,4 @@ export default {
 
   // home metrics
   "home.m.title": "Key numbers",
-  "home.m.netCash": "Net cash flow",
-  "home.m.netCashHint": "Money in minus money out across bank and card accounts (internal transfers, card payoffs, and owner draws excluded).",
-  "home.m.vsAbs": "{amount} vs prior period",
-  "home.m.burn": "Monthly burn",
-  "home.m.build": "Monthly build",
-  "home.m.burnHint": "Average of the last 3 complete months.",
-  "home.m.runway": "Runway",
-  "home.m.runwayHint": "Months of cash left at that burn.",
-  "home.m.coverage": "Coverage",
-  "home.m.coverageHint": "Months of expenses your cash covers.",
-  "home.m.mo": "{n} mo",
-  "home.m.lt1": "<1 mo",
-  "home.m.needHistory": "Needs 3 complete months of history.",
-  "home.m.netMargin": "Net margin",
-  "home.m.netMarginHint": "Revenue kept after expenses.",
-  "home.m.expenseRatio": "Expense ratio",
-  "home.m.expenseRatioHint": "Expenses as a share of revenue.",
-  "home.m.needRevenue": "No revenue this period.",
 };

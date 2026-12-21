@@ -21,9 +21,7 @@
   import { rateToday } from "#lib/fx.svelte.ts";
   import Ask from "./Ask.svelte";
   import Deductions from "./Deductions.svelte";
-  import Leverage from "./Leverage.svelte";
   import Moves from "./Moves.svelte";
-  import MoneySauceSection from "#lib/sauce/MoneySauceSection.svelte";
 
   type Saved = Partial<{ mode: string; revenue: number; expenses: number; vatExpenses: number; clients: TaxximizeInput["clients"]; points: number; paturOk: boolean; fx: number; costs: Record<string, number | undefined> }>;
   const y = $derived(S.year);
@@ -315,9 +313,6 @@
 </PageHeader>
 
 <div class="px-4 pt-5 pb-12 sm:px-8">
-  {#if S.data}
-    <div class="mb-4"><Leverage {y} zair={!isUS() && bizType(y) === "osek-zair" && T.zairCeiling ? { turnover: P.revenue, ceiling: T.zairCeiling } : undefined} /></div>
-  {/if}
   {#if !S.data}
     <Skeleton class="h-64" />
   {:else if !ready}
@@ -405,15 +400,6 @@
         <Segmented value={txmTab} onchange={(k) => (txmTab = k as typeof txmTab)} size="sm" label={t("taxximizer.title")} items={txmTabItems} />
 
         {#if txmTab === "moves"}
-        <MoneySauceSection
-          year={y}
-          revenueIls={i.revenue}
-          expensesIls={i.expenses}
-          {fx}
-          serviceMonths={Number(answers.serviceMonths ?? 36) || 36}
-          dischargeIso={String(answers.dischargeDate ?? "2025-03-15")}
-          khDepositedIls={+(formY["136"] ?? formY["180"] ?? answers.kh ?? 0) || 0} />
-
         <Card title={t("taxximizer.strat.title")} description={t("taxximizer.strat.sub", { types: types.map(typeLabel).join(" + ") || bizLabel(), y })}>
           {#snippet actions()}
             {#if totalPlaySave > 0}

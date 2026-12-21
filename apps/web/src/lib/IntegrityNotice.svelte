@@ -16,7 +16,7 @@
       <div class="panel flex flex-wrap items-center gap-3 px-4 py-3 text-[14px]" role="status">
         <Icon name="lock" size={15} class="shrink-0 text-warn" />
         <span class="min-w-0 flex-1 basis-60 text-ink-2">{t("integrity.closedImport", { date: mdy(ci.close), added: ci.added, removed: ci.removed, changed: ci.changed })}</span>
-        <Button size="sm" variant="ghost" href="/history">{t("integrity.seeHistory")}</Button>
+        <Button size="sm" variant="ghost" href="/reconciliation">{t("nav.reconciliation")}</Button>
       </div>
     {/if}
     {#if broken.length}

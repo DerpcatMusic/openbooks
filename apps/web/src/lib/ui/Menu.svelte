@@ -6,7 +6,7 @@
   import { nextIndex } from "./keys.ts";
   import type { IconName } from "./icons.ts";
   import { place } from "./position.ts";
-  import { ring, variants, type Variant } from "./styles.ts";
+  import { ring, surface, variants, type Variant } from "./styles.ts";
   import type { MenuItem } from "./types.ts";
   let {
     label,
@@ -81,7 +81,7 @@
   ontoggle={toggled}
   onkeydown={key}
   data-ui="menu"
-  class="fixed inset-auto m-0 text-start whitespace-normal max-h-[min(60vh,420px)] w-max max-w-[min(320px,calc(100vw-16px))] min-w-44 overflow-y-auto rounded-xl border border-line-strong bg-panel p-1 text-ink shadow-[var(--shadow)]">
+  class="fixed inset-auto m-0 text-start whitespace-normal max-h-[min(60vh,420px)] w-max max-w-[min(320px,calc(100vw-16px))] min-w-44 overflow-y-auto rounded-xl p-1 {surface}">
   {#each items as it, i (i)}
     <button
       type="button"

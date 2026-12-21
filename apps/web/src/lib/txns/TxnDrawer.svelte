@@ -231,7 +231,7 @@
       {#if journal}
         <Button variant="ghost" onclick={() => leave("/journal")}>{t("txn.openJournal")}</Button>
       {:else}
-        <Button variant="ghost" icon="users" onclick={() => leave(`/counterparties?q=${encodeURIComponent(payerOf(x))}`)}>{t("txn.counterparty")}</Button>
+        <Button variant="ghost" icon="search" onclick={() => leave(`/transactions?q=${encodeURIComponent(payerOf(x))}`)}>{t("txn.counterparty")}</Button>
       {/if}
     {/if}
   {/snippet}

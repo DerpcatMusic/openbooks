@@ -1,86 +1,38 @@
 @import "tailwindcss";
 
-/* OpenBooks design tokens. Light is the default; dark follows the OS unless the user picks a mode (html[data-theme]). */
+/* OpenBooks — Adobe Spectrum 2 minimal tokens using light-dark(). */
 :root {
+  color-scheme: light dark;
   --app-font: "Geist";
-  --bg: #f7f7f7;
-  --side: #f2f2f3;
-  --panel: #ffffff;
-  --line: rgba(23, 23, 23, 0.08);
-  --line-strong: rgba(23, 23, 23, 0.15);
-  --hover: rgba(23, 23, 23, 0.045);
-  --fill: rgba(23, 23, 23, 0.075);
-  --ink: #171717;
-  --ink-2: #3a3a3a;
-  --sub: #6b6b6b;
-  --faint: #737373; /* >= 4.5:1 on --bg and --panel (WCAG AA) */
-  --accent: #4f5de8;
-  --accent-ink: #3f4dd4;
-  --good: #15803d;
-  --warn: #a16207;
-  --bad: #c81e1e;
-  --s1: #4f5de8;
-  --s2: #d95d85;
-  --s3: #1f9d76;
-  --s4: #d49617;
-  --s5: #8663d4;
+  --bg: light-dark(#f8f8f8, #0f0f0f);
+  --side: light-dark(#f2f2f2, #151515);
+  --panel: light-dark(#ffffff, #1b1b1b);
+  --line: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.09));
+  --line-strong: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.17));
+  --hover: light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.05));
+  --fill: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.09));
+  --ink: light-dark(#1a1a1a, #f2f2f2);
+  --ink-2: light-dark(#3b3b3b, #cfcfcf);
+  --sub: light-dark(#636363, #a0a0a0);
+  --faint: light-dark(#717171, #8a8a8a); /* >= 4.5:1 on --bg and --panel */
+  --accent: light-dark(#1473e6, #4b8ff7);
+  --accent-ink: light-dark(#0d5ec4, #7cb1ff);
+  --good: light-dark(#12805c, #42b883);
+  --warn: light-dark(#9c5a00, #e8a83e);
+  --bad: light-dark(#c9252d, #f06a6a);
+  --s1: light-dark(#1473e6, #6ca4fa);
+  --s2: light-dark(#cb3b7a, #e879a5);
+  --s3: light-dark(#12805c, #4fc39a);
+  --s4: light-dark(#b87500, #e6b24c);
+  --s5: light-dark(#6d47d9, #a58cff);
   --s6: #8b8d98;
-  --shadow: 0 12px 32px rgb(0 0 0 / 0.1), 0 2px 6px rgb(0 0 0 / 0.05);
+  --shadow: 0 10px 28px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5)), 0 2px 6px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.3));
+}
+:root[data-theme="light"] {
   color-scheme: light;
 }
 :root[data-theme="dark"] {
-  --bg: #0b0b0b;
-  --side: #111111;
-  --panel: #171717;
-  --line: rgba(255, 255, 255, 0.085);
-  --line-strong: rgba(255, 255, 255, 0.16);
-  --hover: rgba(255, 255, 255, 0.055);
-  --fill: rgba(255, 255, 255, 0.09);
-  --ink: #f5f5f5;
-  --ink-2: #d4d4d4;
-  --sub: #9e9e9e;
-  --faint: #858585;
-  --accent: #6875f5;
-  --accent-ink: #9aa8ff;
-  --good: #4ade80;
-  --warn: #f0b44c;
-  --bad: #f87171;
-  --s1: #8c9cff;
-  --s2: #e6849f;
-  --s3: #4fc3a1;
-  --s4: #e9b949;
-  --s5: #b39bff;
-  --s6: #8b8d98;
-  --shadow: 0 16px 40px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.35);
   color-scheme: dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0b0b0b;
-    --side: #111111;
-    --panel: #171717;
-    --line: rgba(255, 255, 255, 0.085);
-    --line-strong: rgba(255, 255, 255, 0.16);
-    --hover: rgba(255, 255, 255, 0.055);
-    --fill: rgba(255, 255, 255, 0.09);
-    --ink: #f5f5f5;
-    --ink-2: #d4d4d4;
-    --sub: #9e9e9e;
-    --faint: #858585;
-    --accent: #6875f5;
-    --accent-ink: #9aa8ff;
-    --good: #4ade80;
-    --warn: #f0b44c;
-    --bad: #f87171;
-    --s1: #8c9cff;
-    --s2: #e6849f;
-    --s3: #4fc3a1;
-    --s4: #e9b949;
-    --s5: #b39bff;
-    --s6: #8b8d98;
-    --shadow: 0 16px 40px rgb(0 0 0 / 0.55), 0 2px 8px rgb(0 0 0 / 0.35);
-    color-scheme: dark;
-  }
 }
 
 @theme inline {
@@ -109,210 +61,69 @@
   --color-s6: var(--s6);
 }
 
-html,
-body {
-  background: var(--bg);
-}
-body {
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 400;
-  -webkit-font-smoothing: antialiased;
-  font-feature-settings: "ss01";
-}
-/* Numbers keep their own direction inside Hebrew text; amounts (Money, fmt) are additionally forced LTR so "−₪1,234" never flips. */
-.num {
-  font-variant-numeric: tabular-nums;
-  unicode-bidi: isolate;
-}
-/* User data (descriptions, names) is dir="auto" for its own script, but lines up with the interface direction.
-   Logical properties only (ms-/me-/ps-/pe-, start/end, text-start); direction-implying icons flip with rtl:-scale-x-100 or .flip-rtl. */
-.ui-align {
-  text-align: start;
-}
-/* Directional icons and arrows mirror in Hebrew. */
-:root[dir="rtl"] .flip-rtl {
-  transform: scaleX(-1);
-}
-.display {
-  font-weight: 600;
-  letter-spacing: -0.025em;
-}
-[dir="rtl"],
-.he {
-  font-family: "Noto Sans Hebrew", "Inter", sans-serif;
-}
-::selection {
-  background: color-mix(in srgb, var(--accent) 28%, transparent);
-}
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--fill) transparent;
-}
-input[type="checkbox"] {
-  accent-color: var(--accent);
-}
+html, body { background: var(--bg); }
+body { color: var(--ink); font-size: 15px; -webkit-font-smoothing: antialiased; font-feature-settings: "ss01"; }
+.num { font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+.ui-align { text-align: start; }
+:root[dir="rtl"] .flip-rtl { transform: scaleX(-1); }
+.display { font-weight: 600; letter-spacing: -0.025em; }
+[dir="rtl"], .he { font-family: "Noto Sans Hebrew", "Inter", sans-serif; }
+::selection { background: color-mix(in srgb, var(--accent) 26%, transparent); }
+* { scrollbar-width: thin; scrollbar-color: var(--fill) transparent; }
+input[type="checkbox"] { accent-color: var(--accent); }
 
-@page {
-  size: A4;
-  margin: 14mm;
-}
-@page form {
-  margin: 0;
-}
-@media print {
-  html,
-  body {
-    background: #fff;
-  }
-}
+@page { size: A4; margin: 14mm; }
+@page form { margin: 0; }
+@media print { html, body { background: #fff; } }
 
 @layer components {
-  /* Calm ledger table: horizontal hairlines only (no spreadsheet vertical gridlines), medium header hierarchy, spacious rows. */
-  .tbl {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-    font-size: 14px;
-  }
+  .tbl { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; }
   .tbl th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--bg);
-    height: 38px;
-    padding: 0 12px;
-    text-align: start;
-    font-weight: 500;
-    font-size: 12px;
-    color: var(--sub);
-    border-bottom: 1px solid var(--line);
-    white-space: nowrap;
+    position: sticky; top: 0; z-index: 1; background: var(--bg);
+    height: 38px; padding: 0 12px; text-align: start;
+    font-weight: 500; font-size: 12px; color: var(--sub);
+    border-bottom: 1px solid var(--line); white-space: nowrap;
   }
-  .tbl td {
-    height: 48px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--line);
-    color: var(--ink-2);
-  }
-  .tbl :is(th, td):first-child {
-    padding-inline-start: 28px;
-  }
-  .tbl :is(th, td):last-child {
-    padding-inline-end: 28px;
-  }
-  .tbl tbody tr {
-    transition: background-color 0.1s;
-  }
-  .tbl tbody tr:hover {
-    background: var(--hover);
-  }
-  .tbl tbody tr[tabindex]:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
-    outline-offset: -2px;
-  }
-  .tbl tbody tr[aria-selected="true"] {
-    background: color-mix(in srgb, var(--accent) 9%, transparent);
-  }
-  .tbl .r {
-    text-align: end;
-  }
-  .tbl tr.sum td {
-    color: var(--ink);
-    font-weight: 500;
-  }
-  .tbl tr.head td {
-    color: var(--ink);
-    font-weight: 500;
-    background: var(--side);
-    height: 36px;
-  }
-}
+  .tbl td { height: 48px; padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--ink-2); }
+  .tbl :is(th, td):first-child { padding-inline-start: 28px; }
+  .tbl :is(th, td):last-child { padding-inline-end: 28px; }
+  .tbl tbody tr { transition: background-color 0.1s; }
+  .tbl tbody tr:hover { background: var(--hover); }
+  .tbl tbody tr[tabindex]:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent); outline-offset: -2px; }
+  .tbl tbody tr[aria-selected="true"] { background: color-mix(in srgb, var(--accent) 9%, transparent); }
+  .tbl .r { text-align: end; }
+  .tbl tr.sum td { color: var(--ink); font-weight: 500; }
+  .tbl tr.head td { color: var(--ink); font-weight: 500; background: var(--side); height: 36px; }
 
-@layer components {
-  /* Sure-calm elevated surface: crisp 1px hairline shadow-border, subtle depth, zero heavy drop shadows or decorative glows. */
   .panel {
     background: var(--panel);
-    border-radius: 14px;
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.05),
-      0 0 0 1px var(--line);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.32)), 0 0 0 1px var(--line);
   }
-  :root[data-theme="dark"] .panel {
-    box-shadow:
-      0 1px 2px rgb(0 0 0 / 0.35),
-      0 0 0 1px var(--line);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) .panel {
-      box-shadow:
-        0 1px 2px rgb(0 0 0 / 0.35),
-        0 0 0 1px var(--line);
-    }
-  }
-  .glow {
-    position: relative;
-  }
-  .tbl-panel .tbl th {
-    background: var(--panel);
-  }
-  .tbl-panel .tbl :is(th, td):first-child {
-    padding-inline-start: 20px;
-  }
-  .tbl-panel .tbl :is(th, td):last-child {
-    padding-inline-end: 20px;
-  }
-  .tbl-panel .tbl tbody tr:last-child td {
-    border-bottom: 0;
-  }
+  .glow { position: relative; }
+  .tbl-panel .tbl th { background: var(--panel); }
+  .tbl-panel .tbl :is(th, td):first-child { padding-inline-start: 20px; }
+  .tbl-panel .tbl :is(th, td):last-child { padding-inline-end: 20px; }
+  .tbl-panel .tbl tbody tr:last-child td { border-bottom: 0; }
 }
 
-/* Top-layer popover entry/exit transitions (Modern Web Guidance: separate transition-behavior for progressive enhancement). */
 [popover]:not([popover="manual"]) {
-  opacity: 0;
-  transform: translateY(-4px) scale(0.985);
-  transition:
-    opacity 0.14s ease-out,
-    transform 0.14s ease-out,
-    display 0.14s ease-out,
-    overlay 0.14s ease-out;
+  opacity: 0; transform: translateY(-4px) scale(0.985);
+  transition: opacity 0.14s ease-out, transform 0.14s ease-out, display 0.14s ease-out, overlay 0.14s ease-out;
   transition-behavior: allow-discrete;
 }
 [popover]:not([popover="manual"]):popover-open {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  @starting-style {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.985);
-  }
+  opacity: 1; transform: translateY(0) scale(1);
+  @starting-style { opacity: 0; transform: translateY(-4px) scale(0.985); }
 }
+@keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+.rise { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @media (prefers-reduced-motion: reduce) {
-  [popover]:not([popover="manual"]) {
-    transition: none;
-    transform: none;
-  }
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .rise {
-    animation: none;
-  }
-}
-.rise {
-  animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  [popover]:not([popover="manual"]) { transition: none; transform: none; }
+  .rise { animation: none; }
 }
 
-/* Privacy mode (lib/privacy.svelte.ts): amounts are inflated in fmt/parts; names, user text and typed numbers are blurred here */
+/* Privacy mode: blur user text and typed numbers (amounts are inflated in Money/fmt). */
 html[data-private] :is(td, th, div, span, p, a, li, dt, dd, h1, h2, h3, button, bdi)[dir="auto"],
-html[data-private] :is(.pii, bdi, input[type="number"], input.num, textarea) {
-  filter: blur(6px);
-  transition: filter 0.15s;
-}
-html[data-private] :is(.pii, input[type="number"], input.num):focus {
-  filter: none;
-}
+html[data-private] :is(.pii, bdi, input[type="number"], input.num, textarea) { filter: blur(6px); transition: filter 0.15s; }
+html[data-private] :is(.pii, input[type="number"], input.num):focus { filter: none; }

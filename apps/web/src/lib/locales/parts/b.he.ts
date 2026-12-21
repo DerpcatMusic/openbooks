@@ -44,7 +44,6 @@ export default {
   "invoices.createInvoice": "הפקת חשבונית",
   "invoices.createReceipt": "הפקת קבלה",
   "invoices.printPdf": "הדפסה / PDF",
-  "invoices.forBill": "בגין חשבון עסקה {ref}",
   "invoices.noVat": "פטור ממע״מ",
   "invoices.document": "סוג מסמך",
   "invoices.billHint": "דרישת תשלום. אינו קבלה ואינו חשבונית מס.",
@@ -54,7 +53,6 @@ export default {
   "invoices.address": "כתובת",
   "invoices.addressId": "כתובת / ת״ז או ח״פ",
   "invoices.qty": "כמות",
-  "invoices.quantity": "כמות",
   "invoices.unitPrice": "מחיר ליחידה",
   "invoices.removeLine": "הסרת שורה",
   "invoices.addLine": "הוספת שורה",
@@ -83,9 +81,6 @@ export default {
   "invoices.issue.receipt": "הנפקת קבלה",
   "invoices.saveDraft": "שמירת טיוטה",
   "invoices.draftSaved": "הטיוטה נשמרה",
-  "invoices.saveNotes": "שמירת הערות",
-  "invoices.saved": "נשמר",
-  "invoices.lockedHint": "במסמך שהונפק המספר והשורות נשארים קבועים.",
 
   // ---- printed document: screen-only toolbar ----
   "invoiceDoc.print": "הדפסה / שמירה כ־PDF",

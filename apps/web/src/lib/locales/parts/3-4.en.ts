@@ -9,7 +9,6 @@ export default {
   "txn34.catches": { one: "This text matches {n} transaction right now.", other: "This text matches {n} transactions right now." },
   "txn34.attachHint": "Attach a receipt or invoice so it travels with the transaction.",
   "review34.keys": "1–5 pick · / search · R remember · → skip · ← back · Z undo",
-  "rules34.actions": "Reorder or remove",
   "rules34.preview": "Show the matching transactions",
   "rules34.empty": "No rules yet",
   "rules34.emptyText": "Add one here, or choose “Create rule” after categorizing a transaction.",

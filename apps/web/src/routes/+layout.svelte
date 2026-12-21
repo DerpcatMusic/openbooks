@@ -21,6 +21,7 @@
   import VaultPrompt from "#lib/vault/VaultPrompt.svelte";
   import { installAi } from "#lib/ai.ts";
   import { toast } from "#lib/ui/toast.svelte.ts";
+  import { surface } from "#lib/ui/styles.ts";
   import { navKey } from "#lib/ustax/books.ts";
 
   let { children }: { children: Snippet } = $props();
@@ -31,8 +32,8 @@
 
   const DEMO = !!import.meta.env.VITE_DEMO;
   const LOCAL = !!import.meta.env.VITE_LOCAL;
-  const BARE = /^\/(setup|print|dev)(\/|$)|\/doc$/;
-  const SETTINGS_PREFIXES = ["/settings", "/connections", "/accounts", "/rules", "/tags", "/reconciliation", "/journal", "/history", "/payroll", "/trips"];
+  const BARE = /^\/(setup|print)(\/|$)|\/doc$/;
+  const SETTINGS_PREFIXES = ["/settings", "/connections", "/accounts", "/rules", "/tags", "/reconciliation", "/journal", "/payroll", "/trips"];
 
   const path = $derived(appPath(page.url.pathname));
   const bare = $derived(BARE.test(path));
@@ -51,28 +52,25 @@
   // Primary destinations — clean, single-line sidebar.
   const PRIMARY_NAV = $derived<NavItem[]>([
     { href: "/home", label: t("nav.home"), icon: "home", match: ["/home"] },
-    { href: "/transactions", label: t("nav.transactions"), icon: "list", match: ["/transactions", "/review", "/provenance"], badge: ask || undefined },
-    { href: "/invoices", label: t("nav.salesBills"), icon: "file", match: ["/invoices", "/bills", "/vendors", "/counterparties"] },
+    { href: "/transactions", label: t("nav.transactions"), icon: "list", match: ["/transactions", "/review"], badge: ask || undefined },
+    { href: "/invoices", label: t("nav.salesBills"), icon: "file", match: ["/invoices", "/bills", "/vendors"] },
     { href: "/reports", label: t("nav.reports"), icon: "report", match: ["/reports"] },
     ...(taxOn ? [{ href: "/filings", label: t("nav.taxHub"), icon: "shield" as IconName, match: ["/filings", "/tax", "/documents", "/taxximizer", "/you"] }] : []),
-    { href: "/leverage", label: t("nav.leverage"), icon: "sparkle", match: ["/leverage"] },
   ]);
 
   // Contextual sub-navigation rendered cleanly at the top of unified workspaces.
   const subTabs = $derived.by<SubTab[]>(() => {
-    if (matches(["/transactions", "/review", "/provenance"])) {
+    if (matches(["/transactions", "/review"])) {
       return [
         { href: "/transactions", label: t("nav.transactions"), match: ["/transactions"] },
         { href: "/review", label: t("nav.review"), match: ["/review"] },
-        { href: "/provenance", label: t("nav.provenance"), match: ["/provenance"] },
       ];
     }
-    if (matches(["/invoices", "/bills", "/vendors", "/counterparties"])) {
+    if (matches(["/invoices", "/bills", "/vendors"])) {
       return [
         { href: "/invoices", label: isUS() ? t("nav.invoices") : t("nav.bills") },
         { href: "/bills", label: t("nav.payableBills") },
         { href: "/vendors", label: t("nav.vendors") },
-        { href: "/counterparties", label: t("nav.counterparties") },
       ];
     }
     if (taxOn && matches(["/filings", "/tax", "/documents", "/taxximizer", "/you"])) {
@@ -108,7 +106,6 @@
         { href: "/rules", label: t("nav.rules"), icon: "rules" },
         { href: "/tags", label: t("nav.tags"), icon: "tag" },
         { href: "/journal", label: t("nav.journal"), icon: "file" },
-        { href: "/history", label: t("nav.history"), icon: "list" },
       ],
     },
     {
@@ -182,7 +179,7 @@
     if (e && e !== S.e) void setEntity(e);
   });
   $effect(() => {
-    if (S.setup && !path.startsWith("/setup") && !path.startsWith("/dev")) void goto("/setup");
+    if (S.setup && !path.startsWith("/setup")) void goto("/setup");
   });
   $effect(() => {
     const curToast = S.toast;
@@ -313,7 +310,7 @@
               </button>
               {#if switcher}
                 <div class="fixed inset-0 z-40" onclick={closeSwitcher} aria-hidden="true"></div>
-                <div role="menu" class="absolute inset-x-0 top-full z-50 mt-1 rounded-xl border border-line-strong bg-panel p-1 shadow-[var(--shadow)]">
+                <div role="menu" class="absolute inset-x-0 top-full z-50 mt-1 rounded-xl p-1 {surface}">
                   {#each S.data?.entities ?? [] as e (e.id)}
                     <button
                       role="menuitem"

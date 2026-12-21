@@ -9,7 +9,7 @@
   import type { Txn } from "@openbooks/schema";
   import { api, type CombinedFlow, type CombinedFlowTxn, type TransferJourney } from "#lib/api.ts";
   import { BASE, url } from "#lib/nav.ts";
-  import { S, ent, isUS, period, periodTxns, periodLabel, monthsIn, balances, catLabel, typeLabel, fmt, mdy, mon, monthYear, SERIES, setEntity, decideTransfer } from "#lib/stores/books.svelte.ts";
+  import { S, ent, isUS, period, periodTxns, periodLabel, monthsIn, balances, catLabel, typeLabel, mdy, mon, monthYear, SERIES, setEntity, decideTransfer } from "#lib/stores/books.svelte.ts";
   import { t } from "#lib/i18n.svelte.ts";
   import { Badge, Bars, Button, Icon, Money, Segmented, Skeleton, Stat } from "#lib/ui/index.ts";
   import { moneyText } from "#lib/ui/money.ts";
@@ -132,13 +132,7 @@
   });
 
   // Israel unified tax calculation
-  const tb = $derived.by(() => {
-    if (us || !S.data) return null;
-    const r = ilYear(S.year);
-    return { ...r, ceiling: (r.T as { zairCeiling?: number }).zairCeiling ?? 0 };
-  });
-  const zair = $derived(!!tb?.zair);
-  const ceilPct = $derived(tb?.ceiling ? (tb.turnover / tb.ceiling) * 100 : 0);
+  const tb = $derived(!us && S.data ? ilYear(S.year) : null);
 
   const recent = $derived(ts.filter((x) => group(x.category) !== "transfer").slice(-8).reverse());
   const ask = $derived(S.data!.txns.filter((x) => x.category === "ask").length);
@@ -439,7 +433,7 @@
 
           {#if mergedFlow.transfers?.journeys.length}
             <section class="panel min-w-0 p-5 sm:p-6">
-              <div class="flex items-center justify-between gap-2"><h2 class="text-[15px] font-medium text-ink">{t("charts.merged.journeys")}</h2><a href={url("/provenance")} class="text-[12px] font-medium text-accent-ink hover:underline">{t("prov.openBtn")}</a></div>
+              <h2 class="text-[15px] font-medium text-ink">{t("charts.merged.journeys")}</h2>
               <p class="mt-0.5 text-[13px] text-sub">{t("charts.merged.journeysSub")}</p>
               <ul class="mt-3 max-h-80 divide-y divide-line overflow-y-auto">
                 {#each mergedFlow.transfers.journeys.slice(0, 8) as j (j.legs[0]!.out.ref)}
@@ -502,14 +496,6 @@
             class={tb.balance <= 0 ? "[&_[data-ui=money]]:text-good" : "[&_[data-ui=money]]:text-bad"}
             hint={t("home.afterPoints", { points: tb.points.toFixed(2) })}
           />
-          {#if zair && tb.ceiling}
-            <div class="mt-2.5">
-              <div class="h-1.5 overflow-hidden rounded-full bg-fill">
-                <div class="h-full rounded-full {ceilPct > 90 ? 'bg-warn' : 'bg-ink'}" style:width="{Math.min(100, ceilPct)}%"></div>
-              </div>
-              <div class="mt-1 text-[11px] text-sub num">{Math.round(ceilPct)}% · {fmt(tb.turnover, 0)} / {fmt(tb.ceiling, 0)}</div>
-            </div>
-          {/if}
         </a>
       {:else}
         <div class="panel p-5">

@@ -1,4 +1,4 @@
-// OpenBooks UI kit. import { Button, Card, Money, toast } from "#lib/ui/index.ts";  Gallery: /dev/ui. Rules: docs/architecture.md § UI component standards.
+// OpenBooks UI kit. import { Button, Card, Money, toast } from "#lib/ui/index.ts";  Rules: docs/architecture.md § UI component standards.
 export { default as Area } from "./Area.svelte";
 export { default as Badge, default as Pill } from "./Badge.svelte";
 export { default as BarList } from "./BarList.svelte";
@@ -27,7 +27,6 @@ export { default as Switch } from "./Switch.svelte";
 export { default as Table } from "./Table.svelte";
 export { default as Tabs } from "./Tabs.svelte";
 export { default as Toaster } from "./Toaster.svelte";
-export { default as Tooltip } from "./Tooltip.svelte";
 export { default as Treemap } from "./Treemap.svelte";
 export { ICONS, type IconName } from "./icons.ts";
 export { moneyParts, moneyText, type MoneyParts } from "./money.ts";
