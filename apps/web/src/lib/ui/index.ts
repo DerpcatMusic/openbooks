@@ -1,5 +1,4 @@
 // OpenBooks UI kit. import { Button, Card, Money, toast } from "#lib/ui/index.ts";  Rules: docs/architecture.md § UI component standards.
-export { default as Area } from "./Area.svelte";
 export { default as Badge, default as Pill } from "./Badge.svelte";
 export { default as BarList } from "./BarList.svelte";
 export { default as Bars } from "./Bars.svelte";
@@ -15,7 +14,6 @@ export { default as IconButton } from "./IconButton.svelte";
 export { default as Input } from "./Input.svelte";
 export { default as Menu } from "./Menu.svelte";
 export { default as Money } from "./Money.svelte";
-export { default as NetWorth } from "./NetWorth.svelte";
 export { default as PageHeader } from "./PageHeader.svelte";
 export { default as Sankey } from "./Sankey.svelte";
 export { default as Search } from "./Search.svelte";
@@ -26,8 +24,8 @@ export { default as Stat } from "./Stat.svelte";
 export { default as Switch } from "./Switch.svelte";
 export { default as Table } from "./Table.svelte";
 export { default as Tabs } from "./Tabs.svelte";
+export { default as ThresholdLine } from "./ThresholdLine.svelte";
 export { default as Toaster } from "./Toaster.svelte";
-export { default as Treemap } from "./Treemap.svelte";
 export { ICONS, type IconName } from "./icons.ts";
 export { moneyParts, moneyText, type MoneyParts } from "./money.ts";
 export { place } from "./position.ts";
@@ -35,5 +33,3 @@ export { dismiss, toast, toasts, type ToastAction, type ToastItem } from "./toas
 export type { Tone, Variant } from "./styles.ts";
 export type * from "./types.ts";
 export type { FlowItem, FlowNode } from "./sankey.ts";
-export type { TreeItem } from "./treemap.ts";
-export type { NetWorthData, Range as NetWorthRange } from "./networth.ts";

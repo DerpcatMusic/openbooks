@@ -10,13 +10,13 @@
   import { api, type CombinedFlow, type CombinedFlowTxn, type TransferJourney } from "#lib/api.ts";
   import { BASE, url } from "#lib/nav.ts";
   import { S, ent, isUS, period, periodTxns, periodLabel, monthsIn, balances, catLabel, typeLabel, mdy, mon, monthYear, SERIES, setEntity, decideTransfer } from "#lib/stores/books.svelte.ts";
-  import { t } from "#lib/i18n.svelte.ts";
+  import { t, lang } from "#lib/i18n.svelte.ts";
   import { Badge, Bars, Button, Icon, Money, Segmented, Skeleton, Stat } from "#lib/ui/index.ts";
   import { moneyText } from "#lib/ui/money.ts";
   import { ilYear } from "../tax/il/il.ts";
+  import FlowCard from "#lib/home/FlowCard.svelte";
   import Insights from "#lib/home/Insights.svelte";
   import RecurringList from "#lib/home/RecurringList.svelte";
-  import Todo from "#lib/home/Todo.svelte";
   import CockpitStrip from "#lib/cockpit/CockpitStrip.svelte";
   import PeriodPicker from "#lib/reports/PeriodPicker.svelte";
   import { go } from "#lib/reports/go.ts";
@@ -73,6 +73,12 @@
       }
       return { key: ym, label: ml(ym), sub: monthYear(ym), v };
     });
+
+  let heroView = $state<"highway" | "monthly">("highway");
+  const heroViewItems = $derived([
+    { key: "highway", label: lang() === "he" ? "נתיב הכסף" : "Highway" },
+    { key: "monthly", label: t("reports.monthly") },
+  ]);
 
   let mode = $state("profit"),
     hl = $state<string | null>(null);
@@ -204,6 +210,20 @@
   const mergedEntityNames = $derived((S.data?.entities ?? []).map((e) => `${e.flag ?? ""} ${e.short || e.name || e.id}`.trim()).join(" + "));
   const mergedEnts = $derived(mergedFlow?.entities ?? []);
   const entFlag = (id: string) => mergedEnts.find((x) => x.id === id)?.flag || mergedEnts.find((x) => x.id === id)?.name || id;
+  const SPLIT_COLORS = ["var(--color-s1)", "var(--color-s3)", "var(--color-s2)", "var(--color-s4)"];
+  const entitySplit = $derived.by(() => {
+    const list = mergedFlow?.totals?.byEntity ?? [];
+    if (list.length < 2) return [];
+    const allPosNet = list.every((b) => b.net > 0);
+    const vals = list.map((b) => (allPosNet ? b.net : b.in > 0 ? b.in : Math.abs(b.net)));
+    const total = vals.reduce((a, v) => a + v, 0);
+    if (total <= 0) return [];
+    return list.map((b, idx) => ({
+      id: b.id,
+      pct: Math.round((vals[idx]! / total) * 1000) / 10,
+      color: SPLIT_COLORS[idx % SPLIT_COLORS.length]!,
+    }));
+  });
   const mergedChart = $derived.by(() => {
     const ms = mergedFlow?.monthly ?? [];
     return {
@@ -346,8 +366,22 @@
         </div>
         <div class="panel flex flex-col justify-between p-4">
           <div class="text-[13px] font-medium text-sub">{t("charts.merged.byEntity")}</div>
+          {#if entitySplit.length >= 2}
+            <div class="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-fill" role="img" aria-label={t("charts.merged.byEntity")}>
+              {#each entitySplit as seg, idx (seg.id)}
+                {#if seg.pct > 0}
+                  <div
+                    class="h-full transition-[width] duration-200 {idx > 0 ? 'border-s border-panel' : ''}"
+                    style:width="{seg.pct}%"
+                    style:background={seg.color}
+                  ></div>
+                {/if}
+              {/each}
+            </div>
+          {/if}
           <div class="mt-2 space-y-1.5">
-            {#each mergedFlow.totals?.byEntity ?? [] as be (be.id)}
+            {#each mergedFlow.totals?.byEntity ?? [] as be, idx (be.id)}
+              {@const seg = entitySplit.find((s) => s.id === be.id)}
               <button
                 type="button"
                 onclick={() => {
@@ -356,7 +390,15 @@
                 }}
                 class="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1 text-start text-[13px] transition-colors hover:bg-hover"
               >
-                <span class="min-w-0 truncate font-medium text-ink">{be.flag} <bdi>{be.name}</bdi></span>
+                <span class="flex min-w-0 items-center gap-1.5">
+                  {#if entitySplit.length >= 2}
+                    <span class="size-2 shrink-0 rounded-full" style:background={SPLIT_COLORS[idx % SPLIT_COLORS.length]} aria-hidden="true"></span>
+                  {/if}
+                  <span class="min-w-0 truncate font-medium text-ink">{be.flag} <bdi>{be.name}</bdi></span>
+                  {#if seg}
+                    <span class="shrink-0 text-[11px] text-faint num">{Math.round(seg.pct)}%</span>
+                  {/if}
+                </span>
                 <Money value={be.net} currency={mergedCur} cents={false} plus class="shrink-0 text-[13px] {be.net >= 0 ? 'text-good' : 'text-bad'}" />
               </button>
             {/each}
@@ -364,16 +406,47 @@
         </div>
       </section>
 
-      <!-- Block 3: Primary Monthly Chart -->
-      {#if mergedChart.rows.length > 0}
+      <!-- Block 3: Hero Chart (Converging Highway | Monthly) -->
+      {#if mergedFlow.txns.length > 0 || mergedChart.rows.length > 0}
         <section class="panel min-w-0 p-5 sm:p-6">
-          <div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
-            <div>
-              <h2 class="text-[15px] font-medium text-ink">{t("charts.merged.monthly")}</h2>
-              <p class="text-[13px] text-sub">{t("charts.merged.sub", { entities: mergedEntityNames, cur: mergedCur })}</p>
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="min-w-0">
+              {#if heroView === "monthly"}
+                <h2 class="text-[15px] font-medium text-ink">{t("charts.merged.monthly")}</h2>
+                <p class="text-[13px] text-sub">{t("charts.merged.sub", { entities: mergedEntityNames, cur: mergedCur })}</p>
+              {:else}
+                <h2 class="text-[15px] font-medium text-ink">{t("charts.flow.title")}</h2>
+                <p class="text-[13px] text-sub">{t("charts.merged.sub", { entities: mergedEntityNames, cur: mergedCur })}</p>
+              {/if}
             </div>
+            <Segmented value={heroView} onchange={(k) => (heroView = k as "highway" | "monthly")} size="sm" label={t("home.chart.mode")} items={heroViewItems} />
           </div>
-          <Bars {...mergedChart} height={260} currency={mergedCur} label={t("charts.merged.monthly")} />
+          {#if heroView === "highway"}
+            <FlowCard
+              {ts}
+              currency={mergedCur}
+              sub={mergedEntityNames}
+              from={liveSpan.from}
+              to={liveSpan.to}
+              prefetchedMerged={mergedFlow}
+              lockedScope="all"
+              hideTitle
+              height={340}
+            />
+            {#if mergedFlow.transfers?.journeys.length}
+              {@const tr = mergedFlow.transfers}
+              {@const movedMsg = t("charts.merged.moved", { n: tr.journeys.length, amount: moneyText(tr.moved, mergedCur, false), fees: moneyText(tr.fees, mergedCur, false) })}
+              <div class="mt-3 flex items-center gap-2 rounded-full border border-line bg-fill/40 px-3 py-1.5 text-[12px] text-sub" title={movedMsg}>
+                <span class="size-1.5 shrink-0 rounded-full {tr.pending > 0 ? 'bg-warn' : 'bg-good'}" aria-hidden="true"></span>
+                <span class="min-w-0 flex-1 truncate">{movedMsg}</span>
+                {#if tr.pending > 0}
+                  <span class="shrink-0 font-medium text-warn num">{tr.pending}</span>
+                {/if}
+              </div>
+            {/if}
+          {:else if mergedChart.rows.length > 0}
+            <Bars {...mergedChart} height={260} currency={mergedCur} label={t("charts.merged.monthly")} />
+          {/if}
         </section>
       {/if}
 
@@ -504,23 +577,43 @@
       {/if}
     </section>
 
-    <!-- Block 3: Single Primary Monthly Chart -->
+    <!-- Block 3: Hero Chart (Converging Highway | Monthly) -->
     <section class="panel min-w-0 p-5 sm:p-6">
       <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="text-[15px] font-medium text-ink">{MODES.find((m) => m.key === mode)?.label ?? t("home.mode.profit")}</h2>
+          <h2 class="text-[15px] font-medium text-ink">
+            {heroView === "highway" ? t("charts.flow.title") : MODES.find((m) => m.key === mode)?.label ?? t("home.mode.profit")}
+          </h2>
           <p class="text-[13px] text-sub">{periodLabel(p)}</p>
         </div>
-        <Segmented value={mode} onchange={(k) => (mode = k)} size="sm" label={t("home.chart.mode")} items={MODES} />
+        <div class="flex flex-wrap items-center gap-2">
+          <Segmented value={heroView} onchange={(k) => (heroView = k as "highway" | "monthly")} size="sm" label={t("home.chart.mode")} items={heroViewItems} />
+          {#if heroView === "monthly"}
+            <Segmented value={mode} onchange={(k) => (mode = k)} size="sm" label={t("home.chart.mode")} items={MODES} />
+          {/if}
+        </div>
       </div>
-      <Bars
-        bind:focus={hl}
-        {...chart}
-        height={260}
-        currency={cur}
-        label={MODES.find((m) => m.key === mode)?.label ?? t("home.mode.profit")}
-        onselect={(r) => go("transactions", `month:${r.key}`)}
-      />
+      {#if heroView === "highway"}
+        <FlowCard
+          {ts}
+          currency={cur}
+          sub={periodLabel(p)}
+          from={liveSpan.from}
+          to={liveSpan.to}
+          lockedScope="this"
+          hideTitle
+          height={320}
+        />
+      {:else}
+        <Bars
+          bind:focus={hl}
+          {...chart}
+          height={260}
+          currency={cur}
+          label={MODES.find((m) => m.key === mode)?.label ?? t("home.mode.profit")}
+          onselect={(r) => go("transactions", `month:${r.key}`)}
+        />
+      {/if}
     </section>
 
     <!-- Block 4: Two-Column Operational Split -->
@@ -569,13 +662,11 @@
   {/if}
 
   {#if S.data?.txns.length || homeScope === "merged"}
-    <div class="space-y-4">
-      <CockpitStrip
-        scope={homeScope}
-        currency={homeScope === "merged" ? mergedCur : cur}
-        {todayIso}
-        pendingTransfers={mergedFlow?.transfers?.pending ?? 0} />
-      <Todo />
-    </div>
+    <CockpitStrip
+      scope={homeScope}
+      currency={homeScope === "merged" ? mergedCur : cur}
+      {todayIso}
+      pendingTransfers={mergedFlow?.transfers?.pending ?? 0}
+    />
   {/if}
 </div>

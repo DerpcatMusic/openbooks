@@ -2,6 +2,7 @@
 // and the balances at its end. Pure: rows and spans in, columns and statement lines out. Only rows on a bank or card account move cash
 // (journal lines don't), so per account start + movement = end, and transfers between accounts net to zero in the movement section.
 // Each column is computed on its own from the whole ledger, so any subset of columns can be shown.
+import { isCard } from "@openbooks/core";
 import type { Txn } from "@openbooks/schema";
 import type { Line } from "./statements.ts";
 
@@ -52,6 +53,33 @@ export interface Col {
 }
 const add = (xs: readonly number[]) => xs.reduce((a, x) => a + x, 0);
 const total = (r: Record<string, number>) => add(Object.values(r));
+
+/**
+ * Fold credit-card accounts onto the primary checking/bank account so cards never render as fake bank branches
+ * and internal card-bill payoffs settle cleanly against card spend (card charges count as operating outflows).
+ */
+export function foldCardRows(rows: readonly Row[], banks: readonly string[]): { rows: Row[]; banks: string[] } {
+  const primary = banks.filter((a) => !isCard(a));
+  const cards = new Set(banks.filter((a) => isCard(a)));
+  if (!primary.length || !cards.size) return { rows: [...rows], banks: [...banks] };
+  const bankSet = new Set(primary);
+  const txCount = new Map<string, number>();
+  const xferCount = new Map<string, number>();
+  for (const r of rows) {
+    if (!bankSet.has(r.account)) continue;
+    txCount.set(r.account, (txCount.get(r.account) ?? 0) + 1);
+    if (r.category === "transfer:internal" && r.amount < 0) {
+      xferCount.set(r.account, (xferCount.get(r.account) ?? 0) + 1);
+    }
+  }
+  const homeBank = [...primary].sort(
+    (a, b) => (xferCount.get(b) ?? 0) - (xferCount.get(a) ?? 0) || (txCount.get(b) ?? 0) - (txCount.get(a) ?? 0),
+  )[0]!;
+  return {
+    banks: primary,
+    rows: rows.map((r) => (cards.has(r.account) ? { ...r, account: homeBank } : r)),
+  };
+}
 
 export function cashFlow(rows: readonly Row[], banks: readonly string[], cuts: readonly Span[]): Col[] {
   const own = new Set(banks),

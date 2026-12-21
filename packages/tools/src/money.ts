@@ -326,13 +326,14 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
       let uncat = 0;
       for (const t of txns) {
         if (t.source === "journal") continue;
+        // Record every non-journal account before period/isFlow filtering so card-only months still resolve their checking bank fallback.
+        accts.add(t.account);
         const row = toTransferRow(e.id, t, base);
         anyDate.set(refOf(row), row);
         if (t.date < from || t.date > to) continue;
         if (t.category === "ask") uncat++;
         allTransferRows.push(row);
         if (t.amount === 0 || !isFlow(t.category)) continue;
-        accts.add(t.account);
         raw.push({
           entity: e.id,
           entityName,
@@ -367,12 +368,14 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
     const conv = (a: number, f: string, t: string, d: string) => (f === t ? a : convert(table, a, f, t, d));
 
     const { matches, dedupRefs } = detectMergedTransfers(allTransferRows, decidedDocs, { convert: conv });
+    const isCardPayoff = (m: { out: TransferRow; in: TransferRow }) =>
+      m.out.entity === m.in.entity && (isCard(m.out.account) || isCard(m.in.account));
     // Card autopay within the same business is the card bill, not money moving between accounts.
+    // Keep matched card-payoff legs in dedupRefs so an uncategorized autopay never leaks into txns as fake spending/income.
     const legs = [
       ...confirmedPairs.map((p) => ({ out: p.out, in: p.in, gap: 0, diff: 0, fee: impliedFee(p.out, p.in, conv), evidence: 0, confirmed: true })),
       ...matches.map((m) => ({ ...m, confirmed: false })),
-    ].filter((m) => !(m.out.entity === m.in.entity && (isCard(m.out.account) || isCard(m.in.account))));
-    for (const m of matches) if (!legs.some((l) => l.out === m.out && l.in === m.in)) [m.out, m.in].forEach((r) => dedupRefs.delete(refOf(r)));
+    ].filter((m) => !isCardPayoff(m));
 
     const missing = new Map<string, MissingFx>();
     const inCur = (r: TransferRow, n: number) => {

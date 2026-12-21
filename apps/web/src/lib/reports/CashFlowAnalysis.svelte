@@ -6,8 +6,8 @@
   import { basis, ledgerRows } from "#lib/stores/basis.svelte.ts";
   import { saveXlsx, statementSheet, titleRows } from "./xlsx.ts";
   import { t, I } from "#lib/i18n.svelte.ts";
-  import { Area, Bars, Button, EmptyState, Segmented, Select } from "#lib/ui/index.ts";
-  import { cashFlow, cfaLines, spans, type Gran, type Span } from "./cashflow.ts";
+  import { Bars, Button, EmptyState, Segmented, Select, ThresholdLine, moneyText } from "#lib/ui/index.ts";
+  import { cashFlow, cfaLines, foldCardRows, spans, type Gran, type Span } from "./cashflow.ts";
   import { saveCsv } from "./download.ts";
   import { go } from "./go.ts";
   import Statement from "./Statement.svelte";
@@ -23,11 +23,13 @@
   const year = $derived(S.year);
   const years = $derived([...new Set([...(S.data?.years ?? []), year])].sort((a, b) => b - a));
   const bk = $derived(banks());
+  // Fold card accounts into the primary bank so Mercury Credit never shows as a fake branch or unbalanced transfer.
+  const folded = $derived(foldCardRows(ledgerRows(), bk));
   // a quarter stays while any of its months is on
   const cols = $derived(
     cashFlow(
-      ledgerRows(),
-      bk,
+      folded.rows,
+      folded.banks,
       spans(year, gran, today).filter((s) => s.months.some((m) => !off[m])),
     ),
   );
@@ -38,7 +40,7 @@
         ? `${mon(s.n - 1)} ${String(year).slice(2)}`
         : t("cfa.quarter", { n: s.n, yy: String(year).slice(2) });
   const head = $derived(cols.map((c) => label(c.span)));
-  const lines = $derived(cfaLines(cols, bk, t, catLabel));
+  const lines = $derived(cfaLines(cols, folded.banks, t, catLabel));
   const idle = $derived(!bk.length || !S.data!.txns.some((x) => x.date.startsWith(`${year}-`) && bk.includes(x.account)));
 
   const drill = (l: Line) => l.key && go("transactions", l.key === "ask" || l.key.startsWith("account:") ? l.key : `cat:${l.key}`);
@@ -84,14 +86,20 @@
   <div class="mt-5 grid gap-4 md:grid-cols-2">
     <section class="panel min-w-0 p-4 sm:p-5">
       <h2 class="mb-3 text-[14px] text-ink-2">{t("cfa.endingChart")}</h2>
-      <Area points={cols.map((c) => ({ label: label(c.span), v: c.endTotal }))} label={t("cfa.endingChart")} currency={cur} height={200} />
+      <ThresholdLine
+        points={cols.map((c) => ({ label: label(c.span), v: c.endTotal }))}
+        label={t("cfa.endingChart")}
+        currency={cur}
+        height={220}
+        threshold={{ value: 0, label: moneyText(0, cur, false), color: "var(--color-bad)" }} />
     </section>
     <section class="panel min-w-0 p-4 sm:p-5">
       <h2 class="mb-3 text-[14px] text-ink-2">{t("cfa.netChart")}</h2>
       <Bars
-        height={200}
+        height={220}
         layout="group"
         legend={false}
+        diverging
         label={t("cfa.netChart")}
         currency={cur}
         rows={cols.map((c) => ({ key: c.span.key, label: label(c.span), v: { net: c.net } }))}

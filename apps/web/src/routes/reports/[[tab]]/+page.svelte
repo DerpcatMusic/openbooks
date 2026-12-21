@@ -8,9 +8,8 @@
   import { S, ent, isUS, period, periodLabel, monthsIn, balances, catLabel, mon, mdy, tagsDoc, toast } from "#lib/stores/books.svelte.ts";
   import { apSources, arSources, basis, ledgerRows, linkSuggested, prSources, unlinked } from "#lib/stores/basis.svelte.ts";
   import { t, bidi, I } from "#lib/i18n.svelte.ts";
-  import { Bars, Button, EmptyState, Icon, Money, PageHeader, Segmented, Select, Stat, Tabs, Treemap } from "#lib/ui/index.ts";
+  import { Badge, BarList, Bars, Button, EmptyState, Icon, Money, PageHeader, Segmented, Select, Stat, Tabs } from "#lib/ui/index.ts";
   import FlowCard from "#lib/home/FlowCard.svelte";
-  import RecurringList from "#lib/home/RecurringList.svelte";
   import PeriodPicker from "#lib/reports/PeriodPicker.svelte";
   import Statement from "#lib/reports/Statement.svelte";
   import CashFlowAnalysis from "#lib/reports/CashFlowAnalysis.svelte";
@@ -85,13 +84,20 @@
     toast(t("reports.bridge.linked"));
   };
 
-  // P&L chart: revenue / expenses per month (+ net line for US books)
+  // P&L chart: revenue / expenses per month (+ net line for US books). Include uncategorized net so In − Out === Net visually.
   const chartRows = $derived(
     months.map((m, i) => {
       const x = pl(byMonth[i]!);
-      return { key: m, label: ml(m), v: { rev: x.revenue + (us ? x.other : 0), exp: x.cogs + x.opex }, net: x.net };
+      return {
+        key: m,
+        label: ml(m),
+        v: { rev: x.revenue + (us ? x.other + Math.max(0, x.uncat) : 0), exp: x.cogs + x.opex + Math.max(0, -x.uncat) },
+        net: x.net,
+      };
     }),
   );
+  const deltaText = (c: number | null) => (c == null ? t("charts.tree.new") : `${c > 0 ? "+" : c < 0 ? "−" : ""}${Math.round(Math.abs(c) * 100)}%`);
+  const deltaTone = (c: number | null) => (c == null ? "neutral" : c > 0.1 ? "bad" : c < -0.1 ? "good" : "neutral");
 
   // Balance sheet at the end of the period (and of the prior one)
   const endOf = (ym: string) => `${ym}-${String(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate()).padStart(2, "0")}`;
@@ -217,16 +223,31 @@
       <section class="panel min-w-0 p-4 sm:p-6"><FlowCard ts={flowTs} currency={cur} sub={periodLabel(p)} from={p.from} to={p.to} height={360} /></section>
       <section class="panel min-w-0 p-4 sm:p-6">
         <h2 class="text-[16px] text-ink">{t("charts.tree.title")}</h2>
-        <p class="mb-4 text-[13px] text-sub">{t("charts.tree.sub", { period: periodLabel(p) })}</p>
+        <p class="mb-4 text-[13px] text-sub">{periodLabel(p)}</p>
         {#if tree.length}
-          <Treemap items={tree} currency={cur} label={t("charts.tree.title")} onselect={(k) => go("transactions", `cat:${k}`)} />
+          <BarList
+            items={tree.map((x) => ({
+              key: x.key,
+              label: x.label,
+              value: x.value,
+              color: x.change != null && x.change > 0.1 ? "var(--color-s2)" : "var(--color-s1)",
+            }))}
+            currency={cur}
+            onselect={(k) => go("transactions", `cat:${k}`)} />
+          <div class="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-3">
+            {#each tree.slice(0, 8) as x (x.key)}
+              <button
+                type="button"
+                onclick={() => go("transactions", `cat:${x.key}`)}
+                class="inline-flex items-center gap-1.5 rounded-full text-[12px] text-ink-2 transition hover:text-ink">
+                <span class="max-w-36 truncate" dir="auto">{x.label}</span>
+                <Badge size="sm" tone={deltaTone(x.change)} class="num">{deltaText(x.change)}</Badge>
+              </button>
+            {/each}
+          </div>
         {:else}
           <EmptyState icon="report" title={t("reports.empty")} text={t("reports.emptyHint")} compact />
         {/if}
-      </section>
-      <section class="panel min-w-0 p-4 sm:p-6">
-        <h2 class="mb-3 text-[16px] text-ink">{t("charts.rec.title")}</h2>
-        <RecurringList currency={cur} restore />
       </section>
     </div>
   {:else if tab !== "bs" && !ts.length && !priorTs.length}

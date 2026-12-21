@@ -181,6 +181,12 @@
   const reserveParts = $derived(
     ([["incomeTax", model.cash.reserve.incomeTax], ["btl", model.cash.reserve.bituachLeumi], ["pension", model.cash.reserve.mandatoryPension], ["vat", model.cash.reserve.vatNet], ["state", model.cash.reserve.stateFees]] as const).filter(([, v]) => v > 0.5),
   );
+  const spendablePos = $derived(Math.max(0, model.cash.spendableCash));
+  const reservePos = $derived(Math.max(0, model.cash.reserve.total));
+  const splitTotal = $derived(spendablePos + reservePos);
+  const spendablePct = $derived(splitTotal > 0 ? Math.round((spendablePos / splitTotal) * 1000) / 10 : model.cash.totalCash > 0 ? 100 : 0);
+  const reservePct = $derived(splitTotal > 0 ? Math.max(0, Math.round((100 - spendablePct) * 10) / 10) : 0);
+  const showPaturGauge = $derived(!!model.paturGauge && !!ilCtx && !(scope === "single" && us));
 </script>
 
 {#snippet radarList(items: typeof model.items, cls: string)}
@@ -234,7 +240,43 @@
         </div>
       </div>
     </div>
-    {#if model.paturGauge}
+    {#if splitTotal > 0}
+      <div class="mt-4 space-y-1.5">
+        <div
+          class="flex h-1.5 w-full overflow-hidden rounded-full bg-fill"
+          role="img"
+          aria-label="{t('cockpit.spendableCash')} {spendablePct}% · {t('cockpit.taxReserve')} {reservePct}%"
+        >
+          {#if spendablePct > 0}
+            <div
+              class="h-full transition-[width] duration-200 {reservePct > 0 ? 'rounded-s-full' : 'rounded-full'}"
+              style:width="{spendablePct}%"
+              style:background="var(--color-good)"
+              title="{t('cockpit.spendableCash')}: {moneyText(model.cash.spendableCash, currency, false)} ({spendablePct}%)"
+            ></div>
+          {/if}
+          {#if reservePct > 0}
+            <div
+              class="h-full transition-[width] duration-200 {spendablePct > 0 ? 'rounded-e-full border-s border-panel' : 'rounded-full'}"
+              style:width="{reservePct}%"
+              style:background="var(--color-warn)"
+              title="{t('cockpit.taxReserve')}: {moneyText(model.cash.reserve.total, currency, false)} ({reservePct}%)"
+            ></div>
+          {/if}
+        </div>
+        <div class="flex flex-wrap items-center justify-between gap-2 text-[12px] text-sub num">
+          <span class="inline-flex items-center gap-1.5">
+            <span class="size-2 rounded-full" style:background="var(--color-good)" aria-hidden="true"></span>
+            {t("cockpit.spendableCash")} · {spendablePct}%
+          </span>
+          <span class="inline-flex items-center gap-1.5">
+            <span class="size-2 rounded-full" style:background="var(--color-warn)" aria-hidden="true"></span>
+            {t("cockpit.taxReserve")} · {reservePct}%
+          </span>
+        </div>
+      </div>
+    {/if}
+    {#if showPaturGauge && model.paturGauge}
       {@const g = model.paturGauge}
       <div class="mt-4 border-t border-line pt-3.5">
         <div class="flex flex-wrap items-center justify-between gap-2 text-[13px]">

@@ -224,8 +224,14 @@
   // "test it": keep vs revenue, same expense ratio, every structure → where the lines cross is where switching pays
   const COLORS: Record<string, string> = { patur: "var(--color-s1)", murshe: "var(--color-s2)", ltd: "var(--color-s3)", llc: "var(--color-s4)", ccorp: "var(--color-s5)" };
   let cw = $state(640);
-  const W = $derived(Math.max(252, cw - 8)), // real pixels: labels stay 11px on a phone; fixed height so the width observer never loops
+  const padL = 64,
+    padR = 12,
+    padT = 16,
+    padB = 26;
+  const W = $derived(Math.max(220, cw - padL - padR)), // real plot width: labels stay 11px outside left margin, fixed height avoids ResizeObserver loop
     H = 220,
+    svgW = $derived(W + padL + padR),
+    svgH = H + padT + padB,
     MAXR = $derived(Math.max(300000, i.revenue * 2.5));
   const curve = $derived(
     !ready
@@ -253,13 +259,16 @@
   const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
   const tick = (v: number) => ltr("₪" + compact.format(axis(v)));
   const xTicks = $derived(W < 420 ? [0, 0.5, 1] : [0, 0.25, 0.5, 0.75, 1]);
+  const yTicks = [0, 0.25, 0.5, 0.75, 1];
   let hoverKey = $state<string | null>(null);
   let hoverIdx = $state<number>(-1);
   const hoverPt = $derived(hoverIdx >= 0 ? curve[hoverIdx] ?? null : null);
   const moveCurve = (e: PointerEvent) => {
     if (!curve.length) return;
     const rect = (e.currentTarget as Element).getBoundingClientRect();
-    const frac = Math.max(0, Math.min(1, (e.clientX - rect.left) / (rect.width || 1)));
+    const scale = svgW / (rect.width || 1);
+    const localX = (e.clientX - rect.left) * scale - padL;
+    const frac = Math.max(0, Math.min(1, localX / (W || 1)));
     hoverIdx = Math.round(frac * (curve.length - 1));
   };
 
@@ -531,43 +540,50 @@
         <Card title={t("taxximizer.chartTitle")} description={t("taxximizer.chartSub")}>
           <div bind:clientWidth={cw} class="relative w-full" dir="ltr">
             <svg
-              viewBox="-4 -6 {W + 8} {H + 28}"
+              viewBox="0 0 {svgW} {svgH}"
               width="100%"
-              height={H + 28}
+              height={svgH}
               role="img"
               aria-label={t("taxximizer.chartAria")}
               class="block overflow-visible"
               onpointermove={moveCurve}
               onpointerleave={() => (hoverIdx = -1)}>
-              {#each [0.25, 0.5, 0.75, 1] as g (g)}
-                <line x1="0" x2={W} y1={sy(maxKeep * g)} y2={sy(maxKeep * g)} stroke="var(--color-line)" />
-                <text x="2" y={sy(maxKeep * g) - 4} class="fill-faint text-[11px]">{tick(maxKeep * g)}</text>
-              {/each}
-              <line x1={sx(i.revenue)} x2={sx(i.revenue)} y1="0" y2={H} stroke="var(--color-sub)" stroke-dasharray="3 3" />
-              {#if hoverPt}
-                <line x1={sx(hoverPt.rev)} x2={sx(hoverPt.rev)} y1="0" y2={H} stroke="var(--color-line-strong)" />
-              {/if}
-              {#each Object.keys(COLORS) as key (key)}
-                <path d={line(key)} fill="none" stroke={COLORS[key]} stroke-width={hoverKey === key ? 3 : 1.75} opacity={hoverKey && hoverKey !== key ? 0.2 : 1} />
+              <g transform="translate({padL},{padT})">
+                {#each yTicks as g (g)}
+                  <line x1="0" x2={W} y1={sy(maxKeep * g)} y2={sy(maxKeep * g)} stroke={g === 0 ? "var(--color-line-strong)" : "var(--color-line)"} />
+                  <text x="-8" y={sy(maxKeep * g)} dominant-baseline="middle" text-anchor="end" class="fill-faint text-[11px] num">{tick(maxKeep * g)}</text>
+                {/each}
+                <line x1={sx(i.revenue)} x2={sx(i.revenue)} y1="0" y2={H} stroke="var(--color-sub)" stroke-dasharray="3 3" />
+                <text
+                  x={sx(i.revenue)}
+                  y="-5"
+                  text-anchor={sx(i.revenue) < 24 ? "start" : sx(i.revenue) > W - 24 ? "end" : "middle"}
+                  class="fill-sub text-[10px] font-medium">{t("taxximizer.now")}</text>
                 {#if hoverPt}
-                  {@const pt = hoverPt.rows.find((z) => z.key === key)}
-                  {#if pt?.ok}
-                    <circle cx={sx(hoverPt.rev)} cy={sy(pt.keep)} r={hoverKey === key ? 4.5 : 3.25} fill="var(--color-panel)" stroke={COLORS[key]} stroke-width="2" />
-                  {/if}
+                  <line x1={sx(hoverPt.rev)} x2={sx(hoverPt.rev)} y1="0" y2={H} stroke="var(--color-line-strong)" />
                 {/if}
-              {/each}
-              {#each xTicks as g (g)}
-                <text x={sx(MAXR * g)} y={H + 18} text-anchor={g === 0 ? "start" : g === 1 ? "end" : "middle"} class="fill-faint text-[11px]">{tick(MAXR * g)}</text>
-              {/each}
+                {#each Object.keys(COLORS) as key (key)}
+                  <path d={line(key)} fill="none" stroke={COLORS[key]} stroke-width={hoverKey === key ? 3 : 1.75} opacity={hoverKey && hoverKey !== key ? 0.2 : 1} />
+                  {#if hoverPt}
+                    {@const pt = hoverPt.rows.find((z) => z.key === key)}
+                    {#if pt?.ok}
+                      <circle cx={sx(hoverPt.rev)} cy={sy(pt.keep)} r={hoverKey === key ? 4.5 : 3.25} fill="var(--color-panel)" stroke={COLORS[key]} stroke-width="2" />
+                    {/if}
+                  {/if}
+                {/each}
+                {#each xTicks as g (g)}
+                  <text x={sx(MAXR * g)} y={H + 18} text-anchor={g === 0 ? "start" : g === 1 ? "end" : "middle"} class="fill-faint text-[11px] num">{tick(MAXR * g)}</text>
+                {/each}
+              </g>
             </svg>
             {#if hoverPt}
-              {@const hx = sx(hoverPt.rev)}
+              {@const hx = padL + sx(hoverPt.rev)}
               {@const cardW = Math.min(220, W)}
               <div
                 class="pointer-events-none absolute top-2 z-20 rounded-xl border border-line-strong bg-panel/96 p-2.5 text-[12px] shadow-[var(--shadow)] backdrop-blur"
                 dir="auto"
                 style:width="{cardW}px"
-                style:left="{hx + 14 + cardW > W ? Math.max(0, hx - 14 - cardW) : hx + 14}px">
+                style:left="{hx + 14 + cardW > svgW ? Math.max(padL, hx - 14 - cardW) : hx + 14}px">
                 <div class="mb-1.5 border-b border-line pb-1 text-sub">{t("taxximizer.hoverRev")} <span class="num text-ink">{ils(hoverPt.rev)}</span></div>
                 {#each hoverPt.rows.filter((z) => z.ok).sort((a, b) => (b.ok ? b.keep : 0) - (a.ok ? a.keep : 0)) as x (x.key)}
                   {#if x.ok}

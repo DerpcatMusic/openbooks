@@ -19,6 +19,7 @@
     legend = true,
     onselect,
     compact = false,
+    diverging = false,
     focus = $bindable(null),
   }: {
     rows: BarRow[];
@@ -31,6 +32,7 @@
     legend?: boolean;
     onselect?: (row: BarRow) => void;
     compact?: boolean;
+    diverging?: boolean;
     focus?: string | null;
   } = $props();
   const uid = $props.id();
@@ -38,23 +40,35 @@
   const dim = (k: string) => (focus && focus !== k ? 0.18 : 1);
   let w = $state(600),
     hover = $state(-1),
-    hidden = $state(new Set<string>());
+    hidden = $state(new Set<string>()),
+    lineHidden = $state(false);
   const seriesSig = $derived(series.map((s) => s.key).join("|"));
   $effect(() => {
     void seriesSig;
     hidden = new Set();
+    lineHidden = false;
     hover = -1;
   });
   const on = $derived(series.filter(s => !hidden.has(s.key)));
+  const isDiverging = $derived(diverging || (series.length === 1 && layout === "group" && rows.some((r) => (r.v[series[0]!.key] ?? 0) < 0)));
   const lv = (r: BarRow) => (line ? Number(r[line.key] ?? 0) : 0);
+  // Hide the redundant Net line when every outflow series is 0 and Net lies directly on top of the primary bar.
+  const lineActive = $derived(
+    Boolean(
+      line &&
+        rows.length > 0 &&
+        !(series.length >= 2 && rows.every((r) => series.slice(1).every((s) => !(r.v[s.key] ?? 0)) && Math.abs((r.v[series[0]!.key] ?? 0) - lv(r)) < 0.01)),
+    ),
+  );
+  const lineShown = $derived(lineActive && !lineHidden);
   const padL = $derived(compact ? 0 : 56),
     padB = $derived(compact ? 0 : 28),
     padT = 12,
     H = $derived(height - padB - padT);
   const tot = (r: BarRow) => on.reduce((a, s) => a + Math.max(0, r.v[s.key] ?? 0), 0);
-  const peak = $derived(Math.max(1, ...rows.map(r => (layout === "stack" ? tot(r) : Math.max(0, ...on.map(s => r.v[s.key] ?? 0)))), ...(line ? rows.map(lv) : [])));
+  const peak = $derived(Math.max(1, ...rows.map(r => (layout === "stack" ? tot(r) : Math.max(0, ...on.map(s => r.v[s.key] ?? 0)))), ...(lineShown ? rows.map(lv) : [])));
   // grouped bars may go below zero (net movement); stacked bars never do
-  const lo = $derived(Math.min(0, ...(line ? rows.map(lv) : []), ...(layout === "group" ? rows.flatMap(r => on.map(s => r.v[s.key] ?? 0)) : [])));
+  const lo = $derived(Math.min(0, ...(lineShown ? rows.map(lv) : []), ...(layout === "group" ? rows.flatMap(r => on.map(s => r.v[s.key] ?? 0)) : [])));
   const step = $derived.by(() => {
     const raw = (peak - lo) / 4,
       p = 10 ** Math.floor(Math.log10(raw || 1));
@@ -68,6 +82,10 @@
   const band = $derived((w - padL) / Math.max(1, rows.length)),
     bw = $derived(Math.min(56, band * 0.62));
   const x0 = (i: number) => padL + i * band + (band - bw) / 2;
+  const maxX = $derived(Math.min(rows.length > 8 ? 6 : rows.length, Math.max(2, Math.floor((w - padL) / 56))));
+  const xStride = $derived(Math.max(1, Math.ceil(rows.length / Math.max(1, maxX))));
+  const showX = (i: number) =>
+    !compact && (rows.length <= 8 && band >= 48 ? true : i === rows.length - 1 || (i % xStride === 0 && rows.length - 1 - i >= Math.ceil(xStride * 0.6)));
   const short = (v: number) => ((v = axis(v)), Math.abs(v) >= 1e6 ? `${+(v / 1e6).toFixed(1)}M` : Math.abs(v) >= 1000 ? `${+(v / 1000).toFixed(1)}k` : `${Math.round(v)}`);
   const toggle = (k: string) => {
     const s = new Set(hidden);
@@ -96,6 +114,14 @@
           <stop offset="0" stop-color={s.color} stop-opacity="1" /><stop offset="1" stop-color={s.color} stop-opacity="0.55" />
         </linearGradient>
       {/each}
+      {#if isDiverging}
+        <linearGradient id={gid("_good")} x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0" stop-color="var(--color-good)" stop-opacity="1" /><stop offset="1" stop-color="var(--color-good)" stop-opacity="0.6" />
+        </linearGradient>
+        <linearGradient id={gid("_bad")} x1="0" x2="0" y1="1" y2="0">
+          <stop offset="0" stop-color="var(--color-bad)" stop-opacity="1" /><stop offset="1" stop-color="var(--color-bad)" stop-opacity="0.6" />
+        </linearGradient>
+      {/if}
     </defs>
     {#if !compact}
       {#each ticks as tk (tk)}
@@ -141,13 +167,13 @@
                 width={gw - 2}
                 height={Math.abs(y(0) - y(v))}
                 rx="3"
-                fill="url(#{gid(s.key)})" />{/if}
+                fill={isDiverging ? `url(#${gid(v < 0 ? "_bad" : "_good")})` : `url(#${gid(s.key)})`} />{/if}
           {/each}
         {/if}
       </g>
-      {#if !compact && (band >= 32 || i % 2 === 0)}<text x={padL + i * band + band / 2} y={height - 8} text-anchor="middle" class={["pointer-events-none text-[11px]", hover === i ? "fill-ink" : "fill-faint"]}>{r.label}</text>{/if}
+      {#if showX(i)}<text x={padL + i * band + band / 2} y={height - 8} text-anchor="middle" class={["pointer-events-none text-[11px]", hover === i ? "fill-ink" : "fill-faint"]}>{r.label}</text>{/if}
     {/each}
-    {#if line}
+    {#if lineShown && line}
       <path d={rows.map((r, i) => `${i ? "L" : "M"}${padL + i * band + band / 2},${y(lv(r))}`).join(" ")} fill="none" stroke={line.color} stroke-width="2" stroke-linejoin="round" class="pointer-events-none" />
       {#each rows as r, i (r.key)}<circle cx={padL + i * band + band / 2} cy={y(lv(r))} r={hover === i ? 4.5 : 3} fill="var(--color-panel)" stroke={line.color} stroke-width="2" class="pointer-events-none" />{/each}
     {/if}
@@ -163,23 +189,24 @@
       style:left="{cardLeft}px">
       <div class="mb-2 text-ink">{hr.sub ?? hr.label}</div>
       {#each on.filter(s => hr.v[s.key]) as s (s.key)}
+        {@const val = hr.v[s.key] ?? 0}
         <div class="flex items-start gap-2 py-0.5 transition-opacity" style:opacity={dim(s.key) < 1 ? 0.45 : 1}>
-          <span class="mt-1.5 size-2 shrink-0 rounded-full" style:background={s.color}></span><span class="min-w-0 flex-1 text-ink-2 [overflow-wrap:anywhere]">{s.label}</span><Money
-            value={hr.v[s.key] ?? 0}
+          <span class="mt-1.5 size-2 shrink-0 rounded-full" style:background={isDiverging ? (val < 0 ? "var(--color-bad)" : "var(--color-good)") : s.color}></span><span class="min-w-0 flex-1 text-ink-2 [overflow-wrap:anywhere]">{s.label}</span><Money
+            value={val}
             {currency}
-            class="text-ink" />
+            class={isDiverging ? (val < 0 ? "text-bad" : "text-good") : "text-ink"} />
         </div>
       {:else}<div class="text-sub">{t("chart.nothing")}</div>{/each}
       {#if layout === "stack" && on.filter(s => hr.v[s.key]).length > 1}<div class="mt-1.5 flex border-t border-line pt-1.5">
           <span class="flex-1 text-sub">{t("common.total")}</span><Money value={tot(hr)} {currency} class="text-ink" />
         </div>{/if}
-      {#if line}<div class="mt-1.5 flex border-t border-line pt-1.5">
+      {#if lineShown && line}<div class="mt-1.5 flex border-t border-line pt-1.5">
           <span class="flex-1 text-sub">{line.label}</span><Money value={lv(hr)} {currency} class={lv(hr) < 0 ? "text-bad" : "text-ink"} />
         </div>{/if}
     </div>
   {/if}
 
-  {#if legend && series.length > 1}
+  {#if legend && (series.length > 1 || lineActive)}
     <div class={["mt-3 flex flex-wrap gap-1.5", !compact && "ltr:ps-12"]}>
       {#each series as s (s.key)}
         <button
@@ -198,6 +225,19 @@
           <span class="size-2 shrink-0 rounded-full transition" style:background={hidden.has(s.key) ? "var(--color-line-strong)" : s.color}></span>{s.label}
         </button>
       {/each}
+      {#if lineActive && line}
+        <button
+          type="button"
+          onclick={() => (lineHidden = !lineHidden)}
+          aria-pressed={!lineHidden}
+          class={[
+            "flex min-h-7 max-w-full shrink-0 items-center gap-1.5 rounded-[14px] border px-2.5 py-1 text-start text-[12px] leading-tight transition [overflow-wrap:anywhere]",
+            ring,
+            lineHidden ? "border-line text-faint" : "border-line-strong bg-panel text-ink-2 hover:text-ink",
+          ]}>
+          <span class="inline-block h-[2px] w-3 shrink-0 rounded-full transition" style:background={lineHidden ? "var(--color-line-strong)" : line.color}></span>{line.label}
+        </button>
+      {/if}
     </div>
   {/if}
 </div>

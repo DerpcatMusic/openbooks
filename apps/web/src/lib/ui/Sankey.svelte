@@ -21,6 +21,10 @@
     label,
     currency = "ILS",
     height = 320,
+    columns,
+    taxReserve = 0,
+    taxReserveMeta,
+    spendableMeta,
     onselect,
     onhubclick,
   }: {
@@ -36,6 +40,12 @@
     label: string;
     currency?: string;
     height?: number;
+    /** Optional 11px uppercase column headers: [sources, hubs/middle, allocation]. */
+    columns?: readonly [string, string, string];
+    /** Optional tax reserve split out of positive net retained (`Kept`). */
+    taxReserve?: number;
+    taxReserveMeta?: Meta;
+    spendableMeta?: Meta;
     onselect?: (node: FlowNode) => void;
     onhubclick?: (node: FlowNode) => void;
   } = $props();
@@ -47,13 +57,13 @@
     hover = $state<string | null>(null);
   const rtl = $derived(dir() === "rtl");
   const multiHub = $derived(!!hubs?.length && !!edges?.length);
-  const inset = $derived(Math.round(Math.min(176, Math.max(96, w * (multiHub ? 0.24 : 0.27)))));
-  const rows = $derived(Math.max(sources.length + 1, targets.length + 1, multiHub ? (hubs?.length ?? 1) + 1 : 1));
+  const inset = $derived(Math.round(Math.min(216, Math.max(108, w * (multiHub ? 0.28 : 0.3)))));
+  const rows = $derived(Math.max(sources.length + 1, targets.length + (taxReserve > 0 ? 2 : 1), multiHub ? (hubs?.length ?? 1) + 1 : 1));
   const H = $derived(Math.max(height, rows * (SLOT + GAP + (multiHub ? 4 : 0))));
   const lay = $derived(
     multiHub
-      ? sankeyHubs(sources, hubs!, targets, edges!, { width: w, height: H, nodeW: NW, gap: GAP, minSlot: SLOT, inset, surplus, deficit })
-      : sankey(sources, targets, { width: w, height: H, nodeW: NW, gap: GAP, minSlot: SLOT, inset, mid, surplus, deficit }),
+      ? sankeyHubs(sources, hubs!, targets, edges!, { width: w, height: H, nodeW: NW, gap: GAP, minSlot: SLOT, inset, surplus, deficit, taxReserve, taxReserveMeta, spendableMeta })
+      : sankey(sources, targets, { width: w, height: H, nodeW: NW, gap: GAP, minSlot: SLOT, inset, mid, surplus, deficit, taxReserve, taxReserveMeta, spendableMeta }),
   );
   /** Physical x (mirrored in RTL). */
   const X = (x: number, width = NW) => (rtl ? w - x - width : x);
@@ -76,6 +86,14 @@
 
 <div data-ui="sankey" class="relative min-w-0" bind:clientWidth={w} role="figure" aria-label={label}>
   {#if lay.total}
+    {#if columns}
+      <div class="mb-2 flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.06em] text-faint" aria-hidden="true">
+        <span class="truncate px-1" style:width="{inset - 8}px" style:text-align={rtl ? "left" : "right"}>{columns[0]}</span>
+        <span class="truncate text-center">{columns[1]}</span>
+        <span class="truncate px-1" style:width="{inset - 8}px" style:text-align={rtl ? "right" : "left"}>{columns[2]}</span>
+      </div>
+    {/if}
+    <div class="relative" style:height="{H}px">
     <svg width={w} height={H} class="block" aria-hidden="true">
       <defs>
         {#each lay.links as l, i (i)}
@@ -128,6 +146,7 @@
         style:width="{inset - 8}px"
         style:text-align={left ? "right" : "left"}
         aria-label="{n.label}: {moneyText(scramble(n.value), currency, false)}, {share(n.value)}"
+        title={n.label}
         onmouseenter={() => (hover = n.key)}
         onmouseleave={() => (hover = null)}
         onfocus={() => (hover = n.key)}
@@ -186,6 +205,7 @@
     {#if hn}
       <div class="sr-only" aria-live="polite">{hn.label}: {moneyText(scramble(hn.value), currency, false)} · {t("charts.ofTotal", { pct: share(hn.value) })}</div>
     {/if}
+    </div>
   {:else}
     <p class="py-10 text-center text-[14px] text-sub">{t("chart.nothing")}</p>
   {/if}

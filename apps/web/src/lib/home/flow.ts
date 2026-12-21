@@ -52,7 +52,7 @@ export function flowData(ts: readonly Txn[], mode: FlowMode, label: (account: st
       n,
       { key: `${side}:~other`, label: other, color: "" },
     ).map((x, i) => ({ ...x, color: x.key.endsWith(":~other") ? "var(--color-s6)" : colors[i % colors.length]! }) as FlowItem);
-  return { sources: items("in", inn, IN, 5), targets: items("out", out, OUT, 7) };
+  return { sources: items("in", inn, IN, 5), targets: items("out", out, OUT, 6) };
 }
 
 export interface HubFlowTxn {
@@ -64,6 +64,46 @@ export interface HubFlowTxn {
   desc: string;
   who?: string;
   amount: number;
+}
+
+/**
+ * Resolve each entity's primary non-card bank account so credit-card spending folds through the bank that pays it
+ * instead of appearing as a standalone hub. Falls back to `entityBankFallback` when a period has no non-card flow rows.
+ */
+export function primaryBanks(
+  rows: readonly Pick<HubFlowTxn, "entity" | "account">[],
+  entityBankFallback?: ReadonlyMap<string, string>,
+): Map<string, string> {
+  const bankUse = new Map<string, Map<string, number>>();
+  for (const r of rows) {
+    if (isCard(r.account)) continue;
+    let m = bankUse.get(r.entity);
+    if (!m) bankUse.set(r.entity, (m = new Map()));
+    m.set(r.account, (m.get(r.account) ?? 0) + 1);
+  }
+  const out = new Map<string, string>();
+  for (const [entity, m] of bankUse) {
+    const best = [...m].sort((a, b) => b[1] - a[1])[0]?.[0];
+    if (best) out.set(entity, best);
+  }
+  if (entityBankFallback) {
+    for (const [entity, acct] of entityBankFallback) {
+      if (!out.has(entity) && acct && !isCard(acct)) out.set(entity, acct);
+    }
+  }
+  return out;
+}
+
+/** Fold card rows into each entity's primary non-card bank account (used for both hub layout and distinct-bank counting). */
+export function foldCardAccounts<T extends Pick<HubFlowTxn, "entity" | "account">>(
+  rows: readonly T[],
+  entityBankFallback?: ReadonlyMap<string, string>,
+): T[] {
+  const banks = primaryBanks(rows, entityBankFallback);
+  return rows.map((r) => {
+    const bank = isCard(r.account) ? banks.get(r.entity) : undefined;
+    return bank ? { ...r, account: bank } : r;
+  });
 }
 
 /**
@@ -79,19 +119,12 @@ export function hubFlowData(
     label: (account: string) => string;
     other: string;
     expandedEntities: ReadonlySet<string>;
+    entityBankFallback?: ReadonlyMap<string, string>;
   },
 ) {
-  const { scope, mode, label, other, expandedEntities } = opts;
+  const { scope, mode, label, other, expandedEntities, entityBankFallback } = opts;
   // A card is paid off from the bank, so its spending flows through the business's main bank account, not a second "source".
-  const bankUse = new Map<string, Map<string, number>>();
-  for (const r of rawRows) {
-    if (isCard(r.account)) continue;
-    let m = bankUse.get(r.entity);
-    if (!m) bankUse.set(r.entity, (m = new Map()));
-    m.set(r.account, (m.get(r.account) ?? 0) + 1);
-  }
-  const bankOf = (entity: string) => [...(bankUse.get(entity) ?? [])].sort((a, b) => b[1] - a[1])[0]?.[0];
-  const rows = rawRows.map((r) => (isCard(r.account) && bankOf(r.entity) ? { ...r, account: bankOf(r.entity)! } : r));
+  const rows = foldCardAccounts(rawRows, entityBankFallback);
 
   // Count distinct accounts per entity so we know which entity hubs can expand into child subtrees.
   const entityAccounts = new Map<string, Set<string>>();
@@ -176,7 +209,7 @@ export function hubFlowData(
     ).map((x, i) => ({ ...x, color: x.key.endsWith(":~other") ? "var(--color-s6)" : colors[i % colors.length]! }) as FlowItem);
 
   const sources = mkSide("in", inn, IN, 5);
-  const targets = mkSide("out", out, OUT, 7);
+  const targets = mkSide("out", out, OUT, 6);
   const keptSrc = new Set(sources.map((s) => s.key));
   const keptDst = new Set(targets.map((d) => d.key));
 
