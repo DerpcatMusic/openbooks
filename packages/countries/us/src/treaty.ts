@@ -136,25 +136,39 @@ export function classifyForeignOwnerStream(input: ForeignStreamInput): StreamCla
   const gross = Math.max(0, r2(input.grossUsd));
   const hasUsPe = !!(input.hasUsOfficeOrEmployees || input.hasUsDependentAgent);
   const w8Valid = input.hasValidW8Ben !== false;
+  const peArticles = [US_ISRAEL_TREATY_ARTICLES.permanentEstablishment.article, US_ISRAEL_TREATY_ARTICLES.businessProfits.article];
+  const make = (overrides: Omit<StreamClassification, "kind" | "hasUsPe" | "statutoryRate" | "effectiveWithholdingRate" | "expectedUsTaxUsd"> & Partial<Pick<StreamClassification, "hasUsPe" | "statutoryRate" | "effectiveWithholdingRate" | "expectedUsTaxUsd">>): StreamClassification => ({
+    kind: input.kind,
+    hasUsPe: false,
+    statutoryRate: 0,
+    effectiveWithholdingRate: 0,
+    expectedUsTaxUsd: 0,
+    ...overrides,
+  });
+  const makeMemo = (streamDescription: string, regulatoryBasis: Memo1099KInput["regulatoryBasis"]) =>
+    generate1099KReconciliationMemo({
+      taxYear: input.taxYear ?? new Date().getFullYear(),
+      llcLegalName: input.llcLegalName || "Foreign-Owned U.S. SMLLC",
+      llcEin: input.llcEin || "XX-XXXXXXX",
+      ownerName: input.ownerName || "Israeli Beneficial Owner",
+      gross1099KUsd: gross,
+      streamDescription,
+      regulatoryBasis,
+    });
 
   if (input.kind === "music-copyright-royalty" || input.kind === "industrial-patent-royalty") {
     const share = Math.min(1, Math.max(0, input.usSourceShare ?? 1));
     const usBase = r2(gross * share);
     const foreignBase = r2(gross - usBase);
-    const treatyRate =
-      input.kind === "music-copyright-royalty" ? US_ISRAEL_TREATY_ARTICLES.royalties.copyrightRate : US_ISRAEL_TREATY_ARTICLES.royalties.industrialRate;
-    const paragraph =
-      input.kind === "music-copyright-royalty"
-        ? US_ISRAEL_TREATY_ARTICLES.royalties.copyrightParagraph
-        : US_ISRAEL_TREATY_ARTICLES.royalties.industrialParagraph;
-    const effectiveRate = usBase === 0 ? 0 : w8Valid ? treatyRate : US_ISRAEL_TREATY_ARTICLES.royalties.statutoryDefaultRate;
+    const r = US_ISRAEL_TREATY_ARTICLES.royalties;
+    const isCopyright = input.kind === "music-copyright-royalty";
+    const treatyRate = isCopyright ? r.copyrightRate : r.industrialRate;
+    const paragraph = isCopyright ? r.copyrightParagraph : r.industrialParagraph;
+    const effectiveRate = usBase === 0 ? 0 : w8Valid ? treatyRate : r.statutoryDefaultRate;
     const expectedTax = r2(usBase * effectiveRate);
-    const source = share === 1 ? "US" : share === 0 ? "Foreign" : "Mixed";
-
-    return {
-      kind: input.kind,
+    return make({
       character: "FDAP",
-      source,
+      source: share === 1 ? "US" : share === 0 ? "Foreign" : "Mixed",
       etbus: hasUsPe,
       hasUsPe,
       usTaxableBaseUsd: usBase,
@@ -164,67 +178,42 @@ export function classifyForeignOwnerStream(input: ForeignStreamInput): StreamCla
       expectedUsTaxUsd: expectedTax,
       stateSalesTaxExposure: "none_royalty",
       treatyArticles: [paragraph, US_ISRAEL_TREATY_ARTICLES.doubleTaxationRelief.article],
-      citations: [
-        "IRC §871(a)(1)(A)",
-        "IRC §861(a)(4)",
-        "IRC §862(a)(4)",
-        "IRC §1441",
-        `U.S.–Israel Income Tax Treaty ${paragraph}`,
-        "U.S.–Israel Income Tax Treaty Article 26",
-      ],
+      citations: ["IRC §871(a)(1)(A)", "IRC §861(a)(4)", "IRC §862(a)(4)", "IRC §1441", `U.S.–Israel Income Tax Treaty ${paragraph}`, "U.S.–Israel Income Tax Treaty Article 26"],
       summary: w8Valid
         ? `FDAP royalty income: U.S.-source plays/streams ($${usBase.toFixed(2)}) subject to ${Math.round(treatyRate * 100)}% gross withholding under U.S.–Israel Treaty ${paragraph} (creditable in Israel on Form 1324 under Article 26); non-U.S. plays ($${foreignBase.toFixed(2)}) are 0% foreign-source under IRC §862(a)(4). Not ETBUS.`
         : `FDAP royalty income WITHOUT valid Form W-8BEN: U.S.-source portion ($${usBase.toFixed(2)}) suffers 30% statutory withholding ($${expectedTax.toFixed(2)}) under IRC §1441. Submit personal W-8BEN immediately; Israel refuses to credit excess above ${Math.round(treatyRate * 100)}%.`,
-    };
+    });
   }
 
   if (input.kind === "digital-software-mor" || input.kind === "digital-software-direct") {
     const isMor = input.kind === "digital-software-mor" || !!input.merchantOfRecord;
+    const stateSalesTaxExposure = isMor ? "exempt_mor" : "evaluate_wayfair_nexus";
     if (hasUsPe) {
-      return {
-        kind: input.kind,
+      return make({
         character: "ECI",
         source: "US",
         etbus: true,
         hasUsPe: true,
         usTaxableBaseUsd: gross,
         foreignSourceExcludedUsd: 0,
-        statutoryRate: 0,
-        effectiveWithholdingRate: 0,
-        expectedUsTaxUsd: 0,
-        stateSalesTaxExposure: isMor ? "exempt_mor" : "evaluate_wayfair_nexus",
-        treatyArticles: [US_ISRAEL_TREATY_ARTICLES.permanentEstablishment.article, US_ISRAEL_TREATY_ARTICLES.businessProfits.article],
+        stateSalesTaxExposure,
+        treatyArticles: peArticles,
         citations: ["26 CFR §1.861-18 (T.D. 10022)", "IRC §864(c)", "IRC §871(b)", "U.S.–Israel Income Tax Treaty Articles 5 & 8"],
         summary: `U.S. Permanent Establishment detected: copyrighted software article profits attributable to U.S. PE are taxable on a net ECI basis (Form 1040-NR required) under Treaty Articles 5 & 8.`,
-      };
+      });
     }
-
     const memo =
       input.llcEinOn1099K || input.processorIsUsEntity
-        ? generate1099KReconciliationMemo({
-            taxYear: input.taxYear ?? new Date().getFullYear(),
-            llcLegalName: input.llcLegalName || "Foreign-Owned U.S. SMLLC",
-            llcEin: input.llcEin || "XX-XXXXXXX",
-            ownerName: input.ownerName || "Israeli Beneficial Owner",
-            gross1099KUsd: gross,
-            streamDescription: `Downloadable software/audio plugins${input.merchantOfRecord ? ` via ${input.merchantOfRecord}` : ""}`,
-            regulatoryBasis: "copyrighted-article-1.861-18",
-          })
+        ? makeMemo(`Downloadable software/audio plugins${input.merchantOfRecord ? ` via ${input.merchantOfRecord}` : ""}`, "copyrighted-article-1.861-18")
         : undefined;
-
-    return {
-      kind: input.kind,
+    return make({
       character: "BusinessProfits_CopyrightedArticle",
       source: "Foreign",
       etbus: false,
-      hasUsPe: false,
       usTaxableBaseUsd: 0,
       foreignSourceExcludedUsd: gross,
-      statutoryRate: 0,
-      effectiveWithholdingRate: 0,
-      expectedUsTaxUsd: 0,
-      stateSalesTaxExposure: isMor ? "exempt_mor" : "evaluate_wayfair_nexus",
-      treatyArticles: [US_ISRAEL_TREATY_ARTICLES.permanentEstablishment.article, US_ISRAEL_TREATY_ARTICLES.businessProfits.article],
+      stateSalesTaxExposure,
+      treatyArticles: peArticles,
       citations: [
         "26 CFR §1.861-18(c)(1)(ii) & (f)(2) (T.D. 10022)",
         "IRC §863(b) / §865",
@@ -233,12 +222,11 @@ export function classifyForeignOwnerStream(input: ForeignStreamInput): StreamCla
       ],
       summary: `Sale of downloadable copyrighted software/plugins${input.merchantOfRecord ? ` via Merchant of Record (${input.merchantOfRecord})` : ""} under 26 CFR §1.861-18 (T.D. 10022): classified as business profits, NOT copyright royalties. With no U.S. PE under U.S.–Israel Treaty Article 5, profits are exempt from U.S. federal tax (0%) under Treaty Article 8.${isMor ? " MoR handles all state sales tax / VAT." : ""}`,
       ...(memo ? { reconciliation1099KMemo: memo } : {}),
-    };
+    });
   }
 
   if (input.kind === "personal-services-in-us" || (input.servicesPerformedInUsDays ?? 0) > 0) {
-    return {
-      kind: input.kind,
+    return make({
       character: "ECI",
       source: "US",
       etbus: true,
@@ -246,46 +234,33 @@ export function classifyForeignOwnerStream(input: ForeignStreamInput): StreamCla
       usTaxableBaseUsd: gross,
       foreignSourceExcludedUsd: 0,
       statutoryRate: 0.3,
-      effectiveWithholdingRate: 0,
-      expectedUsTaxUsd: 0,
       stateSalesTaxExposure: "none_foreign_buyers",
       treatyArticles: [US_ISRAEL_TREATY_ARTICLES.personalServices.article],
       citations: ["IRC §861(a)(3)", "IRC §864(b)", "IRC §871(b)", "U.S.–Israel Income Tax Treaty Article 17"],
       summary: `Personal services physically performed inside the United States (${input.servicesPerformedInUsDays || 1}+ days) constitute U.S.-source ECI under IRC §861(a)(3) & §864(b) unless exempted under Treaty Article 17 (<183 days, non-U.S.-borne); Form 1040-NR evaluation required.`,
-    };
+    });
   }
 
   // cloud-service-outside-us | personal-services-outside-us (e.g., AnatoMe SaaS operated from Israel via U.S. Stripe)
   const allForeignBuyers = (input.nonUsBuyerShare ?? 1) >= 1;
   const memo =
     input.llcEinOn1099K || input.processorIsUsEntity || input.kind === "cloud-service-outside-us"
-      ? generate1099KReconciliationMemo({
-          taxYear: input.taxYear ?? new Date().getFullYear(),
-          llcLegalName: input.llcLegalName || "Foreign-Owned U.S. SMLLC",
-          llcEin: input.llcEin || "XX-XXXXXXX",
-          ownerName: input.ownerName || "Israeli Beneficial Owner",
-          gross1099KUsd: gross,
-          streamDescription:
-            input.kind === "cloud-service-outside-us"
-              ? "Cloud / online SaaS platform operated outside the U.S. (26 CFR §1.861-19)"
-              : "Personal/professional services performed 100% outside the U.S. (IRC §862(a)(3))",
-          regulatoryBasis: "cloud-service-1.861-19",
-        })
+      ? makeMemo(
+          input.kind === "cloud-service-outside-us"
+            ? "Cloud / online SaaS platform operated outside the U.S. (26 CFR §1.861-19)"
+            : "Personal/professional services performed 100% outside the U.S. (IRC §862(a)(3))",
+          "cloud-service-1.861-19",
+        )
       : undefined;
 
-  return {
-    kind: input.kind,
+  return make({
     character: "CloudOrForeignService",
     source: "Foreign",
     etbus: false,
-    hasUsPe: false,
     usTaxableBaseUsd: 0,
     foreignSourceExcludedUsd: gross,
-    statutoryRate: 0,
-    effectiveWithholdingRate: 0,
-    expectedUsTaxUsd: 0,
     stateSalesTaxExposure: allForeignBuyers ? "none_foreign_buyers" : "evaluate_wayfair_nexus",
-    treatyArticles: [US_ISRAEL_TREATY_ARTICLES.permanentEstablishment.article, US_ISRAEL_TREATY_ARTICLES.businessProfits.article],
+    treatyArticles: peArticles,
     citations: [
       "26 CFR §1.861-19 (T.D. 10022)",
       "IRC §862(a)(3)",
@@ -295,7 +270,7 @@ export function classifyForeignOwnerStream(input: ForeignStreamInput): StreamCla
     ],
     summary: `Cloud/online service transaction under 26 CFR §1.861-19 & IRC §862(a)(3) performed 100% outside the United States (Israel): foreign-source income, not ETBUS, no U.S. PE under Treaty Articles 5 & 8 -> 0% U.S. federal income tax${allForeignBuyers ? " and $0 U.S. state sales tax nexus on non-U.S. buyers" : ""}.`,
     ...(memo ? { reconciliation1099KMemo: memo } : {}),
-  };
+  });
 }
 
 // ---------- Form 1040-NR + Form W-7 (ITIN) Trigger Evaluator ----------
@@ -342,78 +317,78 @@ export function evaluate1040NrTrigger(input: Eval1040NrInput): Eval1040NrResult 
   const over = Math.max(0, r2(withheld - expected));
   const claimRefund = input.claimOverwithholdingRefund ?? true;
 
-  if (input.etbus || input.treatyOverride8833) {
-    return {
-      required: true,
-      mandatoryByStatute: true,
-      needsW7Itin: !input.hasExistingItinOrSsn,
-      reasonCode: "etbus",
-      expectedFdapTaxUsd: expected,
-      underWithheldUsd: under,
-      overWithheldUsd: over,
-      legalReason:
-        "Form 1040-NR (+ Form W-7 ITIN if none) is statutorily required under 26 CFR §1.6012-1(b)(1)(i) because the taxpayer was engaged in a U.S. trade or business (ETBUS) or claims an IRC §6114 Form 8833 treaty override.",
-      citations: ["IRC §871(b)", "26 CFR §1.6012-1(b)(1)(i)", "IRC §6109"],
-    };
-  }
-
-  if (under > 0.01) {
-    return {
-      required: true,
-      mandatoryByStatute: true,
-      needsW7Itin: !input.hasExistingItinOrSsn,
-      reasonCode: "fdap_underwithheld",
-      expectedFdapTaxUsd: expected,
-      underWithheldUsd: under,
-      overWithheldUsd: 0,
-      legalReason: `Form 1040-NR (+ Form W-7 ITIN if none) is statutorily required under 26 CFR §1.6012-1(b)(2)(i) because U.S.-source FDAP tax liability ($${expected.toFixed(2)} at ${Math.round(rate * 100)}%) was under-withheld at source ($${withheld.toFixed(2)} withheld; $${under.toFixed(2)} balance due).`,
-      citations: ["IRC §871(a)", "26 CFR §1.6012-1(b)(2)(i)"],
-    };
-  }
-
-  if (over > 0.01 && claimRefund) {
-    return {
-      required: true,
-      mandatoryByStatute: false,
-      needsW7Itin: !input.hasExistingItinOrSsn,
-      reasonCode: "refund_overwithholding",
-      expectedFdapTaxUsd: expected,
-      underWithheldUsd: 0,
-      overWithheldUsd: over,
-      legalReason: `Form 1040-NR (+ Form W-7 ITIN attaching Form 1042-S) is required to reclaim $${over.toFixed(2)} of excess U.S. withholding ($${withheld.toFixed(2)} withheld vs $${expected.toFixed(2)} treaty liability at ${Math.round(rate * 100)}%). Under Israeli ITO §200 & U.S.–Israel Treaty Article 26, Israel refuses to credit excess withholding above ${Math.round(rate * 100)}%.`,
-      citations: ["26 CFR §301.6402-3(e)", "IRC §6511", "U.S.–Israel Income Tax Treaty Article 26"],
-    };
-  }
-
-  return {
-    required: false,
-    mandatoryByStatute: false,
-    needsW7Itin: false,
-    reasonCode: "satisfied_at_source",
+  const ratePct = Math.round(rate * 100);
+  const res = (
+    reasonCode: Eval1040NrResult["reasonCode"],
+    required: boolean,
+    mandatoryByStatute: boolean,
+    legalReason: string,
+    citations: string[],
+    underWithheldUsd: number,
+    overWithheldUsd: number,
+  ): Eval1040NrResult => ({
+    required,
+    mandatoryByStatute,
+    needsW7Itin: required && !input.hasExistingItinOrSsn,
+    reasonCode,
     expectedFdapTaxUsd: expected,
-    underWithheldUsd: 0,
-    overWithheldUsd: over,
-    legalReason: `Form 1040-NR and ITIN (Form W-7) are NOT required under 26 CFR §1.6012-1(b)(2)(i): taxpayer has no U.S. trade or business (non-ETBUS) and U.S.-source FDAP tax ($${expected.toFixed(2)} at ${Math.round(rate * 100)}%) was fully satisfied by withholding at source.`,
-    citations: ["26 CFR §1.6012-1(b)(2)(i)", "U.S.–Israel Income Tax Treaty Article 14(2)(a)"],
-  };
+    underWithheldUsd,
+    overWithheldUsd,
+    legalReason,
+    citations,
+  });
+
+  if (input.etbus || input.treatyOverride8833) {
+    return res(
+      "etbus",
+      true,
+      true,
+      "Form 1040-NR (+ Form W-7 ITIN if none) is statutorily required under 26 CFR §1.6012-1(b)(1)(i) because the taxpayer was engaged in a U.S. trade or business (ETBUS) or claims an IRC §6114 Form 8833 treaty override.",
+      ["IRC §871(b)", "26 CFR §1.6012-1(b)(1)(i)", "IRC §6109"],
+      under,
+      over,
+    );
+  }
+  if (under > 0.01) {
+    return res(
+      "fdap_underwithheld",
+      true,
+      true,
+      `Form 1040-NR (+ Form W-7 ITIN if none) is statutorily required under 26 CFR §1.6012-1(b)(2)(i) because U.S.-source FDAP tax liability ($${expected.toFixed(2)} at ${ratePct}%) was under-withheld at source ($${withheld.toFixed(2)} withheld; $${under.toFixed(2)} balance due).`,
+      ["IRC §871(a)", "26 CFR §1.6012-1(b)(2)(i)"],
+      under,
+      0,
+    );
+  }
+  if (over > 0.01 && claimRefund) {
+    return res(
+      "refund_overwithholding",
+      true,
+      false,
+      `Form 1040-NR (+ Form W-7 ITIN attaching Form 1042-S) is required to reclaim $${over.toFixed(2)} of excess U.S. withholding ($${withheld.toFixed(2)} withheld vs $${expected.toFixed(2)} treaty liability at ${ratePct}%). Under Israeli ITO §200 & U.S.–Israel Treaty Article 26, Israel refuses to credit excess withholding above ${ratePct}%.`,
+      ["26 CFR §301.6402-3(e)", "IRC §6511", "U.S.–Israel Income Tax Treaty Article 26"],
+      0,
+      over,
+    );
+  }
+  return res(
+    "satisfied_at_source",
+    false,
+    false,
+    `Form 1040-NR and ITIN (Form W-7) are NOT required under 26 CFR §1.6012-1(b)(2)(i): taxpayer has no U.S. trade or business (non-ETBUS) and U.S.-source FDAP tax ($${expected.toFixed(2)} at ${ratePct}%) was fully satisfied by withholding at source.`,
+    ["26 CFR §1.6012-1(b)(2)(i)", "U.S.–Israel Income Tax Treaty Article 14(2)(a)"],
+    0,
+    over,
+  );
 }
 
 // ---------- Form W-8BEN Validator & Corrected Template Generator ----------
 
 /** Validates a 9-digit Israeli Teudat Zehut (check digit via standard mod-10 Luhn-style weighting). */
 export function isValidIsraeliId(raw: string | undefined | null): boolean {
-  const digits = String(raw ?? "").replace(/\D/g, "");
-  if (
-    digits.length < 5 ||
-    digits.length > 9 ||
-    digits !==
-      String(raw ?? "")
-        .trim()
-        .replace(/^0+/, (m) => m)
-  ) {
-    if (!/^\d{5,9}$/.test(String(raw ?? "").trim())) return false;
-  }
-  const padded = digits.padStart(9, "0");
+  const s = String(raw ?? "").trim();
+  if (!/^\d{5,9}$/.test(s)) return false;
+  const padded = s.padStart(9, "0");
   if (/^0+$/.test(padded)) return false;
   let sum = 0;
   for (let i = 0; i < 9; i++) {
@@ -498,6 +473,12 @@ export interface W8BenValidationResult {
 }
 
 const ENTITY_SUFFIX_RE = /\b(llc|l\.l\.c\.|inc\.?|corp\.?|corporation|ltd\.?|limited)\b/i;
+const W8_ROYALTY_SPEC = {
+  copyright: { rate: 10, article: "Article 14, Paragraph 2(a)", incomeType: "Copyright royalties (music, literary, artistic, motion picture works)" },
+  industrial: { rate: 15, article: "Article 14, Paragraph 2(b)", incomeType: "Industrial / patent royalties" },
+  services: { rate: 0, article: "Article 8 (IRC §862(a)(3) foreign-source)", incomeType: "Foreign-source services performed outside the United States" },
+} as const;
+const W8_NOTICE_CODES = new Set<W8BenIssue["code"]>(["foreign_id_on_line5", "w9_false_certification", "llc_named_on_line1", "w8bene_wrong_entity_form"]);
 
 /**
  * Audits Form W-8BEN / W-9 compliance for a foreign individual or foreign-owned U.S. disregarded SMLLC,
@@ -509,49 +490,36 @@ const ENTITY_SUFFIX_RE = /\b(llc|l\.l\.c\.|inc\.?|corp\.?|corporation|ltd\.?|lim
  */
 export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
   const issues: W8BenIssue[] = [];
+  const push = (severity: W8BenIssue["severity"], code: W8BenIssue["code"], line: string, message: string, remediation: string) =>
+    issues.push({ severity, code, line, message, remediation });
   const country = input.ownerCountry?.trim() || "Israel";
   const viaLlc = input.viaDisregardedLlc ?? !!input.llcLegalName;
   const ftinDigits = (input.ownerForeignTin ?? "").replace(/\D/g, "");
   const cleanFtin = ftinDigits ? ftinDigits.padStart(country.toLowerCase() === "israel" ? 9 : ftinDigits.length, "0") : (input.ownerForeignTin ?? "").trim();
   const royaltyKind = input.royaltyKind ?? "copyright";
-  const expectedRate = royaltyKind === "industrial" ? 15 : royaltyKind === "services" ? 0 : 10;
-  const expectedArticle =
-    royaltyKind === "industrial"
-      ? "Article 14, Paragraph 2(b)"
-      : royaltyKind === "services"
-        ? "Article 8 (IRC §862(a)(3) foreign-source)"
-        : "Article 14, Paragraph 2(a)";
+  const { rate: expectedRate, article: expectedArticle, incomeType: expectedIncomeType } = W8_ROYALTY_SPEC[royaltyKind];
 
   if (input.submittedForm === "W-9") {
-    issues.push({
-      severity: "P0",
-      code: "w9_false_certification",
-      line: "Form Selection (W-9 vs W-8BEN)",
-      message:
-        "P0 False U.S.-Person Certification: A disregarded U.S. single-member LLC owned by a nonresident alien MUST NEVER sign Form W-9 (26 CFR §1.1441-1(b)(2)(vii) & W-9 Instructions). Signing W-9 certifies U.S. person status under penalties of perjury.",
-      remediation:
-        "Immediately withdraw Form W-9 and furnish Form W-8BEN in the foreign individual owner's personal name on Line 1, referencing the LLC on Line 7.",
-    });
+    push(
+      "P0", "w9_false_certification", "Form Selection (W-9 vs W-8BEN)",
+      "P0 False U.S.-Person Certification: A disregarded U.S. single-member LLC owned by a nonresident alien MUST NEVER sign Form W-9 (26 CFR §1.1441-1(b)(2)(vii) & W-9 Instructions). Signing W-9 certifies U.S. person status under penalties of perjury.",
+      "Immediately withdraw Form W-9 and furnish Form W-8BEN in the foreign individual owner's personal name on Line 1, referencing the LLC on Line 7.",
+    );
   } else if (input.submittedForm === "W-8BEN-E") {
-    issues.push({
-      severity: "P0",
-      code: "w8bene_wrong_entity_form",
-      line: "Form Selection (W-8BEN-E vs W-8BEN)",
-      message:
-        "Wrong W-8 Form: Form W-8BEN-E applies only to foreign entities. A disregarded LLC owned by a foreign individual uses individual Form W-8BEN signed by the individual beneficial owner.",
-      remediation: "Replace Form W-8BEN-E with individual Form W-8BEN naming the individual owner on Line 1.",
-    });
+    push(
+      "P0", "w8bene_wrong_entity_form", "Form Selection (W-8BEN-E vs W-8BEN)",
+      "Wrong W-8 Form: Form W-8BEN-E applies only to foreign entities. A disregarded LLC owned by a foreign individual uses individual Form W-8BEN signed by the individual beneficial owner.",
+      "Replace Form W-8BEN-E with individual Form W-8BEN naming the individual owner on Line 1.",
+    );
   }
 
   const line1 = (input.line1BeneficialOwnerName ?? input.ownerFullName).trim();
   if (!line1 || ENTITY_SUFFIX_RE.test(line1) || (input.llcLegalName && line1.toLowerCase() === input.llcLegalName.trim().toLowerCase())) {
-    issues.push({
-      severity: "P0",
-      code: "llc_named_on_line1",
-      line: "Part I, Line 1",
-      message: `Disregarded entity ("${line1 || input.llcLegalName}") entered on Line 1 instead of the foreign individual beneficial owner (${input.ownerFullName}). Per IRS Form W-8BEN Instructions ("Disregarded entities"), a disregarded LLC is NEVER the beneficial owner on Line 1.`,
-      remediation: `Enter "${input.ownerFullName}" on Line 1 and list "${input.llcLegalName || "the LLC"}" on Line 7 (Reference numbers).`,
-    });
+    push(
+      "P0", "llc_named_on_line1", "Part I, Line 1",
+      `Disregarded entity ("${line1 || input.llcLegalName}") entered on Line 1 instead of the foreign individual beneficial owner (${input.ownerFullName}). Per IRS Form W-8BEN Instructions ("Disregarded entities"), a disregarded LLC is NEVER the beneficial owner on Line 1.`,
+      `Enter "${input.ownerFullName}" on Line 1 and list "${input.llcLegalName || "the LLC"}" on Line 7 (Reference numbers).`,
+    );
   }
 
   const line5 = (input.line5UsTin ?? "").trim();
@@ -560,19 +528,16 @@ export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
 
   if (line5) {
     const matchesOwnerFtin = !!ftinDigits && line5Digits === ftinDigits.padStart(line5Digits.length, "0");
-    const looksLikeIsraeliIdOnLine5 =
+    if (
       !input.ownerHasUsSsnOrItin ||
       matchesOwnerFtin ||
-      (country.toLowerCase() === "israel" && isValidIsraeliId(line5Digits) && !/^9\d{2}[5-9]\d{5}$/.test(line5Digits));
-    if (looksLikeIsraeliIdOnLine5) {
-      issues.push({
-        severity: "P0",
-        code: "foreign_id_on_line5",
-        line: "Part I, Line 5 vs Line 6a",
-        message: `Foreign TIN ("${line5}", 9-digit Israeli Teudat Zehut) was entered on Line 5 (U.S. SSN or ITIN) instead of Line 6a (Foreign tax identifying number). Line 5 is strictly reserved for IRS-issued SSNs or ITINs.`,
-        remediation:
-          "Issue a 30-day 'Change in Circumstances / Corrected Certificate' replacement Form W-8BEN under 26 CFR §1.1441-1(e)(4)(ii)(D) with Line 5 left BLANK and the 9-digit Israeli ID entered on Line 6a.",
-      });
+      (country.toLowerCase() === "israel" && isValidIsraeliId(line5Digits) && !/^9\d{2}[5-9]\d{5}$/.test(line5Digits))
+    ) {
+      push(
+        "P0", "foreign_id_on_line5", "Part I, Line 5 vs Line 6a",
+        `Foreign TIN ("${line5}", 9-digit Israeli Teudat Zehut) was entered on Line 5 (U.S. SSN or ITIN) instead of Line 6a (Foreign tax identifying number). Line 5 is strictly reserved for IRS-issued SSNs or ITINs.`,
+        "Issue a 30-day 'Change in Circumstances / Corrected Certificate' replacement Form W-8BEN under 26 CFR §1.1441-1(e)(4)(ii)(D) with Line 5 left BLANK and the 9-digit Israeli ID entered on Line 6a.",
+      );
     }
   }
 
@@ -584,44 +549,35 @@ export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
     input.line1BeneficialOwnerName !== undefined;
 
   if (hasAuditedFields && !line6a) {
-    issues.push({
-      severity: "P1",
-      code: "missing_line6a_ftin",
-      line: "Part I, Line 6a",
-      message:
-        "Line 6a (Foreign tax identifying number) is blank. An FTIN (9-digit Israeli ID) is required on Line 6a to claim reduced treaty withholding under 26 CFR §1.1441-6(b)(1).",
-      remediation: `Enter "${cleanFtin || "[9-digit Israeli ID]"}" on Line 6a and leave Line 6b unchecked.`,
-    });
+    push(
+      "P1", "missing_line6a_ftin", "Part I, Line 6a",
+      "Line 6a (Foreign tax identifying number) is blank. An FTIN (9-digit Israeli ID) is required on Line 6a to claim reduced treaty withholding under 26 CFR §1.1441-6(b)(1).",
+      `Enter "${cleanFtin || "[9-digit Israeli ID]"}" on Line 6a and leave Line 6b unchecked.`,
+    );
   }
 
   if (hasAuditedFields && royaltyKind !== "services") {
     if (!(input.line9TreatyCountry ?? "").trim() || !(input.line10ArticleAndParagraph ?? "").trim()) {
-      issues.push({
-        severity: "P1",
-        code: "missing_treaty_claim_part_ii",
-        line: "Part II, Lines 9–10",
-        message: `Part II treaty claim incomplete: without Line 9 ("${country}") and Line 10 ("${expectedArticle}", ${expectedRate}%), the payer must withhold 30% statutory tax.`,
-        remediation: `Complete Line 9 = "${country}" and Line 10 = "${expectedArticle}" at ${expectedRate}%.`,
-      });
+      push(
+        "P1", "missing_treaty_claim_part_ii", "Part II, Lines 9–10",
+        `Part II treaty claim incomplete: without Line 9 ("${country}") and Line 10 ("${expectedArticle}", ${expectedRate}%), the payer must withhold 30% statutory tax.`,
+        `Complete Line 9 = "${country}" and Line 10 = "${expectedArticle}" at ${expectedRate}%.`,
+      );
     } else if (input.line10RatePct !== undefined && Math.abs(input.line10RatePct - expectedRate) > 0.01) {
-      issues.push({
-        severity: "P1",
-        code: "wrong_treaty_rate",
-        line: "Part II, Line 10",
-        message: `Line 10 claims ${input.line10RatePct}% instead of the statutory ${expectedRate}% rate under U.S.–Israel Treaty ${expectedArticle}.`,
-        remediation: `Set Line 10 withholding rate to ${expectedRate}%.`,
-      });
+      push(
+        "P1", "wrong_treaty_rate", "Part II, Line 10",
+        `Line 10 claims ${input.line10RatePct}% instead of the statutory ${expectedRate}% rate under U.S.–Israel Treaty ${expectedArticle}.`,
+        `Set Line 10 withholding rate to ${expectedRate}%.`,
+      );
     }
   }
 
   if (viaLlc && input.llcLegalName && hasAuditedFields && !(input.line7ReferenceNumber ?? "").trim()) {
-    issues.push({
-      severity: "P2",
-      code: "missing_line7_llc_reference",
-      line: "Part I, Line 7",
-      message: `Line 7 (Reference number(s)) is blank; when payouts flow to a disregarded LLC (${input.llcLegalName}), listing the LLC name/EIN on Line 7 prevents payer account-matching holds.`,
-      remediation: `Enter "${input.llcLegalName}${input.llcEin ? ` (Disregarded SMLLC, EIN ${input.llcEin})` : ""}" on Line 7.`,
-    });
+    push(
+      "P2", "missing_line7_llc_reference", "Part I, Line 7",
+      `Line 7 (Reference number(s)) is blank; when payouts flow to a disregarded LLC (${input.llcLegalName}), listing the LLC name/EIN on Line 7 prevents payer account-matching holds.`,
+      `Enter "${input.llcLegalName}${input.llcEin ? ` (Disregarded SMLLC, EIN ${input.llcEin})` : ""}" on Line 7.`,
+    );
   }
 
   const line7Value = [
@@ -643,19 +599,12 @@ export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
     partIILine9TreatyCountry: country,
     partIILine10ArticleAndParagraph: expectedArticle,
     partIILine10RatePct: expectedRate,
-    partIILine10IncomeType:
-      royaltyKind === "industrial"
-        ? "Industrial / patent royalties"
-        : royaltyKind === "services"
-          ? "Foreign-source services performed outside the United States"
-          : "Copyright royalties (music, literary, artistic, motion picture works)",
+    partIILine10IncomeType: expectedIncomeType,
     partIILine10AdditionalConditions: `Beneficial owner is a resident of ${country} within the meaning of Article 3 of the U.S.–${country} Income Tax Convention, beneficially owns the income${viaLlc ? ` received via disregarded single-member LLC ${input.llcLegalName || ""}`.trimEnd() : ""}, and carries on no business through a U.S. permanent establishment under Article 5.`,
   };
 
   const hasP0Error = issues.some((x) => x.severity === "P0");
-  const requires30DayChangeNotice = issues.some(
-    (x) => x.code === "foreign_id_on_line5" || x.code === "w9_false_certification" || x.code === "llc_named_on_line1" || x.code === "w8bene_wrong_entity_form",
-  );
+  const requires30DayChangeNotice = issues.some((x) => W8_NOTICE_CODES.has(x.code));
 
   const changeInCircumstancesNotice = [
     `NOTICE OF CORRECTED FORM W-8BEN (30-DAY NOTIFICATION UNDER 26 CFR §1.1441-1(e)(4)(ii)(D))`,
@@ -775,14 +724,15 @@ export function reconcile1042S(forms1042S: readonly Form1042SEntry[], treatyRate
     };
   });
 
-  const totalGrossUsd = r2(rows.reduce((s, r) => s + r.grossIncomeUsd, 0));
-  const totalWithheldUsd = r2(rows.reduce((s, r) => s + r.federalTaxWithheldUsd, 0));
-  const expectedTreatyTaxUsd = r2(rows.reduce((s, r) => s + r.expectedTreatyTaxUsd, 0));
-  const creditableOnIsraeli1324Usd = r2(rows.reduce((s, r) => s + r.creditableOnIsraeli1324Usd, 0));
+  const sum = (fn: (r: Reconciled1042SRow) => number) => r2(rows.reduce((s, r) => s + fn(r), 0));
+  const totalGrossUsd = sum((r) => r.grossIncomeUsd);
+  const totalWithheldUsd = sum((r) => r.federalTaxWithheldUsd);
+  const expectedTreatyTaxUsd = sum((r) => r.expectedTreatyTaxUsd);
+  const creditableOnIsraeli1324Usd = sum((r) => r.creditableOnIsraeli1324Usd);
   const allHaveFx = rows.length > 0 && rows.every((r) => typeof r.creditableOnIsraeli1324Ils === "number");
-  const creditableOnIsraeli1324Ils = allHaveFx ? r2(rows.reduce((s, r) => s + (r.creditableOnIsraeli1324Ils ?? 0), 0)) : null;
-  const overWithheldRefundableUsd = r2(rows.reduce((s, r) => s + r.overWithheldRefundableUsd, 0));
-  const underWithheldDueUsd = r2(rows.reduce((s, r) => s + r.underWithheldDueUsd, 0));
+  const creditableOnIsraeli1324Ils = allHaveFx ? sum((r) => r.creditableOnIsraeli1324Ils ?? 0) : null;
+  const overWithheldRefundableUsd = sum((r) => r.overWithheldRefundableUsd);
+  const underWithheldDueUsd = sum((r) => r.underWithheldDueUsd);
 
   const hasOver = overWithheldRefundableUsd > 0.01;
   const hasUnder = underWithheldDueUsd > 0.01;

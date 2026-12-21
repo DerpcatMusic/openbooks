@@ -11,7 +11,7 @@
   import type { Tone } from "#lib/ui/index.ts";
   import FilePick from "../documents/FilePick.svelte";
   import AssetsSection from "./AssetsSection.svelte";
-  import { PROVIDERS, GROUPS, providerName, readText, guess, toProfile, canSave, type Mapping } from "./providers.ts";
+  import { PROVIDERS, GROUPS, providerIcon, providerName, providerWhatKey, readText, guess, toProfile, canSave, type Mapping } from "./providers.ts";
   import { onMount } from "svelte";
 
   const STALE_MS = 24 * 60 * 60 * 1000;
@@ -32,9 +32,8 @@
     nowMs = Date.now();
   });
 
-  const WHAT: Record<string, string> = { mercury: "connections.what.mercury", plaid: "connections.what.plaid", stripe: "connections.what.stripe", polar: "connections.what.polar", simplefin: "banks.what.simplefin", wise: "banks.what.wise", enablebanking: "banks.what.enablebanking", onezero: "connections.what.onezero", "il-bank": "connections.what.ilBank", "il-card": "connections.what.ilCard" };
   const what = (k: string) => {
-    const key = WHAT[k] ?? WHAT[PROVIDERS[k]?.group ?? ""];
+    const key = providerWhatKey(k);
     return key ? t(key) : "";
   };
   const conns = $derived(S.data?.connections ?? []);
@@ -68,8 +67,7 @@
           ? [t(c.authUrl ? "banks.pill.auth" : c.linkToken ? "connections.pill.plaid" : "connections.pill.waiting"), "warn"]
           : [t("connections.pill.notConnected"), "neutral"];
   // Enable Banking consent: shown with its end date, flagged in the last 14 days
-  const daysLeft = (iso?: string) => (iso ? Math.ceil((Date.parse(iso) - Date.now()) / 864e5) : null);
-  const iconOf = (type: string) => (PROVIDERS[type]?.group === "il-card" || PROVIDERS[type]?.group === "pay" ? "wallet" : "bank");
+  const daysLeft = (iso?: string) => (iso ? Math.ceil((Date.parse(iso) - nowMs) / 864e5) : null);
   const toggleHistory = (key: string) => (openHistory = { ...openHistory, [key]: !openHistory[key] });
 
   // ---------- requests: each answers with the new state ----------
@@ -125,7 +123,7 @@
   }
   const reconnect = (key: string) => post("/api/connect", { provider: key, reconnect: true, origin: location.origin });
   function actOnNeedsYou(c: Connection) {
-    if (c.type === "enablebanking") return void reconnect(c.provider);
+    if (PROVIDERS[c.type]?.oauthReconnect) return void reconnect(c.provider);
     if (PROVIDERS[c.type]) choose(c.type, c.provider);
   }
   async function submitOtp(e: SubmitEvent, key: string) {
@@ -160,7 +158,7 @@
   }
 
   // ---------- confirm dialogs (disconnect, replace or delete a mapping) ----------
-  let ask_ = $state<{ title: string; text?: string; ok: string; danger?: boolean; run: () => unknown } | null>(null);
+  let ask_ = $state<{ title: string; ok: string; danger?: boolean; run: () => unknown } | null>(null);
   let confirmOpen = $state(false);
   const confirm = (a: NonNullable<typeof ask_>) => ((ask_ = a), (confirmOpen = true));
   const disconnect = (key: string, connected: boolean) =>
@@ -261,7 +259,7 @@
     {@const history = c.history ?? []}
     <Card flush>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
-        <span class="grid size-9 shrink-0 place-items-center rounded-full bg-fill text-sub"><Icon name={iconOf(c.type)} size={17} /></span>
+        <span class="grid size-9 shrink-0 place-items-center rounded-full bg-fill text-sub"><Icon name={providerIcon(c.type)} size={17} /></span>
         <div class="min-w-0 flex-1 basis-48">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-[15px] text-ink" dir="auto">{providerName(c.provider)}</span>
@@ -391,7 +389,7 @@
             <div class="px-2 pt-3 pb-1 text-[12px] text-sub">{g.label}</div>
             {#each g.items as [k, Pv] (k)}
               <button type="button" aria-pressed={pick === k} onclick={() => choose(k)} class="{listBtn} {pick === k ? 'bg-accent/10 text-ink' : 'text-ink-2 hover:bg-hover'}">
-                <Icon name={Pv.group === "il-card" || Pv.group === "pay" ? "wallet" : "bank"} size={15} class="shrink-0 text-sub" /><span class="min-w-0">{Pv.name}</span>
+                <Icon name={providerIcon(k)} size={15} class="shrink-0 text-sub" /><span class="min-w-0">{Pv.name}</span>
               </button>
             {/each}
           {/each}
@@ -414,70 +412,33 @@
               <span>{reconnectKey ? t("sync.reconnecting", { name: bidi(providerName(reconnectKey)) }) : P.name}</span>
               {#if reconnectKey}<Badge size="sm" tone="warn">{t("sync.action.reconnect")}</Badge>{/if}
             </div>
-            {#if pick === "mercury"}
+            {#if P.steps?.length}
               <ol class="list-decimal space-y-1 ps-5 text-[13px] text-sub">
-                <li>{t("connections.mercury1")}</li>
-                <li>{t("connections.mercury2")}</li>
-                <li>{t("connections.mercury3")}</li>
+                {#each P.steps as step (step)}<li>{t(step)}</li>{/each}
               </ol>
-            {:else if pick === "stripe"}
-              <ol class="list-decimal space-y-1 ps-5 text-[13px] text-sub">
-                <li>{t("connections.stripe1")}</li>
-                <li>{t("connections.stripe2")}</li>
-                <li>{t("connections.stripe3")}</li>
-              </ol>
-            {:else if pick === "polar"}
-              <ol class="list-decimal space-y-1 ps-5 text-[13px] text-sub">
-                <li>{t("connections.polar1")}</li>
-                <li>{t("connections.polar2")}</li>
-                <li>{t("connections.polar3")}</li>
-              </ol>
-            {:else if pick === "onezero"}
-              <p class="text-[13px] text-sub">{t("connections.onezeroHint")}</p>
-            {:else if pick === "plaid"}
-              <p class="text-[13px] text-sub">{t("connections.plaidHint")}</p>
-            {:else if pick === "simplefin" || pick === "wise" || pick === "enablebanking"}
-              <p class="text-[13px] text-sub">{t(`banks.hint.${pick}`)}</p>
             {:else}
-              <p class="text-[13px] text-sub">{t("connections.scraperHint", { name: P.name })}</p>
+              <p class="text-[13px] text-sub">{t(P.hintKey ?? "connections.scraperHint", { name: P.name })}</p>
             {/if}
             <p class="text-[13px] text-sub">{what(pick)}</p>
             <div class="grid gap-3 sm:grid-cols-2">
               {#each P.fields as x (x.key)}
-                {#if x.key === "env"}
-                  <Select label={x.label} bind:value={f[x.key]} options={[{ value: "", label: "…" }, { value: "sandbox", label: "sandbox" }, { value: "production", label: "production" }]} />
-                {:else if x.key === "privateKey"}
+                {#if x.kind === "select"}
+                  <Select label={x.label} bind:value={f[x.key]} options={[...(x.options ?? [])]} />
+                {:else if x.kind === "textarea"}
                   <Field label={x.label} class="sm:col-span-2">
                     {#snippet children(a)}
-                      <textarea
-                        id={a.id}
-                        rows="5"
-                        bind:value={f[x.key]}
-                        autocomplete="off"
-                        spellcheck="false"
-                        dir="ltr"
-                        placeholder="-----BEGIN PRIVATE KEY-----"
-                        class="min-w-0 rounded-lg border border-line-strong bg-panel px-3 py-2 font-mono text-[12px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/50"></textarea>
+                      <textarea id={a.id} rows="5" bind:value={f[x.key]} autocomplete="off" spellcheck="false" dir="ltr" placeholder={x.placeholder ?? ""} class="min-w-0 rounded-lg border border-line-strong bg-panel px-3 py-2 font-mono text-[12px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/50"></textarea>
                     {/snippet}
                   </Field>
                 {:else}
-                <Input
-                  label={x.label}
-                  type={x.type}
-                  inputmode={x.inputmode}
-                  placeholder={x.placeholder ?? ""}
-                  autocomplete="off"
-                  spellcheck="false"
-                  dir={x.key === "username" || x.key === "userCode" ? "auto" : "ltr"}
-                  class={x.mono ? "sm:col-span-2" : ""}
-                  bind:value={f[x.key]} />
+                  <Input label={x.label} type={x.type} inputmode={x.inputmode} placeholder={x.placeholder ?? ""} autocomplete="off" spellcheck="false" dir={x.autoDir ? "auto" : "ltr"} class={x.mono ? "sm:col-span-2" : ""} bind:value={f[x.key]} />
                 {/if}
               {/each}
             </div>
             <div class="flex flex-wrap justify-end gap-2">
               <Button variant="ghost" onclick={() => choose(null)}>{t("common.cancel")}</Button>
               <Button type="submit" variant="primary" loading={S.busy} disabled={S.busy || !ready}>
-                {pick === "plaid" ? t("connections.plaidNext") : S.busy ? (P.otp ? t("connections.sending") : t("connections.loggingIn")) : P.otp ? t("connections.sendSms") : t("connections.connectSync")}
+                {P.submitKey ? t(P.submitKey) : S.busy ? t(P.otp ? "connections.sending" : "connections.loggingIn") : t(P.otp ? "connections.sendSms" : "connections.connectSync")}
               </Button>
             </div>
           </form>

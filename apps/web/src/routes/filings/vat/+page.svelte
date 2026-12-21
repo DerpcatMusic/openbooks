@@ -77,6 +77,7 @@
     }
     return [...m].sort((a, b) => b[1] - a[1]).slice(0, 12);
   });
+  const dueRows = $derived(r ? ([["statutory", r.due.statutory, true], ["online", r.due.online, false], ["detailed", r.due.detailed, false]] as const) : []);
   const setSupplier = (name: string, id: string) => patchIl({ supplierIds: { ...s.supplierIds, [name]: id.replace(/\D/g, "") } });
   const ISSUE_LEVEL = { error: "bad", warn: "warn" } as const;
 </script>
@@ -111,9 +112,9 @@
       <div class="space-y-4">
         <Card title={t("vat.due")}>
           <dl class="space-y-2 text-[14px]">
-            <div class="flex justify-between gap-3"><dt class="text-sub">{t("vat.due.statutory")}</dt><dd class="num font-medium">{mdy(r.due.statutory)}</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-sub">{t("vat.due.online")}</dt><dd class="num">{mdy(r.due.online)}</dd></div>
-            <div class="flex justify-between gap-3"><dt class="text-sub">{t("vat.due.detailed")}</dt><dd class="num">{mdy(r.due.detailed)}</dd></div>
+            {#each dueRows as [k, d, strong] (k)}
+              <div class="flex justify-between gap-3"><dt class="text-sub">{t(`vat.due.${k}`)}</dt><dd class="num {strong ? 'font-medium' : ''}">{mdy(d)}</dd></div>
+            {/each}
           </dl>
           <p class="mt-3 text-[12px] text-faint">{t("vat.due.note")}</p>
           <Button class="mt-3" size="sm" href="/filings">{t("vat.markOnHub")}</Button>

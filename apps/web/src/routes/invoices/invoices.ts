@@ -3,7 +3,7 @@
 // VAT-registered Israeli books (osek murshe, ltd) also issue "tax" (חשבונית מס) and freeze the rate on save.
 import { isBiz, paidOf, type Payment } from "@openbooks/core";
 import type { Txn } from "@openbooks/schema";
-import { addDays, applyPayment, GRACE, matchUnmatched, r2, rankCandidates, remaining, similarity, today, uid } from "#lib/ap-ar.ts";
+import { addDays, appliedOf, applyPayment, GRACE, matchUnmatched, r2, rankCandidates, remaining, similarity, today, uid } from "#lib/ap-ar.ts";
 
 export { addDays, GRACE, remaining, similarity, today, uid };
 
@@ -73,15 +73,8 @@ export function status(inv: Invoice, now = today()): Status {
 }
 
 /** Per transaction id: how much the documents have taken of it. */
-export function applied(invoices: readonly Invoice[], skip: (i: Invoice) => boolean = () => false) {
-  const m = new Map<string, number>();
-  for (const i of invoices) {
-    if (skip(i)) continue;
-    if (i.payments?.length) for (const p of i.payments) p.txn && m.set(p.txn, r2((m.get(p.txn) ?? 0) + p.amount));
-    else if (i.paidTxn) m.set(i.paidTxn, Infinity);
-  }
-  return m;
-}
+export const applied = (invoices: readonly Invoice[], skip: (i: Invoice) => boolean = () => false) =>
+  appliedOf(invoices, (i) => i.payments, (i) => i.paidTxn, skip);
 /** Append a payment capped at `owed` and what remains of `txn`. */
 export const apply = (
   inv: Invoice,

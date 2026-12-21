@@ -7,6 +7,7 @@
 //   - Bandcamp (revenue share + payment processor fee split, marketplace facilitator tax exclusion, net payout, buyer country, US tax withheld)
 import type { StatementCheck, StatementRow } from "@openbooks/schema";
 import { csvDate, csvDecode, csvTable, money, pyFloat, squash } from "./csv.ts";
+import { roundUnit, sortAndNumberRows } from "./processor-common.ts";
 
 export type RoyaltyProvider = "ascap" | "toolost" | "symphonic" | "labelgrid" | "bandcamp";
 export type WithholdingRegime = "none" | "treaty_10" | "statutory_30" | "backup_24" | "other";
@@ -120,17 +121,8 @@ const PROVIDER_ACCOUNTS: Record<RoyaltyProvider, string> = {
 };
 
 /** Preserve micro-cent DSP streaming rows (up to 6 decimal places) while keeping 2-decimal cent numbers exact. */
-const r6 = (n: number): number => {
-  if (!Number.isFinite(n)) return 0;
-  const v = Math.round(n * 1e6) / 1e6;
-  return Object.is(v, -0) ? 0 : v;
-};
-
-const r2 = (n: number): number => {
-  if (!Number.isFinite(n)) return 0;
-  const v = Math.round(n * 100) / 100;
-  return Object.is(v, -0) ? 0 : v;
-};
+const r6 = (n: number): number => roundUnit(n, 1e6);
+const r2 = (n: number): number => roundUnit(n, 100);
 
 /** Decode UTF-8, UTF-16LE/BE (Bandcamp raw data exports), or CP1255. */
 export function decodeRoyaltyText(file: RoyaltyFileInput): string {
@@ -157,66 +149,24 @@ function matchHeaderRow(cols: readonly string[]): RoyaltyProvider | null {
   const set = new Set(cols.map(normCol).filter(Boolean));
   if (set.size < 3) return null;
   const joined = [...set].join(" | ");
+  const has = (...ks: string[]) => ks.some((k) => set.has(k));
+  const jhas = (...ks: string[]) => ks.some((k) => joined.includes(k));
 
-  // Bandcamp: `item type`, `item name`, `bandcamp revenue share` / `net amount` / `amount you received` / `bandcamp transaction id`
-  if (
-    set.has("bandcamp revenue share") ||
-    set.has("bandcamp transaction id") ||
-    (set.has("item type") &&
-      set.has("item name") &&
-      (set.has("net amount") || set.has("amount you received") || set.has("sub total") || set.has("revenue share")))
-  ) {
+  if (has("bandcamp revenue share", "bandcamp transaction id") || (has("item type") && has("item name") && has("net amount", "amount you received", "sub total", "revenue share"))) {
     return "bandcamp";
   }
-
-  // ASCAP: Writer / Publisher domestic & international royalty distribution CSVs
-  if (
-    joined.includes("ascap") ||
-    ((set.has("work title") || set.has("work id")) &&
-      (set.has("distribution date") ||
-        set.has("distribution year") ||
-        set.has("distribution quarter") ||
-        set.has("party id") ||
-        set.has("party type") ||
-        set.has("licensor") ||
-        set.has("dollars") ||
-        set.has("domestic international")))
-  ) {
+  if (jhas("ascap") || (has("work title", "work id") && has("distribution date", "distribution year", "distribution quarter", "party id", "party type", "licensor", "dollars", "domestic international"))) {
     return "ascap";
   }
-
-  // Symphonic: `symphonic share` or `digital service provider` + `royalty ($us)` / `net royalty`
-  if (
-    joined.includes("symphonic") ||
-    ((set.has("digital service provider") || set.has("dsp") || set.has("partner")) &&
-      (set.has("royalty ($us)") || set.has("net royalty") || set.has("symphonic share") || set.has("partner revenue")) &&
-      (set.has("isrc") || set.has("upc") || set.has("reporting period") || set.has("activity period")))
-  ) {
+  if (jhas("symphonic") || (has("digital service provider", "dsp", "partner") && has("royalty ($us)", "net royalty", "symphonic share", "partner revenue") && has("isrc", "upc", "reporting period", "activity period"))) {
     return "symphonic";
   }
-
-  // LabelGrid: `labelgrid` or (`channel` / `catalog` + `revenue share` / `split fee` / `net revenue` + `isrc`)
-  if (
-    joined.includes("labelgrid") ||
-    joined.includes("label grid") ||
-    ((set.has("catalog") || set.has("catalog number") || set.has("channel")) &&
-      (set.has("net revenue") || set.has("revenue share") || set.has("split fee") || set.has("artist share")) &&
-      (set.has("isrc") || set.has("territory") || set.has("country")))
-  ) {
+  if (jhas("labelgrid", "label grid") || (has("catalog", "catalog number", "channel") && has("net revenue", "revenue share", "split fee", "artist share") && has("isrc", "territory", "country"))) {
     return "labelgrid";
   }
-
-  // Too Lost: `too lost` / `toolost` or (`sale month` / `sales month` + `store`/`dsp` + earnings/territory/isrc)
-  if (
-    joined.includes("too lost") ||
-    joined.includes("toolost") ||
-    ((set.has("sale month") || set.has("sales month") || set.has("reporting date")) &&
-      (set.has("store") || set.has("dsp") || set.has("platform")) &&
-      (set.has("earnings (usd)") || set.has("gross usd") || set.has("gross earnings") || set.has("royalty") || set.has("earnings") || set.has("isrc")))
-  ) {
+  if (jhas("too lost", "toolost") || (has("sale month", "sales month", "reporting date") && has("store", "dsp", "platform") && has("earnings (usd)", "gross usd", "gross earnings", "royalty", "earnings", "isrc"))) {
     return "toolost";
   }
-
   return null;
 }
 
@@ -241,28 +191,11 @@ export function detectRoyaltyProvider(textOrBytes: string | Uint8Array): Royalty
 const US_TERRITORIES = new Set(["US", "USA", "U.S.", "U.S.A.", "UNITED STATES", "UNITED STATES OF AMERICA", "DOMESTIC", "US DOMESTIC", "PUERTO RICO", "PR"]);
 
 const COUNTRY_NAME_TO_ISO: Record<string, string> = {
-  "UNITED STATES": "US",
-  "UNITED STATES OF AMERICA": "US",
-  USA: "US",
-  DOMESTIC: "US",
-  "UNITED KINGDOM": "GB",
-  "GREAT BRITAIN": "GB",
-  UK: "GB",
-  GERMANY: "DE",
-  FRANCE: "FR",
-  JAPAN: "JP",
-  ISRAEL: "IL",
-  CANADA: "CA",
-  AUSTRALIA: "AU",
-  NETHERLANDS: "NL",
-  SPAIN: "ES",
-  ITALY: "IT",
-  BRAZIL: "BR",
-  MEXICO: "MX",
-  SWEDEN: "SE",
-  SWITZERLAND: "CH",
-  INTERNATIONAL: "INTL",
-  FOREIGN: "INTL",
+  "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US", USA: "US", DOMESTIC: "US",
+  "UNITED KINGDOM": "GB", "GREAT BRITAIN": "GB", UK: "GB",
+  GERMANY: "DE", FRANCE: "FR", JAPAN: "JP", ISRAEL: "IL", CANADA: "CA", AUSTRALIA: "AU",
+  NETHERLANDS: "NL", SPAIN: "ES", ITALY: "IT", BRAZIL: "BR", MEXICO: "MX", SWEDEN: "SE", SWITZERLAND: "CH",
+  INTERNATIONAL: "INTL", FOREIGN: "INTL",
 };
 
 function normalizeTerritory(raw: string, domesticFlag: string, provider: RoyaltyProvider): { code: string; isUs: boolean } {
@@ -331,17 +264,51 @@ function parseRoyaltyDate(raw: string, periodFallback: string): string | null {
   return null;
 }
 
+const REGIME_BANDS = [
+  ["treaty_10", 0.1, 0.016],
+  ["statutory_30", 0.3, 0.022],
+  ["backup_24", 0.24, 0.018],
+] as const;
+
 function classifyWithholdingRegime(taxWithheld: number, gross: number, netBeforeTax: number): WithholdingRegime {
   if (!(taxWithheld > 0)) return "none";
-  const bases = [gross, netBeforeTax].filter((b) => b > 0.0001);
-  for (const base of bases) {
+  for (const base of [gross, netBeforeTax]) {
+    if (base <= 0.0001) continue;
     const rate = taxWithheld / base;
-    if (Math.abs(rate - 0.1) <= 0.016) return "treaty_10";
-    if (Math.abs(rate - 0.3) <= 0.022) return "statutory_30";
-    if (Math.abs(rate - 0.24) <= 0.018) return "backup_24";
+    for (const [regime, target, tol] of REGIME_BANDS) {
+      if (Math.abs(rate - target) <= tol) return regime;
+    }
   }
   return "other";
 }
+
+const ROYALTY_COLS = {
+  date: ["distribution date", "reporting date", "statement date", "payout date", "date", "accounting period", "reporting period", "statement period", "sales period", "sale month", "sales month"],
+  year: ["distribution year", "year"],
+  quarter: ["distribution quarter", "quarter"],
+  salePeriod: ["sale month", "sales month", "service month", "activity period", "reporting period", "statement period", "sales period", "distribution quarter", "period"],
+  store: ["store", "dsp", "digital service provider", "partner", "service", "channel", "platform", "licensor"],
+  title: ["work title", "track title", "item name", "track", "release title", "release", "title"],
+  isrc: ["isrc", "work id", "upc", "catalog", "catalog number"],
+  role: ["party type", "role", "member role"],
+  itemType: ["item type", "transaction type", "type"],
+  territory: ["territory", "country", "country iso", "country code", "territory code", "iso", "country name", "buyer country"],
+  domFlag: ["domestic international", "domestic/international", "source", "market"],
+  cur: ["currency", "currency code"],
+  gross: ["gross dollars", "dollars", "earnings (usd)", "gross usd", "gross earnings", "gross royalty", "total royalty", "partner revenue", "gross revenue", "gross", "sub total", "item total", "item price", "royalty amount", "total earnings", "earnings", "royalty", "amount"],
+  revShareFee: ["bandcamp revenue share", "symphonic share", "labelgrid share", "distributor share", "revenue share", "split fee", "commission"],
+  procFee: ["payment processor fee", "processor fee", "transaction fee", "fee", "distributor fee"],
+  net: ["net dollars", "net earnings", "net royalty", "royalty ($us)", "net payable", "your share", "net revenue", "payable", "artist share", "net amount", "amount you received", "net payout", "net"],
+  tax: ["us tax withheld", "tax withheld", "withholding tax", "backup withholding", "irs withholding", "withholding", "tax withholding"],
+  extId: ["bandcamp transaction id", "paypal transaction id", "transaction id", "statement id", "id", "reference"],
+} as const;
+
+const emptyBucket = (isUsSource: boolean): RoyaltyTerritoryBucket => ({ gross: 0, fees: 0, refunds: 0, taxWithheld: 0, net: 0, isUsSource });
+const addFields = <T extends Record<string, number>>(dst: T, src: T, keys: readonly (keyof T)[]) => {
+  for (const k of keys) dst[k] = r2((dst[k] ?? 0) + (src[k] ?? 0)) as T[keyof T];
+};
+const TERRITORY_NUM_KEYS = ["gross", "fees", "refunds", "taxWithheld", "net"] as const;
+const PROVIDER_NUM_KEYS = ["usSourceGross", "foreignSourceGross", "totalGross", "totalFees", "usTaxWithheld", "netEarningsAfterTax"] as const;
 
 interface ParsedRoyaltyInternal {
   rows: StatementRow[];
@@ -379,102 +346,22 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
 
   const providerLabel = PROVIDER_LABELS[provider];
   const account = PROVIDER_ACCOUNTS[provider];
-
-  const dateCol = idx(
-    "distribution date",
-    "reporting date",
-    "statement date",
-    "payout date",
-    "date",
-    "accounting period",
-    "reporting period",
-    "statement period",
-    "sales period",
-    "sale month",
-    "sales month",
-  );
-  const yearCol = idx("distribution year", "year");
-  const quarterCol = idx("distribution quarter", "quarter");
-  const salePeriodCol = idx(
-    "sale month",
-    "sales month",
-    "service month",
-    "activity period",
-    "reporting period",
-    "statement period",
-    "sales period",
-    "distribution quarter",
-    "period",
-  );
-  const storeCol = idx("store", "dsp", "digital service provider", "partner", "service", "channel", "platform", "licensor");
-  const titleCol = idx("work title", "track title", "item name", "track", "release title", "release", "title");
-  const isrcCol = idx("isrc", "work id", "upc", "catalog", "catalog number");
-  const roleCol = idx("party type", "role", "member role");
-  const itemTypeCol = idx("item type", "transaction type", "type");
-  const territoryCol = idx("territory", "country", "country iso", "country code", "territory code", "iso", "country name", "buyer country");
-  const domFlagCol = idx("domestic international", "domestic/international", "source", "market");
-  const curCol = idx("currency", "currency code");
-
-  const grossCol = idx(
-    "gross dollars",
-    "dollars",
-    "earnings (usd)",
-    "gross usd",
-    "gross earnings",
-    "gross royalty",
-    "total royalty",
-    "partner revenue",
-    "gross revenue",
-    "gross",
-    "sub total",
-    "item total",
-    "item price",
-    "royalty amount",
-    "total earnings",
-    "earnings",
-    "royalty",
-    "amount",
-  );
-  const revShareFeeCol = idx("bandcamp revenue share", "symphonic share", "labelgrid share", "distributor share", "revenue share", "split fee", "commission");
-  const procFeeCol = idx("payment processor fee", "processor fee", "transaction fee", "fee", "distributor fee");
-  const netCol = idx(
-    "net dollars",
-    "net earnings",
-    "net royalty",
-    "royalty ($us)",
-    "net payable",
-    "your share",
-    "net revenue",
-    "payable",
-    "artist share",
-    "net amount",
-    "amount you received",
-    "net payout",
-    "net",
-  );
-  const taxCol = idx("us tax withheld", "tax withheld", "withholding tax", "backup withholding", "irs withholding", "withholding", "tax withholding");
-  const extIdCol = idx("bandcamp transaction id", "paypal transaction id", "transaction id", "statement id", "id", "reference");
+  const col = (k: keyof typeof ROYALTY_COLS) => idx(...ROYALTY_COLS[k]);
+  const [dateCol, yearCol, quarterCol, salePeriodCol, storeCol, titleCol, isrcCol, roleCol, itemTypeCol, territoryCol, domFlagCol, curCol, grossCol, revShareFeeCol, procFeeCol, netCol, taxCol, extIdCol] = [
+    col("date"), col("year"), col("quarter"), col("salePeriod"), col("store"), col("title"), col("isrc"), col("role"), col("itemType"), col("territory"), col("domFlag"), col("cur"), col("gross"), col("revShareFee"), col("procFee"), col("net"), col("tax"), col("extId"),
+  ];
 
   const rows: StatementRow[] = [];
+  const pushRow = (r: Omit<StatementRow, "source" | "account" | "file" | "page">) =>
+    rows.push({ ...r, source: `royalty:${provider}`, account, file: file.name, page: rows.length + 1 });
   const salePeriodsSet = new Set<string>();
   const rolesSeen = new Set<"writer" | "publisher">();
   const byTerritory: Record<string, RoyaltyTerritoryBucket> = {};
+  const byRegime = { treaty_10: 0, statutory_30: 0, backup_24: 0, other: 0 };
 
-  let usSourceGross = 0;
-  let foreignSourceGross = 0;
-  let totalGross = 0;
-  let totalFees = 0;
-  let bandcampRevenueShareFee = 0;
-  let bandcampProcessorFee = 0;
-  let totalRefunds = 0;
-  let usTaxWithheld = 0;
-  let foreignTaxWithheld = 0;
-  let treaty10Withheld = 0;
-  let statutory30Withheld = 0;
-  let backup24Withheld = 0;
-  let otherUsWithheld = 0;
-  let explicitPayouts = 0;
-  let lineCount = 0;
+  let usSourceGross = 0, foreignSourceGross = 0, totalGross = 0, totalFees = 0;
+  let bandcampRevenueShareFee = 0, bandcampProcessorFee = 0, totalRefunds = 0;
+  let usTaxWithheld = 0, foreignTaxWithheld = 0, explicitPayouts = 0, lineCount = 0;
   let primaryCurrency = "USD";
 
   for (let i = headerIdx + 1; i < table.length; i++) {
@@ -509,7 +396,7 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
         const amt = r6(payoutVal);
         explicitPayouts = r6(explicitPayouts + amt);
         const refId = extId || `${provider}-payout-${date}-${i}`;
-        rows.push({
+        pushRow({
           date,
           amount: r6(-amt),
           desc: `${providerLabel} Payout`,
@@ -517,17 +404,8 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
           mcat: "Transfer",
           kind: "payout",
           currency,
-          source: `royalty:${provider}`,
-          account,
-          file: file.name,
-          page: rows.length + 1,
           key: refId,
-          link: {
-            to: { amount: r2(amt), currency },
-            eta: date,
-            ref: refId,
-            party: `${providerLabel} Payout`,
-          },
+          link: { to: { amount: r2(amt), currency }, eta: date, ref: refId, party: `${providerLabel} Payout` },
         });
       }
       continue;
@@ -601,23 +479,13 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
     if (taxVal > 0) {
       if (isUs) {
         usTaxWithheld = r6(usTaxWithheld + taxVal);
-        if (rowRegime === "treaty_10") treaty10Withheld = r6(treaty10Withheld + taxVal);
-        else if (rowRegime === "statutory_30") statutory30Withheld = r6(statutory30Withheld + taxVal);
-        else if (rowRegime === "backup_24") backup24Withheld = r6(backup24Withheld + taxVal);
-        else otherUsWithheld = r6(otherUsWithheld + taxVal);
+        if (rowRegime !== "none") byRegime[rowRegime] = r6(byRegime[rowRegime] + taxVal);
       } else {
         foreignTaxWithheld = r6(foreignTaxWithheld + taxVal);
       }
     }
 
-    const bucket = (byTerritory[territoryCode] ??= {
-      gross: 0,
-      fees: 0,
-      refunds: 0,
-      taxWithheld: 0,
-      net: 0,
-      isUsSource: isUs,
-    });
+    const bucket = (byTerritory[territoryCode] ??= emptyBucket(isUs));
     if (isRefund) bucket.refunds = r6(bucket.refunds + absGross);
     else bucket.gross = r6(bucket.gross + absGross);
     bucket.fees = r6(bucket.fees + explicitFee);
@@ -639,7 +507,7 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
     if (isrc) memoParts.push(`ref=${isrc}`);
 
     if (signedGross !== 0 || (explicitFee === 0 && taxVal === 0)) {
-      rows.push({
+      pushRow({
         date,
         amount: signedGross,
         desc: isRefund ? `${providerLabel} Refund${title ? ` · ${title}` : ""}` : desc,
@@ -647,10 +515,6 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
         mcat: isRefund ? "Refund" : "Music Royalties",
         kind: isRefund ? "refund" : "royalty",
         currency,
-        source: `royalty:${provider}`,
-        account,
-        file: file.name,
-        page: rows.length + 1,
         key: baseKey,
       });
     }
@@ -663,29 +527,15 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
       } else {
         feeMemo.push(`distributor_fee=${explicitFee}`);
       }
-      rows.push({
-        date,
-        amount: r6(-explicitFee),
-        desc: `${providerLabel} Fee`,
-        memo: feeMemo.join(" "),
-        mcat: "Fees",
-        kind: "royalty_fee",
-        currency,
-        source: `royalty:${provider}`,
-        account,
-        file: file.name,
-        page: rows.length + 1,
-        key: `${baseKey}:fee`,
-      });
+      pushRow({ date, amount: r6(-explicitFee), desc: `${providerLabel} Fee`, memo: feeMemo.join(" "), mcat: "Fees", kind: "royalty_fee", currency, key: `${baseKey}:fee` });
     }
 
     if (taxVal > 0) {
-      const rateBase = absGross > 0 ? absGross : 1;
-      const pct = Math.round((taxVal / rateBase) * 1000) / 10;
+      const pct = Math.round((taxVal / (absGross > 0 ? absGross : 1)) * 1000) / 10;
       const taxMemo = isUs
         ? `[1042-S] regime=${rowRegime} rate_pct=${pct} territory=${territoryCode} for=${baseKey}`
         : `[foreign_withholding] territory=${territoryCode} for=${baseKey}`;
-      rows.push({
+      pushRow({
         date,
         amount: r6(-taxVal),
         desc: isUs ? `${providerLabel} US Tax Withheld` : `${providerLabel} Foreign Tax Withheld`,
@@ -693,17 +543,12 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
         mcat: "Withholding",
         kind: "tax_withheld",
         currency,
-        source: `royalty:${provider}`,
-        account,
-        file: file.name,
-        page: rows.length + 1,
         key: `${baseKey}:tax`,
       });
     }
   }
 
-  rows.sort((a, b) => a.date.localeCompare(b.date) || a.page - b.page);
-  const numberedRows = rows.map((r, idxNum) => ({ ...r, page: idxNum + 1 }));
+  const numberedRows = sortAndNumberRows(rows);
 
   const dates = numberedRows.map((r) => r.date).sort();
   const period: [string, string] = dates.length ? [dates[0]!, dates.at(-1)!] : ["", ""];
@@ -739,10 +584,10 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
     totalRefunds: r2(totalRefunds),
     usTaxWithheld: r2(usTaxWithheld),
     foreignTaxWithheld: r2(foreignTaxWithheld),
-    treaty10Withheld: r2(treaty10Withheld),
-    statutory30Withheld: r2(statutory30Withheld),
-    backup24Withheld: r2(backup24Withheld),
-    otherUsWithheld: r2(otherUsWithheld),
+    treaty10Withheld: r2(byRegime.treaty_10),
+    statutory30Withheld: r2(byRegime.statutory_30),
+    backup24Withheld: r2(byRegime.backup_24),
+    otherUsWithheld: r2(byRegime.other),
     withholdingRegime: statementRegime,
     effectiveUsWithholdingRate,
     form1324CreditableUsTax,
@@ -752,14 +597,7 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
     byTerritory: Object.fromEntries(
       Object.entries(byTerritory).map(([k, b]) => [
         k,
-        {
-          gross: r2(b.gross),
-          fees: r2(b.fees),
-          refunds: r2(b.refunds),
-          taxWithheld: r2(b.taxWithheld),
-          net: r2(b.net),
-          isUsSource: b.isUsSource,
-        },
+        { gross: r2(b.gross), fees: r2(b.fees), refunds: r2(b.refunds), taxWithheld: r2(b.taxWithheld), net: r2(b.net), isUsSource: b.isUsSource },
       ]),
     ),
   };
@@ -798,74 +636,41 @@ export function extractRoyaltyTaxSummary(files: readonly RoyaltyFileInput[]): Ro
     statements.push(s);
 
     const p = (byProvider[s.provider] ??= {
-      statements: 0,
-      usSourceGross: 0,
-      foreignSourceGross: 0,
-      totalGross: 0,
-      totalFees: 0,
-      usTaxWithheld: 0,
-      netEarningsAfterTax: 0,
+      statements: 0, usSourceGross: 0, foreignSourceGross: 0, totalGross: 0, totalFees: 0, usTaxWithheld: 0, netEarningsAfterTax: 0,
     });
     p.statements++;
-    p.usSourceGross = r2(p.usSourceGross + s.usSourceGross);
-    p.foreignSourceGross = r2(p.foreignSourceGross + s.foreignSourceGross);
-    p.totalGross = r2(p.totalGross + s.totalGross);
-    p.totalFees = r2(p.totalFees + s.totalFees);
-    p.usTaxWithheld = r2(p.usTaxWithheld + s.usTaxWithheld);
-    p.netEarningsAfterTax = r2(p.netEarningsAfterTax + s.netEarningsAfterTax);
+    addFields(p, s as unknown as typeof p, PROVIDER_NUM_KEYS);
 
     for (const [terr, b] of Object.entries(s.byTerritory)) {
-      const tb = (byTerritory[terr] ??= {
-        gross: 0,
-        fees: 0,
-        refunds: 0,
-        taxWithheld: 0,
-        net: 0,
-        isUsSource: b.isUsSource,
-      });
-      tb.gross = r2(tb.gross + b.gross);
-      tb.fees = r2(tb.fees + b.fees);
-      tb.refunds = r2(tb.refunds + b.refunds);
-      tb.taxWithheld = r2(tb.taxWithheld + b.taxWithheld);
-      tb.net = r2(tb.net + b.net);
+      const tb = (byTerritory[terr] ??= emptyBucket(b.isUsSource));
+      addFields(tb as unknown as Record<string, number>, b as unknown as Record<string, number>, TERRITORY_NUM_KEYS);
     }
   }
 
-  const sum = (fn: (s: RoyaltyStatementSummary) => number) => r2(statements.reduce((acc, s) => acc + fn(s), 0));
-  const usSourceGross = sum((s) => s.usSourceGross);
-  const foreignSourceGross = sum((s) => s.foreignSourceGross);
-  const totalGross = sum((s) => s.totalGross);
-  const totalFees = sum((s) => s.totalFees);
-  const totalRefunds = sum((s) => s.totalRefunds);
-  const usTaxWithheld = sum((s) => s.usTaxWithheld);
-  const foreignTaxWithheld = sum((s) => s.foreignTaxWithheld);
-  const treaty10Withheld = sum((s) => s.treaty10Withheld);
-  const statutory30Withheld = sum((s) => s.statutory30Withheld);
-  const backup24Withheld = sum((s) => s.backup24Withheld);
-  const otherUsWithheld = sum((s) => s.otherUsWithheld);
-  const form1324CreditableUsTax = sum((s) => s.form1324CreditableUsTax);
-  const excessRefundableUsTax1040NR = sum((s) => s.excessRefundableUsTax1040NR);
-  const netEarningsAfterTax = sum((s) => s.netEarningsAfterTax);
+  const sum = (k: keyof RoyaltyStatementSummary) => r2(statements.reduce((acc, s) => acc + (s[k] as number), 0));
+  const usSourceGross = sum("usSourceGross");
+  const usTaxWithheld = sum("usTaxWithheld");
+  const foreignTaxWithheld = sum("foreignTaxWithheld");
 
   return {
     statements,
     totals: {
       usSourceGross,
-      foreignSourceGross,
-      totalGross,
-      totalFees,
-      totalRefunds,
+      foreignSourceGross: sum("foreignSourceGross"),
+      totalGross: sum("totalGross"),
+      totalFees: sum("totalFees"),
+      totalRefunds: sum("totalRefunds"),
       usTaxWithheld,
       foreignTaxWithheld,
-      treaty10Withheld,
-      statutory30Withheld,
-      backup24Withheld,
-      otherUsWithheld,
+      treaty10Withheld: sum("treaty10Withheld"),
+      statutory30Withheld: sum("statutory30Withheld"),
+      backup24Withheld: sum("backup24Withheld"),
+      otherUsWithheld: sum("otherUsWithheld"),
       form1042sGrossUsRoyalties: Math.max(0, usSourceGross),
       form1042sTaxWithheld: usTaxWithheld,
-      form1324CreditableTax: r2(form1324CreditableUsTax + foreignTaxWithheld),
-      excessRefundableUsTax1040NR,
-      netEarningsAfterTax,
+      form1324CreditableTax: r2(sum("form1324CreditableUsTax") + foreignTaxWithheld),
+      excessRefundableUsTax1040NR: sum("excessRefundableUsTax1040NR"),
+      netEarningsAfterTax: sum("netEarningsAfterTax"),
     },
     byProvider,
     byTerritory,

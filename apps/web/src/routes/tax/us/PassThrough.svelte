@@ -20,40 +20,13 @@
   const edit = (i: number, patch: Partial<Owner>) => setOwners(owners.map((o, j) => (j === i ? { ...o, ...patch } : o)));
   const addOwner = () => setOwners([...owners, { name: "", pct: owners.length ? 0 : 100, ...(part ? { role: "general" as const } : {}) }]);
 
-  const FIELDS: [string, string, "auto" | "ltr"][] = [
-    ["legalName", "text", "auto"],
-    ["ein", "text", "ltr"],
-    ["state", "text", "auto"],
-    ["address", "text", "ltr"],
-    ["cityStateZip", "text", "ltr"],
-    ["naics", "text", "ltr"],
-    ["business", "text", "auto"],
-  ];
+  const FIELDS: [string, string, "auto" | "ltr"][] = [["legalName", "text", "auto"], ["ein", "text", "ltr"], ["state", "text", "auto"], ["address", "text", "ltr"], ["cityStateZip", "text", "ltr"], ["naics", "text", "ltr"], ["business", "text", "auto"]];
   const L = $derived(pt.lines);
-  const lines = $derived([
-    ["grossReceipts", L.grossReceipts],
-    ["cogs", L.cogs],
-    ["grossProfit", L.grossProfit],
-    ["otherIncome", L.otherIncome],
-    ["totalIncome", L.totalIncome],
-    ...(part ? [["guaranteedPayments", L.guaranteedPayments] as const] : []),
-    ["deductions", L.deductions],
-    ["ordinary", L.ordinary],
-  ] as const);
-  const kcols: Column<(typeof pt.k1)[number]>[] = $derived([
-    { key: "name", label: t("fus.pt.owner"), wrap: true },
-    { key: "pct", label: "%", numeric: true },
-    { key: "box1", label: t("fus.pt.box1"), numeric: true },
-    ...(part ? [{ key: "box4", label: t("fus.pt.box4"), numeric: true }, { key: "box14", label: t("fus.pt.box14"), numeric: true }] : []),
-    { key: "distribution", label: t(part ? "fus.pt.dist1065" : "fus.pt.dist1120s"), numeric: true },
-  ]);
+  const lines = $derived([["grossReceipts", L.grossReceipts], ["cogs", L.cogs], ["grossProfit", L.grossProfit], ["otherIncome", L.otherIncome], ["totalIncome", L.totalIncome], ...(part ? [["guaranteedPayments", L.guaranteedPayments] as const] : []), ["deductions", L.deductions], ["ordinary", L.ordinary]] as const);
+  const kcols: Column<(typeof pt.k1)[number]>[] = $derived([{ key: "name", label: t("fus.pt.owner"), wrap: true }, { key: "pct", label: "%", numeric: true }, { key: "box1", label: t("fus.pt.box1"), numeric: true }, ...(part ? [{ key: "box4", label: t("fus.pt.box4"), numeric: true }, { key: "box14", label: t("fus.pt.box14"), numeric: true }] : []), { key: "distribution", label: t(part ? "fus.pt.dist1065" : "fus.pt.dist1120s"), numeric: true }]);
+  const csvRow = (r: readonly unknown[]) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",");
   const exportK1 = () =>
-    saveCsv(
-      `K-1-${type}-${y}`,
-      [["Owner", "TIN", "Percent", "Box 1 ordinary income", ...(part ? ["Box 4a guaranteed payments", "Box 14A self-employment earnings"] : []), "Distributions"], ...pt.k1.map((k) => [k.name, k.tin ?? "", k.pct, k.box1, ...(part ? [k.box4, k.box14] : []), k.distribution])]
-        .map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(","))
-        .join("\n") + "\n",
-    );
+    saveCsv(`K-1-${type}-${y}`, [["Owner", "TIN", "Percent", "Box 1 ordinary income", ...(part ? ["Box 4a guaranteed payments", "Box 14A self-employment earnings"] : []), "Distributions"], ...pt.k1.map((k) => [k.name, k.tin ?? "", k.pct, k.box1, ...(part ? [k.box4, k.box14] : []), k.distribution])].map(csvRow).join("\n") + "\n");
 </script>
 
 <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">

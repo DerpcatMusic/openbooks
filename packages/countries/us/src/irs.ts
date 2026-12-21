@@ -212,6 +212,9 @@ export function treatmentOf(t: IrsTxn): Part5472Treatment {
   return a >= 0 ? "contribution" : "distribution";
 }
 
+const sortByDate = <T extends { date: string }>(txns: readonly T[]) => [...txns].sort((a, b) => (a.date < b.date ? -1 : 1));
+const iv = (recvField: string, paidField: string, recvLine: string, paidLine: string) => ({ recvField, paidField, recvLine, paidLine });
+
 /** Part IV PDF field map: [receivedField, paidField, receivedLine, paidLine] (f5472.pdf Rev. 12-2023). */
 export const PART_IV_MAP: Readonly<
   Record<
@@ -219,14 +222,14 @@ export const PART_IV_MAP: Readonly<
     { recvField: string; paidField: string; recvLine: string; paidLine: string }
   >
 > = {
-  rent: { recvField: "Page2[0].f2_13[0]", paidField: "Page2[0].f2_29[0]", recvLine: "13a", paidLine: "27a" },
-  royalty: { recvField: "Page2[0].f2_14[0]", paidField: "Page2[0].f2_30[0]", recvLine: "13b", paidLine: "27b" },
-  intangible: { recvField: "Page2[0].f2_15[0]", paidField: "Page2[0].f2_31[0]", recvLine: "14", paidLine: "28" },
-  services: { recvField: "Page2[0].f2_16[0]", paidField: "Page2[0].f2_32[0]", recvLine: "15", paidLine: "29" },
-  commission: { recvField: "Page2[0].f2_17[0]", paidField: "Page2[0].f2_33[0]", recvLine: "16", paidLine: "30" },
-  loan: { recvField: "Page2[0].f2_19[0]", paidField: "Page2[0].f2_35[0]", recvLine: "17b", paidLine: "31b" },
-  interest: { recvField: "Page2[0].f2_20[0]", paidField: "Page2[0].f2_36[0]", recvLine: "18", paidLine: "32" },
-  "other-part4": { recvField: "Page2[0].f2_23[0]", paidField: "Page2[0].f2_39[0]", recvLine: "21", paidLine: "35" },
+  rent: iv("Page2[0].f2_13[0]", "Page2[0].f2_29[0]", "13a", "27a"),
+  royalty: iv("Page2[0].f2_14[0]", "Page2[0].f2_30[0]", "13b", "27b"),
+  intangible: iv("Page2[0].f2_15[0]", "Page2[0].f2_31[0]", "14", "28"),
+  services: iv("Page2[0].f2_16[0]", "Page2[0].f2_32[0]", "15", "29"),
+  commission: iv("Page2[0].f2_17[0]", "Page2[0].f2_33[0]", "16", "30"),
+  loan: iv("Page2[0].f2_19[0]", "Page2[0].f2_35[0]", "17b", "31b"),
+  interest: iv("Page2[0].f2_20[0]", "Page2[0].f2_36[0]", "18", "32"),
+  "other-part4": iv("Page2[0].f2_23[0]", "Page2[0].f2_39[0]", "21", "35"),
 };
 
 /** Part IV monetary transactions summary (lines 9–22 received, lines 23–36 paid). */
@@ -236,7 +239,7 @@ export function partIV(d: Pick<IrsInput, "transactions">) {
   const rows: (IrsTxn & { amount: number; treatment: Part5472Treatment; line: string; direction: "received" | "paid" })[] = [];
   let totalReceived = 0,
     totalPaid = 0;
-  for (const t of [...(d.transactions ?? [])].sort((a, b) => (a.date < b.date ? -1 : 1))) {
+  for (const t of sortByDate(d.transactions ?? [])) {
     const tr = treatmentOf(t);
     if (!PART_IV_TREATMENTS.has(tr)) continue;
     const amount = +t.amount || 0;
@@ -255,23 +258,25 @@ export function partIV(d: Pick<IrsInput, "transactions">) {
   return { rows, byField, byLine, totalReceived, totalPaid, total: totalReceived + totalPaid };
 }
 
+const PART_V_KIND: Partial<Record<Part5472Treatment, "Contribution" | "Distribution" | "Formation / org cost" | "Reimbursement">> = {
+  contribution: "Contribution",
+  distribution: "Distribution",
+  formation: "Formation / org cost",
+  reimbursement: "Reimbursement",
+};
+
 /** Part V statement: DE reportable transactions NOT already entered in Part IV (contributions, distributions, formation, reimbursements, other). */
 export function partV(d: Pick<IrsInput, "transactions">) {
-  const kindOf = (t: IrsTxn, a: number) => {
-    const tr = treatmentOf(t);
-    if (tr === "contribution") return "Contribution" as const;
-    if (tr === "distribution") return "Distribution" as const;
-    if (tr === "formation") return "Formation / org cost" as const;
-    if (tr === "reimbursement") return "Reimbursement" as const;
-    return a >= 0 ? ("Received from owner" as const) : ("Paid to owner" as const);
-  };
-  const rows = [...(d.transactions ?? [])]
-    .filter((t) => !PART_IV_TREATMENTS.has(treatmentOf(t)))
-    .sort((a, b) => (a.date < b.date ? -1 : 1))
-    .map((t) => ({ ...t, amount: +t.amount || 0, treatment: treatmentOf(t), kind: kindOf(t, +t.amount || 0) }));
-  const contributions = rows.reduce((s, t) => s + (t.treatment === "contribution" ? Math.abs(t.amount) : 0), 0),
-    distributions = rows.reduce((s, t) => s + (t.treatment === "distribution" ? Math.abs(t.amount) : 0), 0),
-    other = rows.reduce((s, t) => s + (t.treatment !== "contribution" && t.treatment !== "distribution" ? Math.abs(t.amount) : 0), 0);
+  const rows = sortByDate((d.transactions ?? []).filter((t) => !PART_IV_TREATMENTS.has(treatmentOf(t)))).map((t) => {
+    const amount = +t.amount || 0;
+    const treatment = treatmentOf(t);
+    const kind = PART_V_KIND[treatment] ?? (amount >= 0 ? ("Received from owner" as const) : ("Paid to owner" as const));
+    return { ...t, amount, treatment, kind };
+  });
+  const sum = (pred: (tr: Part5472Treatment) => boolean) => rows.reduce((s, t) => s + (pred(t.treatment) ? Math.abs(t.amount) : 0), 0);
+  const contributions = sum((tr) => tr === "contribution"),
+    distributions = sum((tr) => tr === "distribution"),
+    other = sum((tr) => tr !== "contribution" && tr !== "distribution");
   return { rows, contributions, distributions, other, total: contributions + distributions + other };
 }
 
@@ -301,6 +306,15 @@ export function partVI(d: Pick<IrsInput, "nonmonetaryTransactions" | "ipLicenseA
   return { active: items.length > 0, items, ipLicenseArrangement: includeIp ? d.ipLicenseArrangement : undefined };
 }
 
+const resolveAttachmentParty = (d: IrsInput & { partyName?: string }) => {
+  const ownerName = d.partyName?.trim() || d.ownerLegalName?.trim() || d.owner || "Foreign Related Party";
+  const refId = d.partIII
+    ? d.partIII.referenceId?.trim() || (!d.partIII.usTin?.trim() ? defaultReferenceId(d.legalName, d.partIII.name, 2) : "")
+    : d.ownerReferenceId?.trim() || (!d.ownerUsTin?.trim() ? defaultReferenceId(d.legalName, ownerName, 1) : "");
+  const ftin = (d.partIII ? d.partIII.tin : d.ownerTin)?.trim() || "N/A";
+  return { ownerName, refId, ftin };
+};
+
 /**
  * Formatted Form 5472 Part V attached statement (Treas. Reg. §1.6038A-2(b)(3) & §1.482-1(i)(7))
  * for a foreign-owned U.S. disregarded entity. Includes line items, USD totals, Reference ID / FTIN,
@@ -313,16 +327,11 @@ export function renderPartVStatement(d: IrsInput & { partyName?: string }): {
   hasFxConversion: boolean;
 } {
   const v = partV(d);
-  const ownerName = d.partyName?.trim() || d.ownerLegalName?.trim() || d.owner || "Foreign Related Party";
-  const refId = d.partIII
-    ? d.partIII.referenceId?.trim() || (!d.partIII.usTin?.trim() ? defaultReferenceId(d.legalName, d.partIII.name, 2) : "")
-    : d.ownerReferenceId?.trim() || (!d.ownerUsTin?.trim() ? defaultReferenceId(d.legalName, ownerName, 1) : "");
-  const ftin = (d.partIII ? d.partIII.tin : d.ownerTin)?.trim() || "N/A";
-  const formation = v.rows.filter((r) => r.treatment === "formation").reduce((s, r) => s + Math.abs(r.amount), 0);
-  const reimbursements = v.rows.filter((r) => r.treatment === "reimbursement").reduce((s, r) => s + Math.abs(r.amount), 0);
-  const miscOther = v.rows
-    .filter((r) => r.treatment !== "contribution" && r.treatment !== "distribution" && r.treatment !== "formation" && r.treatment !== "reimbursement")
-    .reduce((s, r) => s + Math.abs(r.amount), 0);
+  const { ownerName, refId, ftin } = resolveAttachmentParty(d);
+  const sumTr = (pred: (tr: Part5472Treatment) => boolean) => v.rows.reduce((s, r) => s + (pred(r.treatment) ? Math.abs(r.amount) : 0), 0);
+  const formation = sumTr((tr) => tr === "formation");
+  const reimbursements = sumTr((tr) => tr === "reimbursement");
+  const miscOther = sumTr((tr) => tr !== "contribution" && tr !== "distribution" && tr !== "formation" && tr !== "reimbursement");
   const fxRows = v.rows.filter((r) => (r.currency && r.currency.toUpperCase() !== "USD") || r.fxRateToUsd != null);
 
   const lines: string[] = [
@@ -382,11 +391,7 @@ export function renderPartVIStatement(d: IrsInput & { partyName?: string; partyI
   items: NonmonetaryTxn5472[];
 } {
   const p6 = partVI(d, d.partyId);
-  const ownerName = d.partyName?.trim() || d.ownerLegalName?.trim() || d.owner || "Foreign Related Party";
-  const refId = d.partIII
-    ? d.partIII.referenceId?.trim() || (!d.partIII.usTin?.trim() ? defaultReferenceId(d.legalName, d.partIII.name, 2) : "")
-    : d.ownerReferenceId?.trim() || (!d.ownerUsTin?.trim() ? defaultReferenceId(d.legalName, ownerName, 1) : "");
-  const ftin = (d.partIII ? d.partIII.tin : d.ownerTin)?.trim() || "N/A";
+  const { ownerName, refId, ftin } = resolveAttachmentParty(d);
 
   const lines: string[] = [
     `ATTACHMENT TO IRS FORM 5472 - PART VI STATEMENT`,
@@ -448,46 +453,40 @@ export function validate5472(d: IrsInput & { de?: boolean }): Validation5472Issu
     }
     if (!ascii(trimmed).trim()) issues.push({ field, code: "nonAscii", detail: trimmed });
   };
-  checkAsciiField("legalName", d.legalName);
-  checkAsciiField("ein", d.ein);
-  checkAsciiField("state", d.state);
-  checkAsciiField("formed", d.formed);
-  checkAsciiField("address", d.address);
-  checkAsciiField("cityStateZip", d.cityStateZip);
-  checkAsciiField("naics", d.naics);
-  checkAsciiField("business", d.business);
-  checkAsciiField("businessCountries", d.businessCountries);
-  checkAsciiField("owner", d.ownerLegalName?.trim() ? d.ownerLegalName : d.owner);
-  checkAsciiField("ownerAddress", d.ownerAddress);
-  checkAsciiField("ownerBusinessCountry", d.ownerBusinessCountry || d.ownerCountry);
-  checkAsciiField("ownerCitizenship", d.ownerCitizenship || d.ownerCountry);
-  checkAsciiField("ownerResidence", d.ownerResidence || d.ownerCountry);
+  const requiredFields: [string, string | undefined][] = [
+    ["legalName", d.legalName],
+    ["ein", d.ein],
+    ["state", d.state],
+    ["formed", d.formed],
+    ["address", d.address],
+    ["cityStateZip", d.cityStateZip],
+    ["naics", d.naics],
+    ["business", d.business],
+    ["businessCountries", d.businessCountries],
+    ["owner", d.ownerLegalName?.trim() ? d.ownerLegalName : d.owner],
+    ["ownerAddress", d.ownerAddress],
+    ["ownerBusinessCountry", d.ownerBusinessCountry || d.ownerCountry],
+    ["ownerCitizenship", d.ownerCitizenship || d.ownerCountry],
+    ["ownerResidence", d.ownerResidence || d.ownerCountry],
+  ];
+  for (const [field, raw] of requiredFields) checkAsciiField(field, raw);
+
+  const checkId = (field: string, val: string, re: RegExp, code: "invalidReferenceId" | "invalidIdentifier", detail: string, asciiCheck = false) => {
+    if (!val) return;
+    if (asciiCheck && !ascii(val).trim()) issues.push({ field, code: "nonAscii", detail: val });
+    else if (!re.test(val)) issues.push({ field, code, detail });
+  };
 
   // Strict Part II line 4b identifier checks: at least one of FTIN (4b(3)), Reference ID (4b(2)), or U.S. TIN (4b(1)) must be populated & valid.
   const ftin = (d.ownerTin ?? "").trim();
   const refId = (d.ownerReferenceId ?? "").trim();
   const usTin = (d.ownerUsTin ?? "").trim();
-
   if (!ftin && !refId && !usTin) {
     issues.push({ field: "ownerTin", code: "missing" });
   } else {
-    if (ftin) {
-      if (!ascii(ftin).trim()) issues.push({ field: "ownerTin", code: "nonAscii", detail: ftin });
-      else if (!FTIN_ALPHANUM_RE.test(ftin))
-        issues.push({ field: "ownerTin", code: "invalidIdentifier", detail: "FTIN must be 1-50 ASCII alphanumeric characters without spaces or punctuation" });
-    }
-    if (refId) {
-      if (!REFERENCE_ID_RE.test(refId))
-        issues.push({
-          field: "ownerReferenceId",
-          code: "invalidReferenceId",
-          detail: "Reference ID (Line 4b(2)) must match ^[A-Za-z0-9]{1,50}$ (alphanumeric only, no hyphens or spaces)",
-        });
-    }
-    if (usTin) {
-      if (!US_TIN_RE.test(usTin))
-        issues.push({ field: "ownerUsTin", code: "invalidIdentifier", detail: "U.S. TIN (Line 4b(1)) must be a 9-digit SSN/ITIN or EIN" });
-    }
+    checkId("ownerTin", ftin, FTIN_ALPHANUM_RE, "invalidIdentifier", "FTIN must be 1-50 ASCII alphanumeric characters without spaces or punctuation", true);
+    checkId("ownerReferenceId", refId, REFERENCE_ID_RE, "invalidReferenceId", "Reference ID (Line 4b(2)) must match ^[A-Za-z0-9]{1,50}$ (alphanumeric only, no hyphens or spaces)");
+    checkId("ownerUsTin", usTin, US_TIN_RE, "invalidIdentifier", "U.S. TIN (Line 4b(1)) must be a 9-digit SSN/ITIN or EIN");
   }
 
   for (const q of requiredPartVII(de, d.partVII)) {
@@ -499,32 +498,16 @@ export function validate5472(d: IrsInput & { de?: boolean }): Validation5472Issu
   ]);
   for (const pid of usedParties) {
     const rp = (d.relatedParties ?? []).find((p) => p.id === pid);
-    const rpHasId = !!(rp?.tin?.trim() || rp?.referenceId?.trim() || rp?.usTin?.trim());
-    if (!rp || !ascii(rp.name).trim() || !ascii(rp.residenceCountry || rp.businessCountry).trim() || !rpHasId) {
+    const rpRef = rp?.referenceId?.trim() ?? "";
+    const rpTin = rp?.tin?.trim() ?? "";
+    const rpUsTin = rp?.usTin?.trim() ?? "";
+    if (!rp || !ascii(rp.name).trim() || !ascii(rp.residenceCountry || rp.businessCountry).trim() || !(rpTin || rpRef || rpUsTin)) {
       issues.push({ field: `relatedParty.${pid}`, code: "relatedPartyIncomplete", detail: rp?.name || pid });
       continue;
     }
-    if (rp.referenceId?.trim() && !REFERENCE_ID_RE.test(rp.referenceId.trim())) {
-      issues.push({
-        field: `relatedParty.${pid}.referenceId`,
-        code: "invalidReferenceId",
-        detail: "Part III Line 8b(2) Reference ID must match ^[A-Za-z0-9]{1,50}$",
-      });
-    }
-    if (rp.tin?.trim() && !FTIN_ALPHANUM_RE.test(rp.tin.trim())) {
-      issues.push({
-        field: `relatedParty.${pid}.tin`,
-        code: "invalidIdentifier",
-        detail: "Part III Line 8b(3) FTIN must be 1-50 ASCII alphanumeric characters",
-      });
-    }
-    if (rp.usTin?.trim() && !US_TIN_RE.test(rp.usTin.trim())) {
-      issues.push({
-        field: `relatedParty.${pid}.usTin`,
-        code: "invalidIdentifier",
-        detail: "Part III Line 8b(1) U.S. TIN must be a 9-digit SSN/ITIN or EIN",
-      });
-    }
+    checkId(`relatedParty.${pid}.referenceId`, rpRef, REFERENCE_ID_RE, "invalidReferenceId", "Part III Line 8b(2) Reference ID must match ^[A-Za-z0-9]{1,50}$");
+    checkId(`relatedParty.${pid}.tin`, rpTin, FTIN_ALPHANUM_RE, "invalidIdentifier", "Part III Line 8b(3) FTIN must be 1-50 ASCII alphanumeric characters");
+    checkId(`relatedParty.${pid}.usTin`, rpUsTin, US_TIN_RE, "invalidIdentifier", "Part III Line 8b(1) U.S. TIN must be a 9-digit SSN/ITIN or EIN");
   }
   return issues;
 }

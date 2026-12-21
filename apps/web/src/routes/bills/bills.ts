@@ -2,7 +2,7 @@
 // money you owe, settled by the outgoing payments applied to it. Old docs are migrated on read by core's migrateBill.
 import { daysBetween, displayStatus, group, migrateBill, outstanding, paidOf, type Display, type Payment } from "@openbooks/core";
 import type { Txn } from "@openbooks/schema";
-import { addDays, applyPayment, GRACE, matchUnmatched, r2, rankCandidates, remaining, today, uid } from "#lib/ap-ar.ts";
+import { addDays, appliedOf, applyPayment, GRACE, matchUnmatched, r2, rankCandidates, remaining, today, uid } from "#lib/ap-ar.ts";
 
 export { addDays, GRACE, remaining, today, uid };
 export type { Payment };
@@ -66,11 +66,7 @@ export function nextNumber(bills: readonly Bill[]) {
 export const dueOf = (date: string, vendor?: Pick<Vendor, "terms">) => addDays(date, vendor?.terms ?? 30);
 
 /** Per transaction id: how much of it the bills have taken. */
-export function applied(bills: readonly Bill[]) {
-  const m = new Map<string, number>();
-  for (const b of bills) for (const p of b.payments) if (p.txn) m.set(p.txn, r2((m.get(p.txn) ?? 0) + p.amount));
-  return m;
-}
+export const applied = (bills: readonly Bill[]) => appliedOf(bills, (b) => b.payments);
 /** Apply `amount` of a transaction (or money paid outside the books: txn null) to a bill, capped at owed and remaining. */
 export const apply = (
   b: Bill,

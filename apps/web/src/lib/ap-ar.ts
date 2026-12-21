@@ -6,6 +6,7 @@ export { similarity };
 
 /** Days a payment may land after the due date and still count as an exact fit. */
 export const GRACE = 14;
+export const TERM_DAYS = [0, 15, 30] as const;
 export const r2 = (n: number) => Math.round(n * 100) / 100;
 export const today = () => new Date().toLocaleDateString("sv"); // local YYYY-MM-DD
 export const addDays = (iso: string, n: number) => {
@@ -14,6 +15,28 @@ export const addDays = (iso: string, n: number) => {
   return d.toLocaleDateString("sv");
 };
 export const uid = () => Math.random().toString(36).slice(2, 10);
+export const who = (x: Txn) => x.who ?? payerOf(x);
+
+/** Per transaction id: how much of it `docs` have applied (or Infinity for a legacy single `paidTxn`). */
+export function appliedOf<D>(
+  docs: readonly D[],
+  paymentsOf: (d: D) => readonly Payment[] | undefined,
+  legacyTxnOf?: (d: D) => string | null | undefined,
+  skip: (d: D) => boolean = () => false,
+) {
+  const m = new Map<string, number>();
+  for (const d of docs) {
+    if (skip(d)) continue;
+    const ps = paymentsOf(d);
+    if (ps?.length) {
+      for (const p of ps) if (p.txn) m.set(p.txn, r2((m.get(p.txn) ?? 0) + p.amount));
+    } else {
+      const legacy = legacyTxnOf?.(d);
+      if (legacy) m.set(legacy, Infinity);
+    }
+  }
+  return m;
+}
 
 /** What is left of a transaction's money to apply (0 when fully applied). */
 export const remaining = (t: Pick<Txn, "id" | "amount">, taken: ReadonlyMap<string, number>) =>

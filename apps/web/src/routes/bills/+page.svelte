@@ -7,10 +7,12 @@
   // Data: docs "bills" + "vendors". Logic: ./bills.ts.
   import { goto } from "#lib/nav.ts";
   import { page } from "$app/state";
-  import { group, payerOf } from "@openbooks/core";
+  import { group } from "@openbooks/core";
   import { S, doc, saveDoc, ent, isUS, allCats, mdy, toast, fmt } from "#lib/stores/books.svelte.ts";
-  import { t, bidi } from "#lib/i18n.svelte.ts";
-  import { Badge, Button, Drawer, EmptyState, Icon, IconButton, Input, Money, PageHeader, Search, Select, Stat, Table, Tabs } from "#lib/ui/index.ts";
+  import { t } from "#lib/i18n.svelte.ts";
+  import { TERM_DAYS, who } from "#lib/ap-ar.ts";
+  import ApArShell from "#lib/ap-ar/ApArShell.svelte";
+  import { Badge, Button, Drawer, Icon, IconButton, Input, Money, Select } from "#lib/ui/index.ts";
   import type { Column, Tone } from "#lib/ui/index.ts";
   import CategorySelect from "#lib/txns/CategorySelect.svelte";
   import type { Txn } from "@openbooks/schema";
@@ -22,7 +24,6 @@
   const bills = $derived(readBills(doc("bills")));
   const vendors = $derived(doc<Vendor[]>("vendors"));
   const nameOf = (b: Bill) => vendors.find((v) => v.id === b.vendor)?.name ?? "—";
-  const who = (x: Txn) => x.who ?? payerOf(x);
   const txnOf = (id: string | null) => (id ? S.data?.txns.find((x) => x.id === id) : undefined);
   /** Per transaction: how much the bills have taken of it. */
   const taken = $derived(applied(bills));
@@ -99,7 +100,7 @@
   const dDue = $derived(draft ? amountDue(draft) : 0);
   const cands = $derived(draft?.status === "open" && dDue > 0 ? candidates(draft, S.data?.txns ?? [], taken, vName).slice(0, 6) : []);
   const EXPENSE = () => allCats().filter((c) => ["expense", "cogs"].includes(group(c)));
-  const TERMS = $derived([[t("invoices.term.now"), 0], [t("invoices.term.net", { n: 15 }), 15], [t("invoices.term.net", { n: 30 }), 30]] as [string, number][]);
+  const TERMS = $derived(TERM_DAYS.map((n) => [n ? t("invoices.term.net", { n }) : t("invoices.term.now"), n] as const));
 
   function edit(b: Bill) {
     draft = structuredClone($state.snapshot(b)) as Bill;
@@ -202,7 +203,6 @@
   }
 
   // ---- spending with no bill ----
-  let showLoose = $state(false);
   const loose = $derived(unmatched((S.data?.txns ?? []).filter((x) => x.date.startsWith(year) || x.date.startsWith(String(+year - 1))), bills, vendors));
   function fromPayment({ t: x, vendor }: { t: Txn; vendor: Vendor | null }) {
     const left = remaining(x, taken);
@@ -216,96 +216,53 @@
     await saveDoc("bills", bills.map((y) => (y.id === b.id ? { ...$state.snapshot(y), payments: next } : y)));
     toast(t("bills.appliedTo", { number: b.number }));
   }
+  const stats = $derived([
+    { label: t("bills.owed"), value: sumDue(owed), hint: t("bills.openN", { n: owed.length }) },
+    { label: t("bills.status.overdue"), value: sumDue(overdue), hint: t("bills.pastDueN", { n: overdue.length }), bad: overdue.length > 0 },
+    { label: t("bills.paidIn", { year }), value: payYear.reduce((a, p) => a + p.amount, 0), hint: t("bills.paidN", { n: payYear.length }) },
+  ]);
 </script>
 
-<PageHeader title={t("bills.title")} sub={t("bills.sub")}>
-  {#snippet actions()}
+<ApArShell
+  title={t("bills.title")} sub={t("bills.sub")} currency={cur} {stats} tabs={TABS} bind:tab listLabel={t("bills.list")}
+  count={rows.length} sum={rows.reduce((a, r) => a + r.amt, 0)} bind:q {columns} {rows} key={(r) => r.b.id}
+  {sort} onsort={sortBy} onrowclick={(r) => edit(r.b)} selected={(r) => drawer && draft?.id === r.b.id}
+  empty={{ icon: "calendar", title: all.length ? t("bills.empty.noMatch") : t("bills.empty.nothing"), text: all.length ? t("bills.empty.noMatchText") : t("bills.empty.text"), ...(all.length ? {} : { cta: t("bills.new"), oncta: () => create() }) }}
+  loose={{ items: loose, title: t("bills.unmatched.title", { n: loose.length }), sub: t("bills.unmatched.sub"), more: t("bills.unmatched.more", { n: loose.length - 25 }), party: (l) => l.vendor?.name, amount: (l) => -remaining(l.t, taken) }}>
+  {#snippet headerActions()}
     <Button variant="primary" icon="plus" onclick={() => create()}>{t("bills.new")}</Button>
   {/snippet}
-</PageHeader>
-
-<div class="px-4 sm:px-8">
-  <div class="panel mt-4 grid gap-6 p-5 sm:grid-cols-3 sm:p-6">
-    <Stat label={t("bills.owed")} value={sumDue(owed)} currency={cur} hint={t("bills.openN", { n: owed.length })} />
-    <Stat label={t("bills.status.overdue")} value={sumDue(overdue)} currency={cur} class={overdue.length ? "[&_.display]:text-bad" : ""} hint={t("bills.pastDueN", { n: overdue.length })} />
-    <Stat label={t("bills.paidIn", { year })} value={payYear.reduce((a, p) => a + p.amount, 0)} currency={cur} hint={t("bills.paidN", { n: payYear.length })} />
-  </div>
-
-  <Tabs items={TABS} bind:value={tab} label={t("bills.list")} class="mt-6" />
-  <div class="flex flex-wrap items-end gap-x-3 gap-y-2 py-3">
-    <span class="min-w-28 flex-1 text-[14px] whitespace-nowrap text-sub"><span class="num">{rows.length}</span> · <Money value={rows.reduce((a, r) => a + r.amt, 0)} currency={cur} /></span>
+  {#snippet filters()}
     <Select label={t("bills.filter.vendor")} variant="pill" bind:value={vendorF} options={VENDORS} />
     <Input label={t("bills.filter.from")} type="date" bind:value={from} class="w-40" />
     <Input label={t("bills.filter.to")} type="date" bind:value={to} class="w-40" />
     {#if filtered}<Button variant="ghost" size="sm" onclick={() => ((vendorF = ""), (from = ""), (to = ""))}>{t("bills.filter.clear")}</Button>{/if}
-    <Search bind:value={q} label={t("common.search")} class="w-full sm:w-56" />
-  </div>
-</div>
-
-<div class="sm:px-8">
-  <div class="panel overflow-hidden max-sm:rounded-none">
-    {#if rows.length}
-      <Table {columns} {rows} key={(r) => r.b.id} caption={t("bills.list")} stack {sort} onsort={sortBy} onrowclick={(r) => edit(r.b)} selected={(r) => drawer && draft?.id === r.b.id}>
-        {#snippet cell(r, c)}
-          {#if c.key === "number"}
-            <span class="num text-ink">{r.b.number}</span>
-          {:else if c.key === "vendor"}
-            <span class="block truncate text-ink" dir="auto">{r.vendor}</span>
-          {:else if c.key === "date"}
-            <span class="num text-sub">{mdy(r.b.date)}</span>
-          {:else if c.key === "dueDate"}
-            <span class="num {r.late ? 'text-bad' : 'text-sub'}">{r.b.due ? mdy(r.b.due) : ""}</span>
-          {:else if c.key === "status"}
-            <Badge tone={STATUS[r.st]}>{t(`bills.status.${r.st}`)}</Badge>
-          {:else if c.key === "amount"}
-            <Money value={r.amt} currency={cur} class="text-ink" />
-          {:else if c.key === "due"}
-            <Money value={r.due} currency={cur} class={r.due ? "text-ink" : "text-faint"} />
-          {:else}
-            <Icon name="chevron-right" size={14} class="text-faint rtl:-scale-x-100" />
-          {/if}
-        {/snippet}
-      </Table>
+  {/snippet}
+  {#snippet cell(r, c)}
+    {#if c.key === "number"}
+      <span class="num text-ink">{r.b.number}</span>
+    {:else if c.key === "vendor"}
+      <span class="block truncate text-ink" dir="auto">{r.vendor}</span>
+    {:else if c.key === "date"}
+      <span class="num text-sub">{mdy(r.b.date)}</span>
+    {:else if c.key === "dueDate"}
+      <span class="num {r.late ? 'text-bad' : 'text-sub'}">{r.b.due ? mdy(r.b.due) : ""}</span>
+    {:else if c.key === "status"}
+      <Badge tone={STATUS[r.st]}>{t(`bills.status.${r.st}`)}</Badge>
+    {:else if c.key === "amount"}
+      <Money value={r.amt} currency={cur} class="text-ink" />
+    {:else if c.key === "due"}
+      <Money value={r.due} currency={cur} class={r.due ? "text-ink" : "text-faint"} />
     {:else}
-      <EmptyState icon="calendar" title={all.length ? t("bills.empty.noMatch") : t("bills.empty.nothing")} text={all.length ? t("bills.empty.noMatchText") : t("bills.empty.text")}>
-        {#if !all.length}<Button variant="primary" icon="plus" onclick={() => create()}>{t("bills.new")}</Button>{/if}
-      </EmptyState>
+      <Icon name="chevron-right" size={14} class="text-faint rtl:-scale-x-100" />
     {/if}
-  </div>
-</div>
-
-{#if loose.length}
-  <div class="px-4 pt-8 sm:px-8">
-    <section class="panel overflow-hidden">
-      <button class="flex w-full items-center gap-3 px-4 py-4 text-start outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset sm:px-5" aria-expanded={showLoose} onclick={() => (showLoose = !showLoose)}>
-        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-warn/15 text-warn"><Icon name="alert" size={15} /></span>
-        <span class="min-w-0 flex-1">
-          <span class="block text-[14px] text-ink">{t("bills.unmatched.title", { n: loose.length })}</span>
-          <span class="block text-[13px] text-sub">{t("bills.unmatched.sub")}</span>
-        </span>
-        <Icon name={showLoose ? "chevron-down" : "chevron-right"} size={14} class="shrink-0 text-sub {showLoose ? '' : 'rtl:-scale-x-100'}" />
-      </button>
-      {#if showLoose}
-        <ul class="divide-y divide-line border-t border-line">
-          {#each loose.slice(0, 25) as l (l.t.id)}
-            {@const fit = suggestBills(l.t, bills, taken)[0]}
-            <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 sm:px-5">
-              <span class="num w-28 shrink-0 text-[14px] text-sub">{mdy(l.t.date)}</span>
-              <span class="min-w-0 flex-1 basis-40 text-[14px]">
-                <span class="block truncate text-ink" dir="auto">{who(l.t)}</span>
-                {#if l.vendor}<span class="block truncate text-[12px] text-accent-ink" dir="auto">{l.vendor.name}</span>{/if}
-              </span>
-              <Money value={-remaining(l.t, taken)} currency={cur} class="text-ink" />
-              {#if fit}<Button size="sm" variant="primary" onclick={() => applyTo(fit, l.t)}>{t("bills.applyToBill", { number: fit.number })}</Button>{/if}
-              <Button size="sm" onclick={() => fromPayment(l)}>{t("bills.createFromPayment")}</Button>
-            </li>
-          {/each}
-          {#if loose.length > 25}<li class="px-4 py-2.5 text-[13px] text-sub sm:px-5">{t("bills.unmatched.more", { n: loose.length - 25 })}</li>{/if}
-        </ul>
-      {/if}
-    </section>
-  </div>
-{/if}
+  {/snippet}
+  {#snippet looseActions(l)}
+    {@const fit = suggestBills(l.t, bills, taken)[0]}
+    {#if fit}<Button size="sm" variant="primary" onclick={() => applyTo(fit, l.t)}>{t("bills.applyToBill", { number: fit.number })}</Button>{/if}
+    <Button size="sm" onclick={() => fromPayment(l)}>{t("bills.createFromPayment")}</Button>
+  {/snippet}
+</ApArShell>
 
 <Drawer bind:open={drawer} title={draft?.number ?? ""} width={480}>
   {#if draft}
