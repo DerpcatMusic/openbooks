@@ -277,7 +277,7 @@ const title = (s: string) => s.toLowerCase().replace(/(^|[^a-z])([a-z])/g, (_, a
 export const mercurySync = (dir: string, token: string, file = "mercury-sync.json") =>
   Effect.gen(function* () {
     const accounts: Json[] = [];
-    for (const a of yield* cursorPages(token, "/accounts", "accounts", {})) {
+    for (const a of (yield* cursorPages(token, "/accounts", "accounts", {})).filter((x) => x.status !== "deleted" && x.status !== "archived")) {
       const n = str(a.accountNumber || "");
       const name = n ? `Mercury ${title(str(a.kind || "account"))} ••${n.slice(-4)}` : a.nickname || a.name || "Mercury";
       accounts.push({ id: a.id, name, kind: a.kind ?? null, currentBalance: "currentBalance" in a ? a.currentBalance : 0 });
@@ -297,7 +297,7 @@ export const mercurySync = (dir: string, token: string, file = "mercury-sync.jso
       Effect.map((d) => (d.accounts as Json[] | undefined) ?? []),
       Effect.catchTag("ConnectorError", () => Effect.succeed([] as Json[])),
     );
-    for (const [i, c] of credit.filter((x) => x.status !== "deleted").entries()) {
+    for (const [i, c] of credit.filter((x) => x.status !== "deleted" && x.status !== "archived").entries()) {
       // ponytail: Mercury reports what you owe as a positive number; card rows sum negative, so the books' balance is -owed
       const owed = Math.abs(num(c.currentBalance));
       const float = J.isRawJSON(c.currentBalance) || !Number.isInteger(owed);

@@ -2,9 +2,9 @@
 //  - Periodic VAT report & PCN874 line generation (VAT Law 1975 s.67; Israel Invoice allocation thresholds under s.38 & s.47(a2))
 //  - VAT Law §60 B2C Nexus Gate for foreign entities selling services consumed in Israel (e.g., US LLC -> Israeli consumers)
 //  - Osek Patur turnover ceiling proximity gates (80% warning, 95% critical, 100% breach, including §30(a)(5) zero-rated exports)
+import { round2 as r2 } from "@openbooks/core";
 import { reportDue, type Period } from "./calendar.ts";
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 /** Round to a whole shekel, half away from zero. */
 export const shekel = (n: number) => Math.sign(n) * Math.round(Math.abs(n));
 

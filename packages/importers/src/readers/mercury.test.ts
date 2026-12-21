@@ -65,8 +65,35 @@ describe("mercuryJson", () => {
     ]);
     expect(checks).toEqual([
       { file: "mercury.json", label: "Checking", period: ["2025-01-03", "2025-01-31"], parsed: 1000.25, total: 1000.25, balance: true },
-      { file: "mercury.json", label: "Savings", period: ["2025-01-03", "2025-01-31"], parsed: 0, total: 0, balance: true },
+      { file: "mercury.json", label: "Savings", period: ["", ""], parsed: 0, total: 0, balance: true },
     ]);
+  });
+  it("preserves relatedTransactions, receipt-policy flags, and attachment filenames/IDs", () => {
+    const rich = JSON.stringify({
+      accounts: [{ id: "a1", name: "Checking", currentBalance: -100 }],
+      transactions: [
+        {
+          id: "t-att",
+          amount: -100,
+          kind: "debitCardTransaction",
+          accountId: "a1",
+          createdAt: "2025-02-01T00:00:00Z",
+          postedAt: "2025-02-01T10:00:00Z",
+          status: "sent",
+          counterpartyName: "AWS",
+          bankDescription: "AWS CLOUD",
+          compliantWithReceiptPolicy: false,
+          hasGeneratedReceipt: true,
+          relatedTransactions: [{ id: "fee-1", relationKind: "OriginalTransactionToFeePayment", amount: -0.07 }],
+          attachments: [{ id: "att-1", fileName: "aws-inv.pdf", attachmentType: "receipt" }],
+        },
+      ],
+    });
+    const { rows } = mercuryJson({ name: "m.json", bytes: enc(rich), text: rich });
+    expect(rows[0]!.link).toEqual({ party: "AWS", receipts: 1, batchItemIds: ["fee-1"] });
+    expect(rows[0]!.memo).toContain("att=att-1:aws-inv.pdf");
+    expect(rows[0]!.memo).toContain("generated_receipt=true");
+    expect(rows[0]!.memo).toContain("receipt_policy=missing");
   });
   it("throws on a dump without accounts (ingest lists the file as unreadable)", () =>
     expect(() => mercuryJson({ name: "x.json", bytes: enc("{}"), text: "{}" })).toThrow());
@@ -116,6 +143,12 @@ describe("mercuryCsv", () => {
       },
     ]);
     expect(rows.map((r) => uid(r))).toEqual(["200e837a7651", "6f17178373b6"]);
+  });
+  it("emits TransferLink on mercuryCsv rows matching partnerRef, descriptor, or UETR", () => {
+    const uetr = "123e4567-e89b-42d3-a456-426614174000";
+    const csv = `Date (UTC),Description,Amount,Status,Source Account,Reference,Bank Description,Mercury Category,Timestamp\n03-10-2025,Wise Transfer,-500.00,Sent,Mercury Checking ••1234,OB-2025-9,WIRE ${uetr},,\n`;
+    const { rows } = mercuryCsv({ name: "m.csv", bytes: enc(csv) });
+    expect(rows[0]!.link).toEqual({ ref: "OB-2025-9", partnerRef: "OB-2025-9", uetr, descriptor: "WISE" });
   });
   it("is strict UTF-8 like Python's open()", () => expect(() => mercuryCsv({ name: "m.csv", bytes: Uint8Array.of(0x44, 0xff) })).toThrow());
 });

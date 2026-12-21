@@ -102,6 +102,59 @@
     return b && !("error" in b) ? b : [];
   });
 
+  const makeIlCtx = (o: {
+    bizType: string | null;
+    vatStatus: "patur" | "murshe";
+    turnover: number;
+    expenses: number;
+    foreign: number;
+    zair: boolean;
+    points: number;
+    pensionDep: number;
+    khDep: number;
+    donations: number;
+    T: IlRates & { zairCeiling?: number };
+    elapsedMonths: number;
+    incomeTaxBalance?: number;
+    blAdvancesPaid: number;
+    blAdvancesEnabled: boolean;
+    declaredBlMonthly?: number;
+    vatUnpaid: number;
+    hasForeignLlc: boolean;
+    zairExcluded: boolean;
+    unresolvedForeignCount: number;
+    form150Done: boolean;
+    toDisplayFx: number;
+  }): IlCockpitContext => {
+    const plan = ilPlan(
+      { turnover: o.turnover, expenses: o.expenses, foreign: o.foreign, zair: o.zair, points: o.points, pension: o.pensionDep, donations: o.donations, selfEmployed: true },
+      o.T,
+    );
+    const bizProfit = Math.max(0, o.zair ? o.turnover * 0.7 : o.turnover - o.expenses);
+    return {
+      bizType: o.bizType,
+      vatStatus: o.vatStatus,
+      turnover: o.turnover,
+      paturCeiling: o.T.zairCeiling ?? 122_833,
+      incomeTaxBalance: Math.max(0, o.incomeTaxBalance ?? plan.tax),
+      annualBlAndHealth: plan.bl + plan.health,
+      blAdvancesPaid: o.blAdvancesPaid,
+      blAdvancesEnabled: o.blAdvancesEnabled,
+      declaredBlMonthly: o.declaredBlMonthly ?? Math.round(bizProfit / 12),
+      actualMonthlyProfit: bizProfit / o.elapsedMonths,
+      mandatoryPensionRequired: (o.bizType ?? "").startsWith("osek-") ? mandatoryPension(bizProfit, o.T) : 0,
+      pensionDeposited: o.pensionDep,
+      khMaxDeductible: (o.T.khPct ?? 0.045) * Math.min(Math.max(0, o.turnover - o.expenses), o.T.khIncomeCap ?? 293_397),
+      khDeposited: o.khDep,
+      vatNetUnpaid: o.vatUnpaid,
+      hasForeignLlc: o.hasForeignLlc,
+      zairExcluded: o.zairExcluded,
+      unresolvedForeignCount: o.unresolvedForeignCount,
+      form150Done: o.form150Done,
+      toDisplayFx: o.toDisplayFx,
+    };
+  };
+
   const ilCtx = $derived.by((): IlCockpitContext | null => {
     if (!S.data) return null;
     const toDisplayFx = currency === "ILS" ? 1 : 1 / Math.max(0.01, usdIls);
@@ -111,27 +164,6 @@
 
     if (!us && isIL(y)) {
       const r = ilYear(y);
-      const T = r.T as unknown as IlRates & { zairCeiling?: number };
-      const pensionDep = (Number(r.v("135")) || 0) + (Number(r.v("268")) || 0);
-      const khDep = Number(r.v("136")) || 0;
-      const plan = ilPlan(
-        {
-          turnover: r.turnover,
-          expenses: r.expenses,
-          foreign: r.f1324.income,
-          zair: r.zair,
-          points: r.points,
-          pension: pensionDep,
-          donations: Number(r.v("037")) || 0,
-          selfEmployed: true,
-        },
-        T,
-      );
-      const bType = bizType(y);
-      const bizProfit = Math.max(0, r.zair ? r.turnover * 0.7 : r.turnover - r.expenses);
-      const reqPension = (bType ?? "").startsWith("osek-") ? mandatoryPension(bizProfit, T) : 0;
-      const khCap = (T.khPct ?? 0.045) * Math.min(Math.max(0, r.turnover - r.expenses), T.khIncomeCap ?? 293_397);
-
       let vatUnpaid = 0;
       if (vatBooks(y)) {
         for (const p of vatPeriods(y, s.vatFrequency ?? "monthly")) {
@@ -140,78 +172,58 @@
           if (rep && rep.totals.payable > 0) vatUnpaid += rep.totals.payable;
         }
       }
-
-      const hasUsEntity =
-        r.foreignHoldings.length > 0 ||
-        S.data.entities.some((e) => e.id !== S.e && (e.currency === "USD" || e.kind === "us"));
-
-      return {
-        bizType: bType,
+      return makeIlCtx({
+        bizType: bizType(y),
         vatStatus: s.vatStatus,
         turnover: r.turnover,
-        paturCeiling: T.zairCeiling ?? 122_833,
-        incomeTaxBalance: Math.max(0, r.balance),
-        annualBlAndHealth: plan.bl + plan.health,
+        expenses: r.expenses,
+        foreign: r.f1324.income,
+        zair: r.zair,
+        points: r.points,
+        pensionDep: (Number(r.v("135")) || 0) + (Number(r.v("268")) || 0),
+        khDep: Number(r.v("136")) || 0,
+        donations: Number(r.v("037")) || 0,
+        T: r.T as unknown as IlRates & { zairCeiling?: number },
+        elapsedMonths,
+        incomeTaxBalance: r.balance,
         blAdvancesPaid: paidTotal(s.advancesPaid, y, "bl"),
         blAdvancesEnabled: s.blAdvances,
-        declaredBlMonthly: s.blMonthlyIncome ?? Math.round(bizProfit / 12),
-        actualMonthlyProfit: bizProfit / elapsedMonths,
-        mandatoryPensionRequired: reqPension,
-        pensionDeposited: pensionDep,
-        khMaxDeductible: khCap,
-        khDeposited: khDep,
-        vatNetUnpaid: vatUnpaid,
-        hasForeignLlc: hasUsEntity,
+        declaredBlMonthly: s.blMonthlyIncome ?? undefined,
+        vatUnpaid,
+        hasForeignLlc: r.foreignHoldings.length > 0 || S.data.entities.some((e) => e.id !== S.e && (e.currency === "USD" || e.kind === "us")),
         zairExcluded: r.zairExcluded,
         unresolvedForeignCount: r.unresolvedHoldings.length,
         form150Done: !!fDoc.done[`il.150.${y}`],
         toDisplayFx,
-      };
+      });
     }
 
-    // Merged view while a US entity is open: pull IL sibling entity from bizFor(y)
     if (scope === "merged") {
       const ilBiz = allBiz.find((b) => b.year.country === "il");
       if (ilBiz) {
-        const T = taxTable(y, "il") as unknown as IlRates & { zairCeiling?: number };
         const fx = ilForeign(y);
-        const zair = ilBiz.year.type === "osek-zair" && !fx.zairExcluded;
-        const pts = basePoints(personNow()?.facts ?? {}, y);
-        const plan = ilPlan(
-          {
-            turnover: ilBiz.year.revenue,
-            expenses: ilBiz.year.expenses,
-            zair,
-            points: pts,
-            pension: 0,
-            donations: 0,
-            selfEmployed: true,
-          },
-          T,
-        );
-        const bizProfit = Math.max(0, zair ? ilBiz.year.revenue * 0.7 : ilBiz.year.revenue - ilBiz.year.expenses);
-        return {
+        return makeIlCtx({
           bizType: ilBiz.year.type,
           vatStatus: "patur",
           turnover: ilBiz.year.revenue,
-          paturCeiling: T.zairCeiling ?? 122_833,
-          incomeTaxBalance: Math.max(0, plan.tax),
-          annualBlAndHealth: plan.bl + plan.health,
+          expenses: ilBiz.year.expenses,
+          foreign: 0,
+          zair: ilBiz.year.type === "osek-zair" && !fx.zairExcluded,
+          points: basePoints(personNow()?.facts ?? {}, y),
+          pensionDep: 0,
+          khDep: 0,
+          donations: 0,
+          T: taxTable(y, "il") as unknown as IlRates & { zairCeiling?: number },
+          elapsedMonths,
           blAdvancesPaid: 0,
           blAdvancesEnabled: true,
-          declaredBlMonthly: Math.round(bizProfit / 12),
-          actualMonthlyProfit: bizProfit / elapsedMonths,
-          mandatoryPensionRequired: ilBiz.year.type.startsWith("osek-") ? mandatoryPension(bizProfit, T) : 0,
-          pensionDeposited: 0,
-          khMaxDeductible: (T.khPct ?? 0.045) * Math.min(Math.max(0, ilBiz.year.revenue - ilBiz.year.expenses), T.khIncomeCap ?? 293_397),
-          khDeposited: 0,
-          vatNetUnpaid: 0,
+          vatUnpaid: 0,
           hasForeignLlc: fx.foreign.length > 0,
           zairExcluded: fx.zairExcluded,
           unresolvedForeignCount: fx.unresolved.length,
           form150Done: false,
           toDisplayFx,
-        };
+        });
       }
     }
     return null;
@@ -222,60 +234,33 @@
     const toDisplayFx = currency === "USD" ? 1 : usdIls;
     const fDoc = filings();
     const filingYear5472 = todayIso <= `${y}-04-15` && S.data.years.includes(y - 1) ? y - 1 : y;
-
-    if (us) {
-      const bType = bizType(y);
-      const tr = track(y);
-      const req5472 = tr === "foreign-owned" || (tr === "c-corp" && foreignOwned(bType ?? ""));
-      const issues = req5472 ? validate5472({ ...irsInput(filingYear5472), de: tr === "foreign-owned" }).length : 0;
-      const p = (S.data.profile ?? {}) as Record<string, unknown>;
-      const usTableRow = taxTable(y, "us") as Record<string, number | undefined>;
-      return {
-        bizType: bType,
-        state: String(p.state ?? ""),
-        formed: String(p.formed || S.data.entity.formed || ""),
-        requires5472: req5472,
-        filingYear5472,
-        form5472Done: !!fDoc.done[`us.5472.${filingYear5472}`] || !!fDoc.done[`us.1120.${filingYear5472}`],
-        form5472IssuesCount: issues,
-        form5472PenaltyUsd: usTableRow.form5472Penalty ?? 25_000,
-        form5472Fax: "855-887-7737",
-        wyAnnualDone: !!fDoc.done["us.wy.annual"],
-        wyMinFeeUsd: usTableRow.wyomingMin ?? 60,
-        deAnnualDone: !!fDoc.done["us.de.llc"] || !!fDoc.done["us.de.corp"],
-        deTaxFeeUsd: usTableRow.delawareTax ?? 300,
-        usTaxDueUsd: tr === "c-corp" ? Math.max(0, corpTax(corpInput(y)).tax) : 0,
-        toDisplayFx,
-      };
-    }
-
-    // Cross-border US LLC owned alongside an Israeli Osek
-    const usBiz = allBiz.find((b) => b.year.country === "us");
-    if (usBiz) {
-      const tr = usTrack(usBiz.year.type);
-      const p = usBiz.profile as Record<string, unknown>;
-      const req5472 = tr === "foreign-owned" || tr === "c-corp";
-      const issues = req5472 ? validate5472({ year: filingYear5472, ...(p as Record<string, string>), de: tr === "foreign-owned" }).length : 0;
-      const usTableRow = taxTable(y, "us") as Record<string, number | undefined>;
-      return {
-        bizType: usBiz.year.type,
-        state: String(p.state ?? ""),
-        formed: String(p.formed || usBiz.entity.formed || ""),
-        requires5472: req5472,
-        filingYear5472,
-        form5472Done: false,
-        form5472IssuesCount: issues,
-        form5472PenaltyUsd: usTableRow.form5472Penalty ?? 25_000,
-        form5472Fax: "855-887-7737",
-        wyAnnualDone: false,
-        wyMinFeeUsd: usTableRow.wyomingMin ?? 60,
-        deAnnualDone: false,
-        deTaxFeeUsd: usTableRow.delawareTax ?? 300,
-        usTaxDueUsd: 0,
-        toDisplayFx,
-      };
-    }
-    return null;
+    const usBiz = us ? null : allBiz.find((b) => b.year.country === "us");
+    if (!us && !usBiz) return null;
+    const bType = us ? bizType(y) : usBiz!.year.type;
+    const tr = us ? track(y) : usTrack(bType);
+    const p = (us ? (S.data.profile ?? {}) : usBiz!.profile) as Record<string, unknown>;
+    const req5472 = tr === "foreign-owned" || (tr === "c-corp" && (!us || foreignOwned(bType ?? "")));
+    const issues = req5472
+      ? validate5472({ ...(us ? irsInput(filingYear5472) : { year: filingYear5472, ...(p as Record<string, string>) }), de: tr === "foreign-owned" }).length
+      : 0;
+    const usTableRow = taxTable(y, "us") as Record<string, number | undefined>;
+    return {
+      bizType: bType,
+      state: String(p.state ?? ""),
+      formed: String(p.formed || (us ? S.data.entity.formed : usBiz!.entity.formed) || ""),
+      requires5472: req5472,
+      filingYear5472,
+      form5472Done: us ? !!fDoc.done[`us.5472.${filingYear5472}`] || !!fDoc.done[`us.1120.${filingYear5472}`] : false,
+      form5472IssuesCount: issues,
+      form5472PenaltyUsd: usTableRow.form5472Penalty ?? 25_000,
+      form5472Fax: "855-887-7737",
+      wyAnnualDone: us ? !!fDoc.done["us.wy.annual"] : false,
+      wyMinFeeUsd: usTableRow.wyomingMin ?? 60,
+      deAnnualDone: us ? !!fDoc.done["us.de.llc"] || !!fDoc.done["us.de.corp"] : false,
+      deTaxFeeUsd: usTableRow.delawareTax ?? 300,
+      usTaxDueUsd: us && tr === "c-corp" ? Math.max(0, corpTax(corpInput(y)).tax) : 0,
+      toDisplayFx,
+    };
   });
 
   const missingReceipts = $derived.by(() => {
@@ -346,6 +331,30 @@
     ).filter(([, v]) => v > 0.5),
   );
 </script>
+
+{#snippet radarList(items: typeof model.items, cls: string)}
+  <ul class="{cls} divide-y divide-line">
+    {#each items as it (it.id)}
+      <li>
+        <a
+          href={url(it.href)}
+          class="flex items-start gap-3 py-2.5 text-start transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 outline-none">
+          <span class="mt-1.5 size-1.5 shrink-0 rounded-full {dotClass(it.status, it.severity)}" aria-hidden="true"></span>
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-baseline gap-x-2 text-[14px]">
+              <span class="font-medium text-ink" dir="auto">{t(it.titleKey, it.titleParams)}</span>
+              {#if it.badge}
+                <span class="text-[13px] text-sub num" dir="ltr">{it.badge}</span>
+              {/if}
+            </div>
+            <p class="mt-0.5 text-[13px] text-sub [overflow-wrap:anywhere]" dir="auto">{t(it.detailKey, it.detailParams)}</p>
+          </div>
+          <Icon name="chevron-right" size={14} class="mt-1 shrink-0 text-faint rtl:-scale-x-100" />
+        </a>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
 
 <section class="panel overflow-hidden" aria-label={t("cockpit.title")}>
   <!-- Flat 3-column ring-fenced cash strip (no nested card cages) -->
@@ -443,53 +452,13 @@
     </div>
 
     {#if topItems.length}
-      <ul class="mt-2.5 divide-y divide-line">
-        {#each topItems as it (it.id)}
-          <li>
-            <a
-              href={url(it.href)}
-              class="flex items-start gap-3 py-2.5 text-start transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 outline-none">
-              <span class="mt-1.5 size-1.5 shrink-0 rounded-full {dotClass(it.status, it.severity)}" aria-hidden="true"></span>
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-baseline gap-x-2 text-[14px]">
-                  <span class="font-medium text-ink" dir="auto">{t(it.titleKey, it.titleParams)}</span>
-                  {#if it.badge}
-                    <span class="text-[13px] text-sub num" dir="ltr">{it.badge}</span>
-                  {/if}
-                </div>
-                <p class="mt-0.5 text-[13px] text-sub [overflow-wrap:anywhere]" dir="auto">{t(it.detailKey, it.detailParams)}</p>
-              </div>
-              <Icon name="chevron-right" size={14} class="mt-1 shrink-0 text-faint rtl:-scale-x-100" />
-            </a>
-          </li>
-        {/each}
-      </ul>
+      {@render radarList(topItems, "mt-2.5")}
       {#if restItems.length}
         <details class="mt-1 border-t border-line pt-2.5">
           <summary class="cursor-pointer list-none text-[13px] font-medium text-sub transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
             {t("cockpit.more", { n: restItems.length })}
           </summary>
-          <ul class="mt-2 divide-y divide-line">
-            {#each restItems as it (it.id)}
-              <li>
-                <a
-                  href={url(it.href)}
-                  class="flex items-start gap-3 py-2.5 text-start transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 outline-none">
-                  <span class="mt-1.5 size-1.5 shrink-0 rounded-full {dotClass(it.status, it.severity)}" aria-hidden="true"></span>
-                  <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-baseline gap-x-2 text-[14px]">
-                      <span class="font-medium text-ink" dir="auto">{t(it.titleKey, it.titleParams)}</span>
-                      {#if it.badge}
-                        <span class="text-[13px] text-sub num" dir="ltr">{it.badge}</span>
-                      {/if}
-                    </div>
-                    <p class="mt-0.5 text-[13px] text-sub [overflow-wrap:anywhere]" dir="auto">{t(it.detailKey, it.detailParams)}</p>
-                  </div>
-                  <Icon name="chevron-right" size={14} class="mt-1 shrink-0 text-faint rtl:-scale-x-100" />
-                </a>
-              </li>
-            {/each}
-          </ul>
+          {@render radarList(restItems, "mt-2")}
         </details>
       {/if}
     {/if}

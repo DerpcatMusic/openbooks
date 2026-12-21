@@ -8,7 +8,7 @@
 //  - `MANIFEST.sha256.json`         (Deterministic per-file SHA-256 + CRC-32 + Merkle-style bundle digest)
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { crc32, isBiz, plOf, zip, type FxFn, type ZipFile } from "@openbooks/core";
 import {
@@ -30,7 +30,7 @@ import {
   type InvoiceDoc,
   type Profile as IlProfile,
 } from "@openbooks/country-il";
-import { buildSec6038ASafeHarborPack, type IrsTxn, type NonmonetaryTxn5472, type RelatedParty5472, type UsProfile } from "@openbooks/country-us";
+import { buildSec6038ASafeHarborPack, csvEsc, type IrsTxn, type NonmonetaryTxn5472, type RelatedParty5472, type UsProfile } from "@openbooks/country-us";
 import type { Txn } from "@openbooks/schema";
 import type { FilingReceipt } from "./fax.ts";
 
@@ -123,8 +123,6 @@ export interface ZeroCpaAuditBundleResult {
   readonly manifest: ZeroCpaBundleManifest;
   readonly files: readonly ZipFile[];
 }
-
-const csvEsc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
 
 /**
  * Builds the deterministic 4-pillar cryptographic Zero-CPA Audit & Self-Filing Archive (`.zip`)
@@ -264,6 +262,9 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
     projectedFinalAnnualTaxIls: Math.max(0, f1301Calc.due),
   });
 
+  const allReceipts = [...(usEnt?.filingReceipts ?? []), ...(ilEnt?.filingReceipts ?? [])].filter((r) => r.year === taxYear);
+  const completed5472Receipt = allReceipts.find((r) => r.form === "5472+1120" && r.status === "completed");
+
   // ---- Build IRS `26 CFR § 1.6038A-3(c)` Safe-Harbor Pack (Pillar 2) ----
   const sec6038aPack = buildSec6038ASafeHarborPack({
     taxYear,
@@ -279,6 +280,8 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
       hasSignedOperatingAgreement: hasSignedOa,
     },
     ledgerTxns: usYearTxns,
+    ilLedgerTxns: ilYearTxns,
+    filingReceipts: allReceipts,
     relatedPartyTxns: usEnt?.form5472?.manualEvents,
     relatedParties: usEnt?.form5472?.relatedParties,
     nonmonetaryTxns: usEnt?.form5472?.nonmonetaryTransactions,
@@ -332,9 +335,6 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
     ].join("\n") + "\n";
 
   // ---- Build Third-Party Income & Bank AML Dossier + BoI 451 Mortgage Worksheet (Pillar 4) ----
-  const allReceipts = [...(usEnt?.filingReceipts ?? []), ...(ilEnt?.filingReceipts ?? [])].filter((r) => r.year === taxYear);
-  const completed5472Receipt = allReceipts.find((r) => r.form === "5472+1120" && r.status === "completed") ?? allReceipts[0];
-
   const incomeVerification = buildIncomeVerificationDossier({
     taxpayerNameEn: taxpayerName,
     israeliId: taxpayerId,
@@ -385,7 +385,6 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
   // Pillar 1: 01-portal-playbooks/
   addUtf8("01-portal-playbooks", "form-1301-full-online-playbook.json", JSON.stringify(form1301Guide, null, 2) + "\n");
   addUtf8("01-portal-playbooks", "form-1301-full-online-playbook.md", form1301Guide.markdown);
-  addUtf8("01-portal-playbooks", "form-150-online-wizard-schema.json", onlineForm150.schemaJson + "\n");
   addUtf8("01-portal-playbooks", ONLINE_FORM_150_SCHEMA_NAME, onlineForm150.schemaJson + "\n");
   addUtf8("01-portal-playbooks", "form-150-online-wizard-guide.md", onlineForm150.markdown);
   addUtf8("01-portal-playbooks", "btl-form-672-quarterly-schedule.json", JSON.stringify(btl672, null, 2) + "\n");
@@ -403,18 +402,23 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
   addBytes("03-il-bookkeeping-audit", "OPENFRMT-README.TXT", iso88598(openfrmt.readme));
   addUtf8("03-il-bookkeeping-audit", `il-ledger-${taxYear}.csv`, "\ufeff" + ilLedgerCsv);
 
-  // Include any year proofs stored on disk in `ilEntity.dir` / `usEntity.dir`
+  // Include any year proofs and per-txn attachments stored on disk in `ilEntity.dir` / `usEntity.dir`
+  const addDirFiles = (pillar: ZeroCpaManifestFileEntry["pillar"], baseDir: string, prefix: string) => {
+    if (!existsSync(baseDir)) return;
+    for (const entry of readdirSync(baseDir).sort()) {
+      if (entry.startsWith(".")) continue; // skip hidden temp files (e.g. atomic .*.tmp writes)
+      const full = join(baseDir, entry);
+      const st = lstatSync(full);
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) addDirFiles(pillar, full, `${prefix}/${entry}`);
+      else if (st.isFile()) addBytes(pillar, `${prefix}/${entry}`, new Uint8Array(readFileSync(full)));
+    }
+  };
   for (const ent of [ilEnt, usEnt]) {
     if (!ent?.dir) continue;
-    const proofsDir = join(ent.dir, "proofs", String(taxYear));
-    if (existsSync(proofsDir)) {
-      for (const fname of readdirSync(proofsDir).sort()) {
-        const full = join(proofsDir, fname);
-        if (existsSync(full)) {
-          addBytes("03-il-bookkeeping-audit", `proofs/${ent.id}/${fname}`, new Uint8Array(readFileSync(full)));
-        }
-      }
-    }
+    const entPillar: ZeroCpaManifestFileEntry["pillar"] = ent.country === "us" ? "02-us-6038a3-safe-harbor" : "03-il-bookkeeping-audit";
+    addDirFiles(entPillar, join(ent.dir, "proofs", String(taxYear)), `proofs/${ent.id}`);
+    addDirFiles(entPillar, join(ent.dir, "attachments"), `attachments/${ent.id}`);
   }
 
   // Pillar 4: 04-third-party-income-proofs/

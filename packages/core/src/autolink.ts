@@ -11,8 +11,8 @@ import type { Txn } from "@openbooks/schema";
 import type { AgingSource } from "./accrual.ts";
 import { daysBetween } from "./accrual.ts";
 import { plOf, payerOf, type PlLine } from "./reports.ts";
+import { round2 as r2 } from "./py.ts";
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const cents = (n: number) => Math.round(Math.abs(n) * 100);
 
 const words = (s: string) =>

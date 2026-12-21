@@ -1,5 +1,8 @@
 // Python-compatible number formatting, so TS writes the same uids and amounts as books.py (parity on the same books.db).
 
+/** Round to 2 decimal places (Math.round half-up; `+ 0` avoids `-0`). */
+export const round2 = (n: number): number => Math.round(n * 100) / 100 + 0;
+
 /** Python round(x, n): rounds the exact binary value, half to even on true ties (0.125 → 0.12, 2.675 → 2.67, 1234.565 → 1234.57). */
 export function pyRound(x: number, n = 2): number {
   // oxlint-disable-next-line number-arg-out-of-range -- ES2018+ allows 0..100 digits; the rule still says 20

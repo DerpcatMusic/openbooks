@@ -2,7 +2,8 @@
 // A document stores only draft | open | cancelled; paid, partial and overdue are derived from the payments applied to it (Mercury Books
 // works the same way: docs/mercury-books-spec.md section 5). Money is decimal with 2 places.
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
+import { round2 as r2 } from "./py.ts";
+
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 /** One payment applied to a document: part (or all) of a bank transaction, or money paid outside the books (txn null). */

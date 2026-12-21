@@ -3,7 +3,7 @@
 // Form 1099-K Mismatch Reconciliation Memo, Form 1040-NR + ITIN (W-7) Trigger Evaluator,
 // Form W-8BEN Validator & 30-Day Change-in-Circumstances Generator, and Form 1042-S Reconciliation Ledger.
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
+import { round2 as r2 } from "@openbooks/core";
 
 /**
  * Canonical article map of the U.S.–Israel Income Tax Convention (effective Jan 1, 1995).

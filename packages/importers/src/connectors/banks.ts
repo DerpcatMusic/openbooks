@@ -7,6 +7,7 @@ import { createPrivateKey, createSign, randomBytes, timingSafeEqual } from "node
 import fs from "node:fs/promises";
 import path from "node:path";
 import { Effect } from "effect";
+import { extractDescriptor, extractPartnerRef } from "../readers/ref-extract.ts";
 import { fail, last4, now, readJson, str, writeInbox, type Json } from "./index.ts";
 
 type Txn = {
@@ -15,6 +16,7 @@ type Txn = {
   chargedCurrency: string;
   description: string;
   memo?: string;
+  exchangeRate?: number;
   identifier?: string;
   status: "completed";
   /** What the bank says about the other side (see TransferLink in @openbooks/schema). */
@@ -231,13 +233,16 @@ const wiseExchangeMemo = (t: Json): string => {
   return parts.join(" ");
 };
 
+const WISE_ERR_LIMIT = 3;
+type WiseBudget = { lookupErrs: number; etaErrs: number };
+
 /**
  * What Wise says about a statement line: its fee (from `totalFees` or sibling `type=FLAT` fee row), who sent it (deposits) and their
  * reference, the target amount of a conversion (`details.targetAmount` or `exchangeDetails.toAmount`), and for money sent out
  * (`TRANSFER-<id>`) the exact amount and currency the recipient got, from the transfer itself. `type=FLAT` fee rows never trigger
- * transfer lookups or carry `TransferLink`.
+ * transfer lookups or carry `TransferLink`. Isolated 404/4xx responses never disable lookups; only `>= 3` consecutive 5xx/network errors trip the breaker.
  */
-const wiseLink = (token: string, t: Json, v: number, siblingFee: number | null, budget: { lookups: boolean; eta: boolean }) =>
+const wiseLink = (token: string, t: Json, v: number, siblingFee: number | null, budget: WiseBudget) =>
   Effect.gen(function* () {
     if (isWiseFlatFeeRow(t)) return undefined;
     const d = (t.details ?? null) as Json | null,
@@ -249,19 +254,20 @@ const wiseLink = (token: string, t: Json, v: number, siblingFee: number | null, 
     let party = str(d?.senderName).trim();
     let eta = "";
     const m = /^TRANSFER-(\d+)$/.exec(ref);
-    // one failed lookup (Wise down, timing out) stops the rest for this sync: the amount match still works without them
-    if (v < 0 && m && budget.lookups) {
+    if (v < 0 && m && budget.lookupErrs < WISE_ERR_LIMIT) {
       const r = yield* wiseGet(token, `/v1/transfers/${m[1]}`).pipe(Effect.orElseSucceed(() => null));
-      if (!r) budget.lookups = false;
+      if (!r || r.status >= 500) budget.lookupErrs++;
+      else budget.lookupErrs = 0;
       const x = r?.ok ? ((r.json ?? {}) as Json) : null;
       const tv = amount(x?.targetValue),
         tc = str(x?.targetCurrency).toUpperCase();
       if (tv !== null && /^[A-Z]{3}$/.test(tc)) to = { amount: Math.abs(tv), currency: tc };
       reference ||= str(((x?.details ?? null) as Json | null)?.reference).trim();
       // when Wise expects it to land: the other bank's deposit is looked for around this day, not the day it left
-      if (r?.ok && budget.eta) {
+      if (r?.ok && budget.etaErrs < WISE_ERR_LIMIT) {
         const e = yield* wiseGet(token, `/v1/delivery-estimates/${m[1]}`).pipe(Effect.orElseSucceed(() => null));
-        if (!e) budget.eta = false; // one failed estimate stops the rest for this sync, like the transfer lookups
+        if (!e || e.status >= 500) budget.etaErrs++;
+        else budget.etaErrs = 0;
         const when = e?.ok ? str((e.json as Json | undefined)?.estimatedDeliveryDate) : "";
         if (/^\d{4}-\d{2}-\d{2}/.test(when)) eta = when.slice(0, 10);
       }
@@ -272,7 +278,8 @@ const wiseLink = (token: string, t: Json, v: number, siblingFee: number | null, 
         .trim();
     const directFee = amount((t.totalFees as Json | undefined)?.value);
     const fee = directFee !== null && Math.abs(directFee) > 0 ? Math.abs(directFee) : siblingFee !== null && siblingFee > 0 ? siblingFee : null;
-    const partnerMatch = /\b(OB-[A-Za-z0-9-]+|[PT]\d{7,12})\b/i.exec(`${reference} ${str(d?.description)}`);
+    const partnerRef = extractPartnerRef(reference, str(d?.description));
+    const descriptor = extractDescriptor(reference, str(d?.description));
     const link = {
       ...(to && to.currency !== rowCur ? { to } : {}),
       ...(reference ? { ref: clean(reference, 140) } : {}),
@@ -280,14 +287,15 @@ const wiseLink = (token: string, t: Json, v: number, siblingFee: number | null, 
       ...(fee !== null && fee > 0 ? { fee: Math.abs(fee) } : {}),
       ...(eta ? { eta } : {}),
       ...(m ? { transferId: ref } : {}),
-      ...(partnerMatch ? { partnerRef: partnerMatch[1]!.toUpperCase() } : {}),
+      ...(partnerRef ? { partnerRef } : {}),
+      ...(descriptor ? { descriptor } : {}),
     };
     return Object.keys(link).length ? link : undefined;
   });
 
 export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wise-sync.json") =>
   Effect.gen(function* () {
-    const budget = { lookups: true, eta: true };
+    const budget: WiseBudget = { lookupErrs: 0, etaErrs: 0 };
     const token = s.token ?? "";
     const pr = yield* wiseGet(token, "/v2/profiles");
     yield* wiseOk(pr, "/v2/profiles");
@@ -300,7 +308,8 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
       for (const b of (JSON.parse(br.text || "[]") as Json[]).filter((x) => x.type === "STANDARD" || x.type === undefined)) {
         const c = cur(b.currency),
           acct: Acct = { accountNumber: (biz ? "B" : "") + c, balance: amount((b.amount as Json | undefined)?.value), currency: c, txns: [] };
-        const seen = new Map<string, number>();
+        const rawTxs: Json[] = [];
+        const rawSeen = new Set<string>();
         // balance statements span at most 469 days: walk back in 460-day windows until one is empty (5 at most)
         for (let end = Date.now(), i = 0; i < 5; i++) {
           const start = end - 460 * DAY * 1000;
@@ -317,45 +326,64 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
             const eb = amount((r.json.endOfStatementBalance as Json | undefined)?.value);
             if (eb !== null) acct.balance = eb;
           }
-
-          // Collect explicit `type=FLAT` fee rows per referenceNumber so sibling transfer/conversion rows know their fee
-          // AND if a server returned COMPACT-style bundled rows (totalFees > 0 without a separate fee row) and caller opted into splitting,
-          // both shapes work seamlessly without double-counting.
-          const flatFeesByRef = new Map<string, number>();
-          for (const t of txs) {
-            if (!isWiseFlatFeeRow(t)) continue;
-            const ref = str(t.referenceNumber);
-            const fv = amount((t.amount as Json | undefined)?.value);
-            if (ref && fv !== null && fv !== 0) {
-              flatFeesByRef.set(ref, Math.round(((flatFeesByRef.get(ref) ?? 0) + Math.abs(fv)) * 100) / 100);
-            }
-          }
-
+          const windowSeen: string[] = [];
           for (const t of txs) {
             const a = t.amount as Json | undefined,
               d = t.details as Json | undefined,
               v = amount(a?.value);
             if (v === null) continue;
-            const ref = str(t.referenceNumber),
-              n = seen.get(ref) ?? 0;
-            seen.set(ref, n + 1);
-            // a conversion shows in both balances (out in one, in in the other), each under its own account
-            const siblingFee = ref ? (flatFeesByRef.get(ref) ?? null) : null;
-            const link = yield* wiseLink(token, t, v, siblingFee, budget);
-            const fxMemo = wiseExchangeMemo(t);
-            acct.txns.push({
-              date: str(t.date).slice(0, 10),
-              chargedAmount: v,
-              chargedCurrency: cur(a?.currency ?? c),
-              description: clean(d?.description || d?.type || "Wise", 300),
-              ...(fxMemo ? { memo: fxMemo } : {}),
-              identifier: ref ? (n ? `${ref}#${n + 1}` : ref) : undefined,
-              status: "completed",
-              ...(link ? { link } : {}),
-            });
+            const dedupKey = `${str(t.referenceNumber)}|${str(t.date)}|${v}|${cur(a?.currency ?? c)}|${clean(d?.description || d?.type || "Wise", 300)}|${str(t.type)}`;
+            // Deduplicate only against earlier windows so two genuinely identical same-timestamp rows in one statement survive.
+            if (rawSeen.has(dedupKey)) continue;
+            windowSeen.push(dedupKey);
+            rawTxs.push(t);
           }
+          for (const k of windowSeen) rawSeen.add(k);
           if (!txs.length) break;
           end = start - 1;
+        }
+
+        // Sort oldest-first across all windows (preserving statement order within identical timestamps)
+        // so duplicate `referenceNumber` suffixes (`#2`, `#3`) stay stable across future syncs.
+        rawTxs.sort((x, y) => str(x.date).localeCompare(str(y.date)));
+
+        // Fold explicit `type=FLAT` fee rows into sibling transfer/conversion `link.fee` across window boundaries.
+        // Keep the fee row itself in `acct.txns` (unlinked, `wiseLink` returns undefined) so bank fees stay on P&L
+        // and `endOfStatementBalance` reconciles cleanly.
+        const flatFeesByRef = new Map<string, number>();
+        for (const t of rawTxs) {
+          const ref = str(t.referenceNumber);
+          if (!ref || !isWiseFlatFeeRow(t)) continue;
+          const fv = amount((t.amount as Json | undefined)?.value);
+          if (fv !== null && fv !== 0) {
+            flatFeesByRef.set(ref, Math.round(((flatFeesByRef.get(ref) ?? 0) + Math.abs(fv)) * 100) / 100);
+          }
+        }
+
+        const seen = new Map<string, number>();
+        for (const t of rawTxs) {
+          const a = t.amount as Json | undefined,
+            d = t.details as Json | undefined,
+            v = amount(a?.value);
+          if (v === null) continue;
+          const ref = str(t.referenceNumber);
+          const n = seen.get(ref) ?? 0;
+          seen.set(ref, n + 1);
+          const siblingFee = ref ? (flatFeesByRef.get(ref) ?? null) : null;
+          const link = yield* wiseLink(token, t, v, siblingFee, budget);
+          const fxMemo = wiseExchangeMemo(t);
+          const exRate = amount((t.exchangeDetails as Json | undefined)?.rate);
+          acct.txns.push({
+            date: str(t.date).slice(0, 10),
+            chargedAmount: v,
+            chargedCurrency: cur(a?.currency ?? c),
+            description: clean(d?.description || d?.type || "Wise", 300),
+            ...(fxMemo ? { memo: fxMemo } : {}),
+            ...(exRate !== null && exRate > 0 ? { exchangeRate: exRate } : {}),
+            identifier: ref ? (n ? `${ref}#${n + 1}` : ref) : undefined,
+            status: "completed",
+            ...(link ? { link } : {}),
+          });
         }
         accts.push(acct);
       }
@@ -430,10 +458,31 @@ export const stripeSync = (dir: string, s: Record<string, string>, fileName = "s
       startingAfter = lastId;
     }
 
-    // 3. Optional `/v1/payouts` enrichment for exact arrival_date / statement_descriptor if restricted key permits it
-    const payouts = yield* stripeGet(token, "/payouts", { limit: 100 }).pipe(
-      Effect.map((d) => (Array.isArray(d.data) ? (d.data as Json[]) : [])),
-      Effect.catchTag("ConnectorError", () => Effect.succeed([] as Json[])),
+    // 3. Optional cursor-paginated `/v1/payouts` enrichment for exact arrival_date / statement_descriptor if restricted key permits it
+    const payoutsById = new Map<string, Json>(
+      (Array.isArray(prev?.payouts) ? (prev.payouts as Json[]) : []).filter((p) => p && typeof p.id === "string").map((p) => [str(p.id), p]),
+    );
+    let payoutAfter = "";
+    for (let page = 0; page < 100; page++) {
+      const pd = yield* stripeGet(token, "/payouts", {
+        limit: 100,
+        ...(payoutAfter ? { starting_after: payoutAfter } : {}),
+      }).pipe(Effect.catchTag("ConnectorError", () => Effect.succeed(null)));
+      if (!pd) break;
+      const pData = (Array.isArray(pd.data) ? pd.data : []) as Json[];
+      let allKnown = pData.length > 0;
+      for (const p of pData) {
+        const pid = str(p.id);
+        if (!pid) continue;
+        if (!payoutsById.has(pid)) allKnown = false;
+        payoutsById.set(pid, p);
+      }
+      const lastPayoutId = pData.length ? str(pData.at(-1)?.id) : "";
+      if (!pd.has_more || !lastPayoutId || lastPayoutId === payoutAfter || (prev?.payouts && allKnown)) break;
+      payoutAfter = lastPayoutId;
+    }
+    const payouts = [...payoutsById.values()].sort(
+      (a, b) => Number(a.created ?? a.arrival_date ?? 0) - Number(b.created ?? b.arrival_date ?? 0) || str(a.id).localeCompare(str(b.id)),
     );
 
     const transactions = [...byId.values()].sort((a, b) => Number(a.created ?? 0) - Number(b.created ?? 0) || str(a.id).localeCompare(str(b.id)));

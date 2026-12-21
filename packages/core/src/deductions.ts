@@ -10,6 +10,7 @@ import { MCAT_RULES, mcatKey } from "./mcat.ts";
 import { ROLE_RULE, roleOf, tripDeduction, tripMembers, tripText, type Trip, type TripResult } from "./trips.ts";
 import { haystack } from "./rules.ts";
 import { baseId } from "./splits.ts";
+import { round2 as r2 } from "./py.ts";
 
 export type Bucket = "full" | "partial" | "none" | "untreated";
 /** A reason, as a code the UI translates ("taxtags.why.<k>"): v = a number (percent, amount), w = a word (tag name, "year"…). */
@@ -123,7 +124,6 @@ export type RuleOverrides = Readonly<Record<string, Partial<Pick<DeductionRule, 
 export const withOverrides = (rules: readonly DeductionRule[], ov: RuleOverrides | null | undefined): DeductionRule[] =>
   rules.map((r) => (ov?.[r.id] ? { ...r, ...ov[r.id] } : r));
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
 const isExpense = (t: Txn) => t.amount < 0 && ["expense", "cogs"].includes(group(t.category));
 

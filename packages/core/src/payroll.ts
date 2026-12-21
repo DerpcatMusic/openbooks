@@ -15,6 +15,7 @@ import type { Txn } from "@openbooks/schema";
 import type { AgingSource, Payment } from "./accrual.ts";
 import { daysBetween, paidOf } from "./accrual.ts";
 import { isIsoDate } from "./journal.ts";
+import { round2 as r2 } from "./py.ts";
 
 export const WAGES_ACCOUNT = "expense:payroll-wages";
 export const TAXES_ACCOUNT = "expense:payroll-taxes";
@@ -44,7 +45,6 @@ export interface PayrollRun {
   payments: Payment[];
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100 + 0;
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 const num = (x: unknown) => (typeof x === "number" ? x : NaN);
 

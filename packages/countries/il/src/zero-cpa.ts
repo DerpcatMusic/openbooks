@@ -5,14 +5,13 @@
 //  4. Year-Round ITA Self-Service Guides (`buildItaSelfServiceActions` — Type 44 exit, Directive 01/2025 Mar 5 check, Form 2216A, Oct 25 2026 PCN874 deferral)
 //  5. Third-Party "Bring a CPA Letter" Substitution & BoI Directive 451 Mortgage One-Pager (`buildIncomeVerificationDossier`)
 
-import type { FxFn } from "@openbooks/core";
+import { round2 as r2, type FxFn } from "@openbooks/core";
 import { bands, blBaseOf } from "./calc.ts";
 import type { BasketCreditBreakdown, FtcCalculationResult } from "./crossborder.ts";
 import { buildForm150, FORM_150_CIRCULAR, FORM_150_SOURCE_URL, type Form150HoldingInput, type Form150OwnerInput, type Form150Report } from "./form150.ts";
 import type { form1301 } from "./forms.ts";
 import type { IlRates, IlTable } from "./schema.ts";
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const intIls = (n: number) => Math.round(Number.isFinite(n) ? n : 0);
 
 // ============================================================================

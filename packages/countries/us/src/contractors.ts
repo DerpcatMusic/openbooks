@@ -5,6 +5,7 @@
 // - Foreign contractors performing 100% of services outside the US (IRC §862(a)(3), e.g., Israeli subcontractors):
 //   0% US withholding, NO Form 1099-NEC, NO Form 1042-S; payer must retain signed Form W-8BEN / W-8BEN-E + foreign-performance statement on file.
 // - Free IRS IRIS Taxpayer Portal CSV upload generator (`exportIris1099NecCsv`).
+import { round2 as r2 } from "@openbooks/core";
 import { ascii } from "./irs.ts";
 
 export type TinType = "ssn" | "ein";
@@ -188,7 +189,6 @@ const norm = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
-const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export type Via = "bank" | "card" | "network" | "unknown";
 /** How a payment left the account: a card or a payment network means Form 1099-K reports it, not you. */

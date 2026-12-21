@@ -9,6 +9,8 @@
 
 import { evaluateIdleUsdToIbkrTbills, evaluatePolarEarlyMemberGuardrail, ibkrSpotCorridorArbitrage } from "./leverage.ts";
 
+import { round2 as r2 } from "./py.ts";
+
 export interface BilingualText {
   readonly en: string;
   readonly he: string;
@@ -43,7 +45,7 @@ export type MoneySaucePlayId =
   | "il-tnufa-grant-preferred-tech-ltd-vs-174";
 
 /** +25% High-Cost Country Schedule under Israeli Income Tax Regulations (Deduction of Certain Expenses) Reg. 2(2). */
-export const IL_TRAVEL_HIGH_COST_COUNTRIES: ReadonlySet<string> = new Set([
+const IL_TRAVEL_HIGH_COST_COUNTRIES: ReadonlySet<string> = new Set([
   "UK",
   "GB",
   "NL",
@@ -404,9 +406,17 @@ export interface MoneySauceReport {
 // ---------- INTERNAL EXACT STATUTORY SOLVERS ----------
 
 const r0 = (n: number) => Math.round(n);
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const fmtIls = (n: number) => `₪${Math.round(n).toLocaleString("en-US")}`;
 const fmtUsd = (n: number) => `$${Math.round(n).toLocaleString("en-US")}`;
+const compound5y = (annualIls: number) => r0(annualIls * ((1.07 ** 5 - 1) / 0.07));
+const src = (label: string, statute: string, url: string): StatutorySourceLink => ({ label, statute, url });
+const URLS = {
+  ito: "https://he.wikisource.org/wiki/פקודת_מס_הכנסה",
+  dedRegs: "https://he.wikisource.org/wiki/תקנות_מס_הכנסה_(ניכוי_הוצאות_מסויימות)",
+  vatRegs: "https://he.wikisource.org/wiki/תקנות_מס_ערך_מוסף",
+  vatLaw: "https://he.wikisource.org/wiki/חוק_מס_ערך_מוסף",
+  usIlTreaty: "https://www.irs.gov/pub/irs-trty/israel.pdf",
+} as const;
 
 function evalBands(income: number, cuts: readonly (readonly [number | null, number])[]): number {
   let tax = 0;
@@ -745,61 +755,26 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
       ),
   );
 
-  const baseLiability = computeIlLiability(
-    {
-      domesticTurnoverIls: input.books.domesticTurnoverIls,
-      domesticExpensesIls: input.books.bookedSection17ExpensesIls,
-      foreignAttributedIls: foreignIls,
-      zair: effectiveZairActive,
-      points: totalPoints,
-      pensionIls: input.books.pensionDepositedIls ?? 0,
-      khDeductionIls: khDedBooked,
-    },
-    R,
-  );
-
-  const actualBaseline = computeIlLiability(
-    {
-      domesticTurnoverIls: input.books.domesticTurnoverIls,
-      domesticExpensesIls: input.books.bookedSection17ExpensesIls,
-      foreignAttributedIls: foreignIls,
-      zair: false,
-      points: totalPoints,
-      pensionIls: input.books.pensionDepositedIls ?? 0,
-      khDeductionIls: khDedBooked,
-    },
-    R,
-  );
-  const actualPlus1kExpense = computeIlLiability(
-    {
-      domesticTurnoverIls: input.books.domesticTurnoverIls,
-      domesticExpensesIls: input.books.bookedSection17ExpensesIls + 1_000,
-      foreignAttributedIls: foreignIls,
-      zair: false,
-      points: totalPoints,
-      pensionIls: input.books.pensionDepositedIls ?? 0,
-      khDeductionIls: khDedBooked,
-    },
-    R,
-  );
+  const baseLiabArgs = {
+    domesticTurnoverIls: input.books.domesticTurnoverIls,
+    domesticExpensesIls: input.books.bookedSection17ExpensesIls,
+    foreignAttributedIls: foreignIls,
+    zair: effectiveZairActive,
+    points: totalPoints,
+    pensionIls: input.books.pensionDepositedIls ?? 0,
+    khDeductionIls: khDedBooked,
+  };
+  const liab = (over: Partial<typeof baseLiabArgs> = {}) => computeIlLiability({ ...baseLiabArgs, ...over }, R);
+  const baseLiability = liab();
+  const actualBaseline = liab({ zair: false });
+  const actualPlus1kExpense = liab({ zair: false, domesticExpensesIls: baseLiabArgs.domesticExpensesIls + 1_000 });
   const marginalItRate = Math.max(0, (actualBaseline.incomeTax - actualPlus1kExpense.incomeTax) / 1_000);
   const marginalBtlRate = Math.max(0, (actualBaseline.bl + actualBaseline.health - (actualPlus1kExpense.bl + actualPlus1kExpense.health)) / 1_000);
   const combinedMarginalRate = Math.max(0, (actualBaseline.total - actualPlus1kExpense.total) / 1_000);
 
   const taxAndBtlSavedByActualExpense = (deltaExpenseIls: number): number => {
     if (deltaExpenseIls <= 0) return 0;
-    const after = computeIlLiability(
-      {
-        domesticTurnoverIls: input.books.domesticTurnoverIls,
-        domesticExpensesIls: input.books.bookedSection17ExpensesIls + deltaExpenseIls,
-        foreignAttributedIls: foreignIls,
-        zair: false,
-        points: totalPoints,
-        pensionIls: input.books.pensionDepositedIls ?? 0,
-        khDeductionIls: khDedBooked,
-      },
-      R,
-    );
+    const after = liab({ zair: false, domesticExpensesIls: baseLiabArgs.domesticExpensesIls + deltaExpenseIls });
     return Math.max(0, actualBaseline.total - after.total);
   };
 
@@ -825,10 +800,18 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
   };
 
   const allPlays: MoneySaucePlay[] = [];
+  type PlayDraft = Omit<MoneySaucePlay, "annualGainUsd" | "oneTimeRecoveryIls" | "longTermCompoundedGainIls"> &
+    Partial<Pick<MoneySaucePlay, "annualGainUsd" | "oneTimeRecoveryIls" | "longTermCompoundedGainIls">>;
+  const pushPlay = (p: PlayDraft): void => {
+    allPlays.push({
+      ...p,
+      annualGainUsd: p.annualGainUsd ?? r2(p.annualGainIls / fx),
+      oneTimeRecoveryIls: p.oneTimeRecoveryIls ?? 0,
+      longTermCompoundedGainIls: p.longTermCompoundedGainIls ?? compound5y(p.annualGainIls),
+    });
+  };
 
-  // ==========================================================================
   // PLAY 1: Idle LLC USD Cash → Direct US T-Bills via IBKR (IRC §871(h) + ITO §125C)
-  // ==========================================================================
   {
     const tr = evaluateIdleUsdToIbkrTbills({
       mercuryUsdBalance: input.usTreasury?.mercuryUsdBalance ?? 0,
@@ -845,7 +828,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const longTermCompoundedGainIls = r0(compoundedUsd * fx);
     const triggered = tr.idleUsd >= 1_000 && annualGainUsd >= 25;
 
-    allPlays.push({
+    pushPlay({
       id: "us-tbills-ibkr-871h",
       playNumber: 1,
       pillar: "us_treasury_rails",
@@ -894,30 +877,13 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
         "IRC §2104 / §2105(b)(3) (Portfolio-interest debt exempt from US NRA estate situs)",
       ],
       sources: [
-        {
-          label: "26 U.S. Code § 871(h) — Portfolio Interest Exemption",
-          statute: "IRC §871(h)",
-          url: "https://www.law.cornell.edu/uscode/text/26/871",
-        },
-        {
-          label: "Mercury Treasury Eligibility ($250k Min & Single-Member LLC Exclusion)",
-          statute: "Mercury Advisory Terms",
-          url: "https://support.mercury.com/hc/en-us/articles/41673479637908-Qualifying-for-a-Treasury-account",
-        },
-        {
-          label: "Interactive Brokers Fixed Income / US Treasury Commissions",
-          statute: "IBKR Bond Schedule",
-          url: "https://www.interactivebrokers.com/en/pricing/commissions-bonds.php",
-        },
-        {
-          label: "Israeli Income Tax Ordinance — Real Capital Gain in Foreign Currency",
-          statute: "ITO §91 / §125C",
-          url: "https://he.wikisource.org/wiki/פקודת_מס_הכנסה",
-        },
+        src("26 U.S. Code § 871(h) — Portfolio Interest Exemption", "IRC §871(h)", "https://www.law.cornell.edu/uscode/text/26/871"),
+        src("Mercury Treasury Eligibility ($250k Min & Single-Member LLC Exclusion)", "Mercury Advisory Terms", "https://support.mercury.com/hc/en-us/articles/41673479637908-Qualifying-for-a-Treasury-account"),
+        src("Interactive Brokers Fixed Income / US Treasury Commissions", "IBKR Bond Schedule", "https://www.interactivebrokers.com/en/pricing/commissions-bonds.php"),
+        src("Israeli Income Tax Ordinance — Real Capital Gain in Foreign Currency", "ITO §91 / §125C", URLS.ito),
       ],
       annualGainIls,
       annualGainUsd,
-      oneTimeRecoveryIls: 0,
       longTermCompoundedGainIls,
       metrics: {
         idleUsd: tr.idleUsd,
@@ -931,9 +897,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 2: Decouple Israeli ILS B2C Checkouts (AnatoMe) off US Stripe (~8.1% → ~1.0%)
-  // ==========================================================================
   {
     const s = input.stripeIlsCheckout;
     const grossIls = Math.max(0, s?.annualGrossIls ?? 0);
@@ -956,7 +920,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const vatLaw60Hazard = Boolean(s?.billedViaForeignLlc ?? true) && grossIls > 0;
     const triggered = grossIls > 0 && annualGainIls > 200;
 
-    allPlays.push({
+    pushPlay({
       id: "stripe-ils-b2c-decouple",
       playNumber: 2,
       pillar: "us_treasury_rails",
@@ -999,36 +963,14 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
       },
       statutes: ["Israeli VAT Law §§1, 30(a)(5), 38(a1), 60", "Stripe US Cross-Border + Currency Conversion + Billing Schedule"],
       sources: [
-        {
-          label: "Stripe Payments Pricing (2.9% + $0.30 + 1.5% Intl + 1.0% FX)",
-          statute: "Stripe Fee Schedule",
-          url: "https://stripe.com/pricing",
-        },
-        {
-          label: "Stripe Billing Subscription Pricing (+0.7% Volume)",
-          statute: "Stripe Billing Schedule",
-          url: "https://stripe.com/billing/pricing",
-        },
-        {
-          label: "Grow (Meshulam) Israeli Clearing (0.75% + ₪59/mo)",
-          statute: "Domestic Shva Clearing",
-          url: "https://grow.business/",
-        },
-        {
-          label: "SUMIT Israeli Clearing & Automated Receipts (~1.1%)",
-          statute: "SUMIT Pricing",
-          url: "https://www.sumit.co.il/pricing",
-        },
-        {
-          label: "Israeli Value Added Tax Law (חוק מס ערך מוסף — §60)",
-          statute: "VAT Law §60",
-          url: "https://he.wikisource.org/wiki/חוק_מס_ערך_מוסף",
-        },
+        src("Stripe Payments Pricing (2.9% + $0.30 + 1.5% Intl + 1.0% FX)", "Stripe Fee Schedule", "https://stripe.com/pricing"),
+        src("Stripe Billing Subscription Pricing (+0.7% Volume)", "Stripe Billing Schedule", "https://stripe.com/billing/pricing"),
+        src("Grow (Meshulam) Israeli Clearing (0.75% + ₪59/mo)", "Domestic Shva Clearing", "https://grow.business/"),
+        src("SUMIT Israeli Clearing & Automated Receipts (~1.1%)", "SUMIT Pricing", "https://www.sumit.co.il/pricing"),
+        src("Israeli Value Added Tax Law (חוק מס ערך מוסף — §60)", "VAT Law §60", URLS.vatLaw),
       ],
       annualGainIls,
       annualGainUsd,
-      oneTimeRecoveryIls: 0,
-      longTermCompoundedGainIls: r0(annualGainIls * ((1.07 ** 5 - 1) / 0.07)),
       metrics: {
         stripeVariablePct: r2(stripeVarRate * 100),
         stripeEffectiveAllInPct: r2(stripeEffectivePct),
@@ -1039,9 +981,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 3: Polar Early-Member Grandfathering Guardrail & 1x/Month Payout Batch
-  // ==========================================================================
   {
     const p = evaluatePolarEarlyMemberGuardrail({
       monthlyVolumeUsd: input.polar?.monthlyVolumeUsd ?? 0,
@@ -1062,7 +1002,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
       p.isGrandfatheredEarlyMember &&
       ((input.polar?.monthlyVolumeUsd ?? 0) > 0 || (input.polar?.consideringUpgradeToPaidTier ?? false) || p.annualPayoutBatchingSavedUsd > 0);
 
-    allPlays.push({
+    pushPlay({
       id: "polar-early-member-guardrail",
       playNumber: 3,
       pillar: "us_treasury_rails",
@@ -1107,15 +1047,10 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
       },
       statutes: ["Polar Merchant-of-Record Early Member Schedule (Pre–May 27, 2026)", "Israeli VAT Law §30(a)(5)"],
       sources: [
-        {
-          label: "Polar Official Pricing & Pre–May 27, 2026 Early Member Terms",
-          statute: "Polar Fee Schedule",
-          url: "https://polar.sh/resources/pricing",
-        },
+        src("Polar Official Pricing & Pre–May 27, 2026 Early Member Terms", "Polar Fee Schedule", "https://polar.sh/resources/pricing"),
       ],
       annualGainIls,
       annualGainUsd,
-      oneTimeRecoveryIls: 0,
       longTermCompoundedGainIls: r0(protectedUsd * fx * 5),
       metrics: {
         subscriptionCrossoverMonthlyUsd: p.subscriptionCrossoverMonthlyUsd,
@@ -1129,9 +1064,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 4: USD → ILS Repatriation Corridor Arbitrage (IBKR 0.002%) + Mercury IO 1.5% Cashback
-  // ==========================================================================
   {
     const fxIn = input.fxAndCards;
     const corridor = ibkrSpotCorridorArbitrage({
@@ -1148,7 +1081,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const annualGainIls = r0(annualGainUsd * fx);
     const triggered = annualGainUsd >= 20;
 
-    allPlays.push({
+    pushPlay({
       id: "usd-ils-ibkr-corridor-mercury-io",
       playNumber: 4,
       pillar: "us_treasury_rails",
@@ -1191,31 +1124,13 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
       },
       statutes: ["IRC §6038A / Form 5472 (Reportable Owner Distributions)", "ITO §91 / Foreign-Currency Lot Basis Tracking"],
       sources: [
-        {
-          label: "Interactive Brokers Spot Currency Commissions (0.20 bps = 0.002%, $2 Min)",
-          statute: "IBKR Spot FX Schedule",
-          url: "https://www.interactivebrokers.com/en/pricing/commissions-spot-currencies.php",
-        },
-        {
-          label: "Interactive Brokers Withdrawals (2 Free Withdrawals / Calendar Month)",
-          statute: "IBKR Withdrawal Schedule",
-          url: "https://www.interactivebrokers.com/en/pricing/other-fees.php",
-        },
-        {
-          label: "Mercury Pricing ($0 ACH & 3.0% Non-USD Card FX Fee)",
-          statute: "Mercury Fee Schedule",
-          url: "https://mercury.com/pricing",
-        },
-        {
-          label: "Mercury IO Business Credit Card (1.5% Unlimited Cashback)",
-          statute: "Mercury IO Terms",
-          url: "https://mercury.com/credit",
-        },
+        src("Interactive Brokers Spot Currency Commissions (0.20 bps = 0.002%, $2 Min)", "IBKR Spot FX Schedule", "https://www.interactivebrokers.com/en/pricing/commissions-spot-currencies.php"),
+        src("Interactive Brokers Withdrawals (2 Free Withdrawals / Calendar Month)", "IBKR Withdrawal Schedule", "https://www.interactivebrokers.com/en/pricing/other-fees.php"),
+        src("Mercury Pricing ($0 ACH & 3.0% Non-USD Card FX Fee)", "Mercury Fee Schedule", "https://mercury.com/pricing"),
+        src("Mercury IO Business Credit Card (1.5% Unlimited Cashback)", "Mercury IO Terms", "https://mercury.com/credit"),
       ],
       annualGainIls,
       annualGainUsd,
-      oneTimeRecoveryIls: 0,
-      longTermCompoundedGainIls: r0(annualGainIls * ((1.07 ** 5 - 1) / 0.07)),
       metrics: {
         repatriationSavedUsd: corridor.annualSavedUsd,
         ibkrAnnualCorridorCostUsd: corridor.ibkrTotalCostUsd,
@@ -1225,9 +1140,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 5: Music Royalty Foreign-Stream Split (IRC §862(a)(4)) + W-8BEN 10% & 1040-NR Refund
-  // ==========================================================================
   {
     const mr = input.musicRoyalties;
     const grossRoyUsd = Math.max(0, mr?.annualGrossGlobalRoyaltiesUsd ?? 0);
@@ -1247,7 +1160,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const line5Bug = Boolean(mr?.w8benLine5HasIsraeliIdError);
     const triggered = annualOverWithheldUsd >= 10 || priorRecoverableUsd > 0 || line5Bug;
 
-    allPlays.push({
+    pushPlay({
       id: "music-royalty-862a4-split-w8ben",
       playNumber: 5,
       pillar: "us_treasury_rails",
@@ -1297,31 +1210,11 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
         "IRC §1441, §3406; IRS Form W-8BEN & Form 1040-NR",
       ],
       sources: [
-        {
-          label: "26 U.S. Code § 862(a)(4) — Foreign-Source Royalties",
-          statute: "IRC §862(a)(4)",
-          url: "https://www.law.cornell.edu/uscode/text/26/862",
-        },
-        {
-          label: "US–Israel Income Tax Convention (Article 14 Royalties — 10%)",
-          statute: "US–IL Treaty Art. 14(2)(a)",
-          url: "https://www.irs.gov/pub/irs-trty/israel.pdf",
-        },
-        {
-          label: "26 CFR § 1.1461-2 — Adjustments for Overwithholding of Tax",
-          statute: "26 CFR §1.1461-2",
-          url: "https://www.law.cornell.edu/cfr/text/26/1.1461-2",
-        },
-        {
-          label: "IRS About Form W-8BEN",
-          statute: "Form W-8BEN",
-          url: "https://www.irs.gov/forms-pubs/about-form-w-8-ben",
-        },
-        {
-          label: "IRS About Form 1040-NR (Schedule NEC / OI Refund)",
-          statute: "Form 1040-NR",
-          url: "https://www.irs.gov/forms-pubs/about-form-1040-nr",
-        },
+        src("26 U.S. Code § 862(a)(4) — Foreign-Source Royalties", "IRC §862(a)(4)", "https://www.law.cornell.edu/uscode/text/26/862"),
+        src("US–Israel Income Tax Convention (Article 14 Royalties — 10%)", "US–IL Treaty Art. 14(2)(a)", URLS.usIlTreaty),
+        src("26 CFR § 1.1461-2 — Adjustments for Overwithholding of Tax", "26 CFR §1.1461-2", "https://www.law.cornell.edu/cfr/text/26/1.1461-2"),
+        src("IRS About Form W-8BEN", "Form W-8BEN", "https://www.irs.gov/forms-pubs/about-form-w-8-ben"),
+        src("IRS About Form 1040-NR (Schedule NEC / OI Refund)", "Form 1040-NR", "https://www.irs.gov/forms-pubs/about-form-1040-nr"),
       ],
       annualGainIls,
       annualGainUsd,
@@ -1339,9 +1232,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 6: Shadow §17 Itemized vs. Osek Zair 30% Gatekeeper (+ §47A BTL Bonus)
-  // ==========================================================================
   {
     const turnover = Math.max(0, input.books.domesticTurnoverIls);
     const booked17 = Math.max(0, input.books.bookedSection17ExpensesIls);
@@ -1349,30 +1240,8 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const shadowTotalIls = booked17 + unclaimed17;
     const zairDeemed30Ils = turnover * 0.3;
 
-    const liabZairIfAllowed = computeIlLiability(
-      {
-        domesticTurnoverIls: turnover,
-        domesticExpensesIls: 0,
-        foreignAttributedIls: foreignIls,
-        zair: true,
-        points: totalPoints,
-        pensionIls: input.books.pensionDepositedIls ?? 0,
-        khDeductionIls: khDedBooked,
-      },
-      R,
-    );
-    const liabShadowActual = computeIlLiability(
-      {
-        domesticTurnoverIls: turnover,
-        domesticExpensesIls: shadowTotalIls,
-        foreignAttributedIls: foreignIls,
-        zair: false,
-        points: totalPoints,
-        pensionIls: input.books.pensionDepositedIls ?? 0,
-        khDeductionIls: khDedBooked,
-      },
-      R,
-    );
+    const liabZairIfAllowed = liab({ domesticTurnoverIls: turnover, domesticExpensesIls: 0, zair: true });
+    const liabShadowActual = liab({ domesticTurnoverIls: turnover, domesticExpensesIls: shadowTotalIls, zair: false });
 
     const referenceLiab = (input.profile?.ilIncomeTaxTrack ?? "actual") === "osek-zair" && !zairDisqualified ? liabZairIfAllowed : actualBaseline;
     const annualGainIls = r0(Math.max(0, referenceLiab.total - liabShadowActual.total));
@@ -1381,7 +1250,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const triggered =
       annualGainIls > 100 && (shadowTotalIls > zairDeemed30Ils || (zairDisqualified && unclaimed17 > 0) || (!effectiveZairActive && unclaimed17 > 0));
 
-    allPlays.push({
+    pushPlay({
       id: "il-shadow-section17-vs-zair",
       playNumber: 6,
       pillar: "il_lifestyle_deductions",
@@ -1428,26 +1297,11 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
       },
       statutes: ["ITO §§17, 47A, 87B–87E", "National Insurance Law §345"],
       sources: [
-        {
-          label: "Israeli Income Tax Ordinance §§17, 47A, 87B–87E",
-          statute: "ITO §§17, 87D",
-          url: "https://he.wikisource.org/wiki/פקודת_מס_הכנסה",
-        },
-        {
-          label: "ITA Notice 2025-000092 — Osek Zair Small-Business Reform",
-          statute: "ITA Osek Zair Circular",
-          url: "https://www.gov.il/BlobFolder/policy/represent-info-07122025-1/he/IncomeTax_represent-info-071225-1.pdf",
-        },
-        {
-          label: "Bituach Leumi Self-Employed Contribution Rates (7.70% / 18.00%)",
-          statute: "NII §345",
-          url: "https://www.btl.gov.il/Insurance/Rates/Pages/לעצמאים.aspx",
-        },
+        src("Israeli Income Tax Ordinance §§17, 47A, 87B–87E", "ITO §§17, 87D", URLS.ito),
+        src("ITA Notice 2025-000092 — Osek Zair Small-Business Reform", "ITA Osek Zair Circular", "https://www.gov.il/BlobFolder/policy/represent-info-07122025-1/he/IncomeTax_represent-info-071225-1.pdf"),
+        src("Bituach Leumi Self-Employed Contribution Rates (7.70% / 18.00%)", "NII §345", "https://www.btl.gov.il/Insurance/Rates/Pages/לעצמאים.aspx"),
       ],
       annualGainIls,
-      annualGainUsd: r2(annualGainIls / fx),
-      oneTimeRecoveryIls: 0,
-      longTermCompoundedGainIls: r0(annualGainIls * ((1.07 ** 5 - 1) / 0.07)),
       metrics: {
         shadowSection17TotalIls: r0(shadowTotalIls),
         deemedZair30PctIls: r0(zairDeemed30Ils),
@@ -1459,9 +1313,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 7: Home DSP & Recording Studio Proportional Utility Claim (Safe 25%–33.3% vs Rent / Mas Shevach Traps!)
-  // ==========================================================================
   {
     const hs = input.homeStudio;
     const studioRooms = Math.max(0, hs?.studioRooms ?? 0);
@@ -1487,7 +1339,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const trapDetected = rentTrapIls > 0 || deprTrapIls > 0;
     const triggered = (studioRooms > 0 && annualGainIls > 50) || trapDetected;
 
-    allPlays.push({
+    pushPlay({
       id: "il-home-studio-proportional",
       playNumber: 7,
       pillar: "il_lifestyle_deductions",
@@ -1537,31 +1389,12 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
         "VAT Regulations Reg. 18(b)(2) (Mixed Input VAT)",
       ],
       sources: [
-        {
-          label: "Israeli Income Tax Ordinance §§17 & 164",
-          statute: "ITO §§17, 164",
-          url: "https://he.wikisource.org/wiki/פקודת_מס_הכנסה",
-        },
-        {
-          label: "Income Tax Regulations (Deduction of Certain Expenses) — Reg. 2(1) Refreshments",
-          statute: "Reg. 2(1)",
-          url: "https://he.wikisource.org/wiki/תקנות_מס_הכנסה_(ניכוי_הוצאות_מסויימות)",
-        },
-        {
-          label: "Land Taxation Law (Appreciation & Purchase) — §49B Residential Exemption",
-          statute: "Land Tax Law §49B(2)",
-          url: "https://he.wikisource.org/wiki/%D7%97%D7%95%D7%A7_%D7%9E%D7%99%D7%A1%D7%95%D7%99_%D7%9E%D7%A7%D7%A8%D7%A7%D7%A2%D7%99%D7%9F_(%D7%A9%D7%91%D7%97_%D7%95%D7%A8%D7%9B%D7%99%D7%A9%D7%94)",
-        },
-        {
-          label: "Israeli VAT Regulations — Reg. 18(b)(2) Mixed Inputs",
-          statute: "VAT Reg. 18(b)(2)",
-          url: "https://he.wikisource.org/wiki/תקנות_מס_ערך_מוסף",
-        },
+        src("Israeli Income Tax Ordinance §§17 & 164", "ITO §§17, 164", URLS.ito),
+        src("Income Tax Regulations (Deduction of Certain Expenses) — Reg. 2(1) Refreshments", "Reg. 2(1)", URLS.dedRegs),
+        src("Land Taxation Law (Appreciation & Purchase) — §49B Residential Exemption", "Land Tax Law §49B(2)", "https://he.wikisource.org/wiki/%D7%97%D7%95%D7%A7_%D7%9E%D7%99%D7%A1%D7%95%D7%99_%D7%9E%D7%A7%D7%A8%D7%A7%D7%A2%D7%99%D7%9F_(%D7%A9%D7%91%D7%97_%D7%95%D7%A8%D7%9B%D7%99%D7%A9%D7%94)"),
+        src("Israeli VAT Regulations — Reg. 18(b)(2) Mixed Inputs", "VAT Reg. 18(b)(2)", URLS.vatRegs),
       ],
       annualGainIls,
-      annualGainUsd: r2(annualGainIls / fx),
-      oneTimeRecoveryIls: 0,
-      longTermCompoundedGainIls: r0(annualGainIls * ((1.07 ** 5 - 1) / 0.07)),
       metrics: {
         studioRoomSharePct: r2(roomShare * 100),
         safeHouseholdDeductionIls: r0(netHouseholdCostForIt),
@@ -1575,9 +1408,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 8: Hardware & Audio Rig Accelerated Depreciation (33% / 15%) + Osek Murshe 18% Export VAT Refund
-  // ==========================================================================
   {
     const hw = input.hardwareAndExportVat;
     const compGross = Math.max(0, hw?.computerHardwareGrossIls ?? 0);
@@ -1602,7 +1433,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const annualGainIls = r0(netExportVatRefundUnlockedIls + deprTaxAndBtlSavedIls);
     const triggered = totalVatGross > 0 && annualGainIls > 150;
 
-    allPlays.push({
+    pushPlay({
       id: "il-hardware-depr-murshe-export-vat",
       playNumber: 8,
       pillar: "il_lifestyle_deductions",
@@ -1654,21 +1485,10 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
         "Israeli VAT Law §§30(a)(5) (0% Export), 38(a1) (₪5,000 Allocation Number), 41 (Osek Patur Input Bar)",
       ],
       sources: [
-        {
-          label: "Income Tax (Depreciation) Rules 1941 — 33% Computers & 15% Electronics",
-          statute: "Depreciation Rules 1941",
-          url: "https://he.wikisource.org/wiki/תקנות_מס_הכנסה_(פחת)",
-        },
-        {
-          label: "Israeli Value Added Tax Law — §§30(a)(5), 38(a1), 41",
-          statute: "VAT Law §§30(a)(5), 38",
-          url: "https://he.wikisource.org/wiki/חוק_מס_ערך_מוסף",
-        },
+        src("Income Tax (Depreciation) Rules 1941 — 33% Computers & 15% Electronics", "Depreciation Rules 1941", "https://he.wikisource.org/wiki/תקנות_מס_הכנסה_(פחת)"),
+        src("Israeli Value Added Tax Law — §§30(a)(5), 38(a1), 41", "VAT Law §§30(a)(5), 38", URLS.vatLaw),
       ],
       annualGainIls,
-      annualGainUsd: r2(annualGainIls / fx),
-      oneTimeRecoveryIls: 0,
-      longTermCompoundedGainIls: r0(annualGainIls * ((1.07 ** 5 - 1) / 0.07)),
       metrics: {
         embeddedVatTotalIls: r0(vatEmbeddedTotal),
         netExportVatRefundUnlockedIls: r0(netExportVatRefundUnlockedIls),
@@ -1678,9 +1498,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 9: Mobile Phone >₪230/mo (₪2,760/yr) 100% Marginal Deductibility (Reg. 2B(c)(1))
-  // ==========================================================================
   {
     const mob = input.mobile;
     const planGross = Math.max(0, (mob?.monthlyCellularPlanGrossIls ?? 0) * 12);
@@ -1701,7 +1519,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const annualGainIls = r0(itBtlSaved + (alreadyClaimed > 0 ? 0 : domesticPurchaseVatNow));
     const triggered = eAnnualForIt > 0 && annualGainIls > 50;
 
-    allPlays.push({
+    pushPlay({
       id: "il-mobile-230-saturation",
       playNumber: 9,
       pillar: "il_lifestyle_deductions",
@@ -1744,21 +1562,10 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
       },
       statutes: ["Income Tax Regulations (Deduction of Certain Expenses) Reg. 2B(c)(1)–(2)", "VAT Regulations Reg. 18(b)(2) (66.67% Mixed Input VAT)"],
       sources: [
-        {
-          label: "Income Tax Regulations (Deduction of Certain Expenses) — Reg. 2B(c) Mobile Phone",
-          statute: "Reg. 2B(c)(1)",
-          url: "https://he.wikisource.org/wiki/תקנות_מס_הכנסה_(ניכוי_הוצאות_מסויימות)",
-        },
-        {
-          label: "Israeli VAT Regulations — Reg. 18(b)(2)",
-          statute: "VAT Reg. 18(b)(2)",
-          url: "https://he.wikisource.org/wiki/תקנות_מס_ערך_מוסף",
-        },
+        src("Income Tax Regulations (Deduction of Certain Expenses) — Reg. 2B(c) Mobile Phone", "Reg. 2B(c)(1)", URLS.dedRegs),
+        src("Israeli VAT Regulations — Reg. 18(b)(2)", "VAT Reg. 18(b)(2)", URLS.vatRegs),
       ],
       annualGainIls,
-      annualGainUsd: r2(annualGainIls / fx),
-      oneTimeRecoveryIls: 0,
-      longTermCompoundedGainIls: r0(annualGainIls * ((1.07 ** 5 - 1) / 0.07)),
       metrics: {
         consolidatedMobileCostIls: calc.annualCostIls,
         disallowedPrivateCapIls: calc.disallowedPrivateIls,
@@ -1769,9 +1576,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 10: Overseas Conference / Trade Show Per-Diem Hotel-Waiver Arbitrage (Reg. 2(2))
-  // ==========================================================================
   {
     const trips = input.overseasTrips ?? [];
     const evals = trips.map((t) => ({ trip: t, res: evaluateOverseasPerDiemWaiver(t, R) }));
@@ -1785,7 +1590,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const triggered = trips.length > 0 && totalOptimalUsd > 0;
 
     const firstWaiver = waiverTrips[0];
-    allPlays.push({
+    pushPlay({
       id: "il-overseas-perdiem-hotel-waiver",
       playNumber: 10,
       pillar: "il_lifestyle_deductions",
@@ -1834,21 +1639,10 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
       },
       statutes: ["Income Tax Regulations (Deduction of Certain Expenses) Reg. 2(2) (Overseas Travel & +25% Country List)", "ITO §§17 & 31"],
       sources: [
-        {
-          label: "Income Tax Regulations (Deduction of Certain Expenses) — Reg. 2(2) Foreign Travel",
-          statute: "Reg. 2(2)",
-          url: "https://he.wikisource.org/wiki/תקנות_מס_הכנסה_(ניכוי_הוצאות_מסויימות)",
-        },
-        {
-          label: "2026 Official Israeli Overseas Business Travel USD Caps Schedule",
-          statute: "ITA 2026 USD Travel Table",
-          url: "https://hr.technion.ac.il/wp-content/uploads/2026/02/הוצאות-מוכרות-בנסיעה-לחול-2026.pdf",
-        },
+        src("Income Tax Regulations (Deduction of Certain Expenses) — Reg. 2(2) Foreign Travel", "Reg. 2(2)", URLS.dedRegs),
+        src("2026 Official Israeli Overseas Business Travel USD Caps Schedule", "ITA 2026 USD Travel Table", "https://hr.technion.ac.il/wp-content/uploads/2026/02/הוצאות-מוכרות-בנסיעה-לחול-2026.pdf"),
       ],
       annualGainIls,
-      annualGainUsd: r2(annualGainIls / fx),
-      oneTimeRecoveryIls: 0,
-      longTermCompoundedGainIls: r0(annualGainIls * ((1.07 ** 5 - 1) / 0.07)),
       metrics: {
         tripsEvaluated: trips.length,
         hotelWaiverTripsCount: waiverTrips.length,
@@ -1859,9 +1653,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 11: E-Bike / Rav-Kav (100% / 15% Depr + 66.7% VAT) vs Class L3 Scooter vs Private Car
-  // ==========================================================================
   {
     const mobMode = input.mobility;
     const carPurchaseGross = Math.max(0, mobMode?.vehiclePurchaseGrossIls ?? 0);
@@ -1898,7 +1690,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     }
     const triggered = Boolean(mobMode) && (annualGainIls > 50 || (mobMode?.currentMode === "private-car" && !hasOdometer));
 
-    allPlays.push({
+    pushPlay({
       id: "il-mobility-ebike-l3-car",
       playNumber: 11,
       pillar: "il_lifestyle_deductions",
@@ -1951,21 +1743,10 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
         "ITO §§17, 21, 32(1)",
       ],
       sources: [
-        {
-          label: "Income Tax Regulations (Deduction of Vehicle Expenses) — M1 45% vs L3 25% & Reg. 6 Odometer",
-          statute: "Vehicle Regs 1995",
-          url: "https://he.wikisource.org/wiki/תקנות_מס_הכנסה_(ניכוי_הוצאות_רכב)",
-        },
-        {
-          label: "Israeli VAT Regulations — Reg. 14 Private Car Purchase Bar & Reg. 18(b)(2)",
-          statute: "VAT Regs. 14, 18",
-          url: "https://he.wikisource.org/wiki/תקנות_מס_ערך_מוסף",
-        },
+        src("Income Tax Regulations (Deduction of Vehicle Expenses) — M1 45% vs L3 25% & Reg. 6 Odometer", "Vehicle Regs 1995", "https://he.wikisource.org/wiki/תקנות_מס_הכנסה_(ניכוי_הוצאות_רכב)"),
+        src("Israeli VAT Regulations — Reg. 14 Private Car Purchase Bar & Reg. 18(b)(2)", "VAT Regs. 14, 18", URLS.vatRegs),
       ],
       annualGainIls,
-      annualGainUsd: r2(annualGainIls / fx),
-      oneTimeRecoveryIls: 0,
-      longTermCompoundedGainIls: r0(annualGainIls * ((1.07 ** 5 - 1) / 0.07)),
       metrics: {
         carDeductibleIls: r0(carItDeductible),
         l3PurchaseVatRecoveredIls: r0(l3PurchaseVat),
@@ -1976,9 +1757,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 12: Keren Hishtalmut ₪20,566/yr Forever-0%-CGT Wrapper + ₪83,641 Gemel vs. Blocking Voluntary Pension Lockup Below ₪112,191!
-  // ==========================================================================
   {
     const profit = baseLiability.business;
     const insideZeroTaxShield = baseLiability.taxable <= zeroTaxCeilingIls && baseLiability.incomeTax === 0;
@@ -1990,18 +1769,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const maxDedKhNow = R.khDeductPct * Math.min(profit, R.khIncomeCapIls);
     const addDedKh = Math.max(0, maxDedKhNow - Math.min(currentKh, maxDedKhNow));
 
-    const withFullKhLiab = computeIlLiability(
-      {
-        domesticTurnoverIls: input.books.domesticTurnoverIls,
-        domesticExpensesIls: input.books.bookedSection17ExpensesIls,
-        foreignAttributedIls: foreignIls,
-        zair: effectiveZairActive,
-        points: totalPoints,
-        pensionIls: insideZeroTaxShield ? mandatoryPensionFloorIls : currentPension,
-        khDeductionIls: khDedBooked + addDedKh,
-      },
-      R,
-    );
+    const withFullKhLiab = liab({ pensionIls: insideZeroTaxShield ? mandatoryPensionFloorIls : currentPension, khDeductionIls: khDedBooked + addDedKh });
     const immediateTaxSavedByKhIls = Math.max(0, r0(baseLiability.total - withFullKhLiab.total));
 
     const singleCohort20YrCgtSavedIls = khRoomTo20566Ils * ((1 + 0.09) ** 20 - 1) * 0.25;
@@ -2017,7 +1785,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     );
     const triggered = profit > 0 && (khRoomTo20566Ils > 100 || excessVoluntaryPensionLockedIls > 100);
 
-    allPlays.push({
+    pushPlay({
       id: "il-soldier-kh-forever-0cgt-vs-pension",
       playNumber: 12,
       pillar: "soldier_wrappers_grants",
@@ -2071,24 +1839,11 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
         "Supervision of Financial Services (Provident Funds) Law — Kupat Gemel LeHashka'a (₪83,641 Cap)",
       ],
       sources: [
-        {
-          label: "KolZchut — Self-Employed Keren Hishtalmut (₪20,566 0%-CGT Ceiling & Jan 31 Seniority)",
-          statute: "ITO §§9(16B), 17(5A)",
-          url: "https://www.kolzchut.org.il/he/%D7%A7%D7%A8%D7%9F_%D7%94%D7%A9%D7%AA%D7%9C%D7%9E%D7%95%D7%AA_%D7%9C%D7%A2%D7%95%D7%91%D7%93_%D7%A2%D7%A6%D7%9E%D7%90%D7%99",
-        },
-        {
-          label: "KolZchut — Kupat Gemel LeHashka'a (Liquid Tax-Deferred Investment Wrapper)",
-          statute: "Provident Funds Law Am. 15",
-          url: "https://www.kolzchut.org.il/he/%D7%A7%D7%95%D7%A4%D7%AA_%D7%92%D7%9E%D7%9C_%D7%9C%D7%94%D7%A9%D7%A7%D7%A2%D7%94",
-        },
-        {
-          label: "Israeli Income Tax Ordinance — §§9(16B), 39A, 45A, 47",
-          statute: "ITO §§9(16B), 39A",
-          url: "https://he.wikisource.org/wiki/פקודת_מס_הכנסה",
-        },
+        src("KolZchut — Self-Employed Keren Hishtalmut (₪20,566 0%-CGT Ceiling & Jan 31 Seniority)", "ITO §§9(16B), 17(5A)", "https://www.kolzchut.org.il/he/%D7%A7%D7%A8%D7%9F_%D7%94%D7%A9%D7%AA%D7%9C%D7%9E%D7%95%D7%AA_%D7%9C%D7%A2%D7%95%D7%91%D7%93_%D7%A2%D7%A6%D7%9E%D7%90%D7%99"),
+        src("KolZchut — Kupat Gemel LeHashka'a (Liquid Tax-Deferred Investment Wrapper)", "Provident Funds Law Am. 15", "https://www.kolzchut.org.il/he/%D7%A7%D7%95%D7%A4%D7%AA_%D7%92%D7%9E%D7%9C_%D7%9C%D7%94%D7%A9%D7%A7%D7%A2%D7%94"),
+        src("Israeli Income Tax Ordinance — §§9(16B), 39A, 45A, 47", "ITO §§9(16B), 39A", URLS.ito),
       ],
       annualGainIls,
-      annualGainUsd: r2(annualGainIls / fx),
       oneTimeRecoveryIls: r0(excessVoluntaryPensionLockedIls),
       longTermCompoundedGainIls,
       metrics: {
@@ -2103,9 +1858,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 13: Expiring 0%-Bracket December Cash-Timing Flip & Form 1324 §205A 5-Year CPI-Linked FTC Carryforward
-  // ==========================================================================
   {
     const timing = input.yearEndTiming;
     const taxableNow = baseLiability.taxable;
@@ -2139,7 +1892,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
       ftcAtRiskIfForm1324OmittedIls > 20;
 
     const modePull = taxableNow <= zeroTaxCeilingIls;
-    allPlays.push({
+    pushPlay({
       id: "il-december-cash-flip-1324-ftc",
       playNumber: 13,
       pillar: "soldier_wrappers_grants",
@@ -2194,19 +1947,10 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
         "ITO §47A (Dec 31 Cash-Basis Bituach Leumi Deduction)",
       ],
       sources: [
-        {
-          label: "Israeli Income Tax Ordinance — §§39A, 47A, 204, 205A",
-          statute: "ITO §§39A, 205A",
-          url: "https://he.wikisource.org/wiki/פקודת_מס_הכנסה",
-        },
-        {
-          label: "US–Israel Tax Treaty Article 26 — Relief from Double Taxation (FTC)",
-          statute: "US–IL Treaty Art. 26",
-          url: "https://www.irs.gov/pub/irs-trty/israel.pdf",
-        },
+        src("Israeli Income Tax Ordinance — §§39A, 47A, 204, 205A", "ITO §§39A, 205A", URLS.ito),
+        src("US–Israel Tax Treaty Article 26 — Relief from Double Taxation (FTC)", "US–IL Treaty Art. 26", URLS.usIlTreaty),
       ],
       annualGainIls,
-      annualGainUsd: r2(annualGainIls / fx),
       oneTimeRecoveryIls,
       longTermCompoundedGainIls: r0(oneTimeRecoveryIls * 1.15 + annualGainIls * 2),
       metrics: {
@@ -2220,9 +1964,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     });
   }
 
-  // ==========================================================================
   // PLAY 14: IIA Tnufa 80% up to ₪200,000 Solo Grant + ~$100.9k Israeli 12% Preferred Tech Ltd Crossover (Blocking US C-Corp IRC §174 Trap!)
-  // ==========================================================================
   {
     const ge = input.grantsAndEntity;
     const hasDeepTech = ge?.hasNovelDeepTechRd ?? true;
@@ -2266,7 +2008,7 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
     const oneTimeRecoveryIls = tnufaGrantIls;
     const triggered = tnufaEligible || abovePreferredTechCrossover || Boolean(ge?.consideringUsCCorpElection);
 
-    allPlays.push({
+    pushPlay({
       id: "il-tnufa-grant-preferred-tech-ltd-vs-174",
       playNumber: 14,
       pillar: "soldier_wrappers_grants",
@@ -2314,24 +2056,11 @@ export function evaluateMoneySauce(input: MoneySauceInput): MoneySauceReport {
         "ITO §§1 (Management & Control) & 75B1 (Foreign Occupational Company)",
       ],
       sources: [
-        {
-          label: "Israel Innovation Authority — Ideation (Tnufa) Incentive Program (80% up to ₪200,000)",
-          statute: "IIA Track 7A (Tnufa)",
-          url: "https://innovationisrael.org.il/en/programs/ideation-tnufa-incentive-program/",
-        },
-        {
-          label: "Law for the Encouragement of Capital Investments (מפעל טכנולוגי מועדף 12%)",
-          statute: "Capital Investments Law §51",
-          url: "https://he.wikisource.org/wiki/%D7%97%D7%95%D7%A7_%D7%9C%D7%A2%D7%99%D7%93%D7%95%D7%93_%D7%94%D7%A9%D7%A7%D7%A2%D7%95%D7%AA_%D7%94%D7%95%D7%9F",
-        },
-        {
-          label: "26 U.S. Code § 174 — 15-Year Amortization of Foreign Research & Experimental Expenditures",
-          statute: "IRC §174",
-          url: "https://www.law.cornell.edu/uscode/text/26/174",
-        },
+        src("Israel Innovation Authority — Ideation (Tnufa) Incentive Program (80% up to ₪200,000)", "IIA Track 7A (Tnufa)", "https://innovationisrael.org.il/en/programs/ideation-tnufa-incentive-program/"),
+        src("Law for the Encouragement of Capital Investments (מפעל טכנולוגי מועדף 12%)", "Capital Investments Law §51", "https://he.wikisource.org/wiki/%D7%97%D7%95%D7%A7_%D7%9C%D7%A2%D7%99%D7%93%D7%95%D7%93_%D7%94%D7%A9%D7%A7%D7%A2%D7%95%D7%AA_%D7%94%D7%95%D7%9F"),
+        src("26 U.S. Code § 174 — 15-Year Amortization of Foreign Research & Experimental Expenditures", "IRC §174", "https://www.law.cornell.edu/uscode/text/26/174"),
       ],
       annualGainIls,
-      annualGainUsd: r2(annualGainIls / fx),
       oneTimeRecoveryIls,
       longTermCompoundedGainIls: r0(oneTimeRecoveryIls + annualGainIls * ((1.08 ** 5 - 1) / 0.08)),
       metrics: {

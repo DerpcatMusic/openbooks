@@ -8,7 +8,6 @@ import {
   blBaseAnalytical,
   blBaseOf,
   buildForm150,
-  checkContractorWithholding,
   checkForeignEntityIsraeliB2CVatRisk,
   checkOsekPaturCeiling,
   computeForeignLlcBituachLeumi,
@@ -821,72 +820,10 @@ describe("Spec 5: VAT Law §60 B2C nexus, Israel Invoice allocation numbers & PC
 });
 
 // ============================================================================
-// 6. CONTRACTOR WITHHOLDING TAX & FORM 856 (ITO §§164, 166, 32A)
+// 6. FORM 856 DEADLINE
 // ============================================================================
-describe("Spec 6: Domestic contractor withholding certificates & Form 856 compliance", () => {
-  const validId = "515036697";
-
-  it("validates exemption/bookkeeping certificate expiration dates, 20%/30% statutory fallback rates, §32A disallowance risk, and Form 856", () => {
-    const payments = [
-      // 1. Valid exemption cert on payment date -> 0% required
-      { id: "p1", vendorId: "yuval", vendorName: "Yuval Studio", date: "2026-03-15", grossAmount: 11_800, vatAmount: 1_800, taxWithheld: 0 },
-      // 2. Same vendor AFTER exemption cert expired on 2026-03-31, while bookkeeping cert is still valid -> 20% required on gross (₪11,800 * 20% = ₪2,360)
-      { id: "p2", vendorId: "yuval", vendorName: "Yuval Studio", date: "2026-04-10", grossAmount: 11_800, vatAmount: 1_800, taxWithheld: 0 },
-      // 3. Uncertified freelancer (missing both certs) -> 30% required on gross (₪5,000 * 30% = ₪1,500), ₪500 withheld -> ₪1,000 shortfall
-      { id: "p3", vendorId: "freelancer-x", date: "2026-05-01", grossAmount: 5_000, taxWithheld: 500 },
-      // 4. Vendor with valid 5% reduced certificate and full 5% withheld -> OK
-      { id: "p4", vendorId: "video-ed", date: "2026-06-01", grossAmount: 10_000, taxWithheld: 500 },
-    ];
-
-    const certs = [
-      {
-        vendorId: "yuval",
-        vatId: validId,
-        withholdingExempt: true,
-        withholdingValidUntil: "2026-03-31",
-        bookkeepingValid: true,
-        bookkeepingValidUntil: "2026-12-31",
-      },
-      {
-        vendorId: "video-ed",
-        vatId: validId,
-        withholdingRatePct: 5,
-        withholdingValidUntil: "2026-12-31",
-        bookkeepingValid: true,
-        bookkeepingValidUntil: "2026-12-31",
-      },
-    ];
-
-    const rep = checkContractorWithholding(payments, certs);
-
-    expect(rep.payments[0]?.withholdingCertStatus).toBe("valid_exempt");
-    expect(rep.payments[0]?.requiredWithholding).toBe(0);
-    expect(rep.payments[0]?.shortfall).toBe(0);
-
-    expect(rep.payments[1]?.withholdingCertStatus).toBe("expired_withholding_cert");
-    expect(rep.payments[1]?.bookkeepingCertStatus).toBe("valid");
-    expect(rep.payments[1]?.applicableRatePct).toBe(20);
-    expect(rep.payments[1]?.requiredWithholding).toBe(2_360);
-    expect(rep.payments[1]?.expenseDisallowanceRisk32A).toBe(true);
-
-    expect(rep.payments[2]?.withholdingCertStatus).toBe("missing_withholding_cert");
-    expect(rep.payments[2]?.bookkeepingCertStatus).toBe("missing");
-    expect(rep.payments[2]?.applicableRatePct).toBe(30);
-    expect(rep.payments[2]?.requiredWithholding).toBe(1_500);
-    expect(rep.payments[2]?.shortfall).toBe(1_000);
-
-    expect(rep.payments[3]?.withholdingCertStatus).toBe("valid_reduced");
-    expect(rep.payments[3]?.requiredWithholding).toBe(500);
-    expect(rep.payments[3]?.shortfall).toBe(0);
-
-    expect(rep.totalRequiredWithholding).toBe(2_360 + 1_500 + 500);
-    expect(rep.totalActualWithheld).toBe(1_000);
-    expect(rep.totalShortfall).toBe(3_360);
-    expect(rep.form856Required).toBe(true);
-    expect(rep.hasSection32ADisallowanceRisk).toBe(true);
-    expect(rep.vendorsMissingOrExpiredCerts).toEqual(["yuval", "freelancer-x"]);
-
-    // Verify deadlines.ts includes Form 856 when withholding856 fact is set
+describe("Spec 6: Form 856 deadline", () => {
+  it("includes Form 856 when withholding856 fact is set", () => {
     const dls = ilDeadlines(2026, { businessType: "osek-murshe", withholding856: true });
     expect(dls.some((d) => d.form === "856")).toBe(true);
   });

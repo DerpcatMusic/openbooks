@@ -15,6 +15,7 @@ import type { Txn } from "@openbooks/schema";
 import type { AgingSource } from "./accrual.ts";
 import { autoLink } from "./autolink.ts";
 import { plOf, pl } from "./reports.ts";
+import { round2 as r2 } from "./py.ts";
 
 export type Basis = "cash" | "accrual";
 export const AR_ACCOUNT = "ar:accounts-receivable";
@@ -22,7 +23,6 @@ export const AP_ACCOUNT = "ap:accounts-payable";
 export const isReceivable = (c: string) => c.startsWith("ar:");
 export const isPayable = (c: string) => c.startsWith("ap:");
 
-const r2 = (n: number) => Math.round(n * 100) / 100 + 0; // + 0: never -0
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 
 export interface AccrualOptions {

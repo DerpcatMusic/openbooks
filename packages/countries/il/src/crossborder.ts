@@ -5,6 +5,7 @@
 import {
   deductions,
   group,
+  round2 as r2,
   type CrossBorder,
   type DeductionResult,
   type EntityYear,
@@ -216,7 +217,6 @@ export interface RecharacterizedForeignExpenses {
   readonly missingFx: readonly { readonly currency: string; readonly date: string }[];
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * Re-evaluate a foreign transparent LLC's expense transactions under Israeli ITO §§17, 31 & 32 regulations

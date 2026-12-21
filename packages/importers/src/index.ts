@@ -12,4 +12,3 @@ export { csvDecode, csvTable, csvSig, csvDate, money, csvRows, mappedCsv, csvPre
 export * from "./connectors/index.ts";
 export * from "./fx/boi.ts";
 export * from "./readers/assets.ts";
-export * from "./readers/ibkr-flex.ts";

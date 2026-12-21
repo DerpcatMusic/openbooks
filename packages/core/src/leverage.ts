@@ -41,7 +41,7 @@ export type Lever =
   | { id: "transfer-routes"; yearly: number; fees: number; routes: RouteCost[]; best: RouteCost }
   | { id: "year-end"; yearly: 0; headroom: number; used: number };
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
+import { round2 as r2 } from "./py.ts";
 const routeOf = (j: LeverJourney) => [j.legs[0]!.out.account, ...j.legs.map((l) => l.in.account)].join(" → ");
 
 export function levers(inp: LeverInput): Lever[] {

@@ -3,9 +3,10 @@
 // FinCEN BOI Domestic Exemption (31 CFR §1010.380 Interim Final Rule),
 // Domestic-LLC Foreign-Account FBAR Trap Detector (31 CFR §1010.350),
 // and U.S. State Sales Tax Economic Nexus Monitor (Wayfair).
+import { round2 } from "@openbooks/core";
 import { dueOn } from "./dates.ts";
 
-export const round2 = (n: number) => Math.round(n * 100) / 100;
+export { round2 };
 
 function addCalendarDays(isoDate: string, days: number): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);

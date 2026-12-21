@@ -2,6 +2,7 @@
 // "Cash" is every bank account that is not a credit card (the same as the Cash card); a card purchase is not cash out until the card is paid.
 import type { Txn } from "@openbooks/schema";
 import { inPeriod, inSide, isCard, isFlow, pl, plOf, priorPeriod, type Period } from "./reports.ts";
+import { round2 as r2 } from "./py.ts";
 
 /** Converter returning units of target base currency per 1 unit of `currency` on `date` (YYYY-MM-DD). */
 export type InsightFx = (date: string, currency: string) => number;
@@ -18,7 +19,6 @@ export type InsightRow = Pick<Txn, "date" | "amount" | "category" | "account"> &
   baseAmount?: number | undefined;
 };
 
-const r2 = (n: number) => Math.round(n * 100) / 100 + 0;
 const cash = (ts: readonly InsightRow[]) => ts.filter((t) => !isCard(t.account));
 
 function resolveFxOptions(fxOrOpts?: InsightFx | InsightCurrencyOptions): { fx?: InsightFx; baseCurrency?: string } {

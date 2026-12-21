@@ -40,6 +40,44 @@ describe("One Zero", () => {
     same("sync-all", onezeroJson(file("onezero-sync.json"), ctx({ import: "all" })));
     expect(py["sync"]!.uidAmounts.slice(0, 2)).toEqual(["300", "300.0"]);
   });
+  it("sync JSON: preserves memo, extracts TransferLink tokens, keeps debits <= cut (PDFs are credit-only), and anchors balance across all rows", () => {
+    const uetr = "123e4567-e89b-42d3-a456-426614174000";
+    const payload = JSON.stringify({
+      source: "onezero",
+      accounts: [
+        {
+          accountNumber: "9",
+          balance: 4050,
+          txns: [
+            { identifier: "old-cr", date: "2025-03-15T00:00:00", chargedAmount: 1000, description: "PDF covered credit" },
+            { identifier: "old-dr", date: "2025-03-20T00:00:00", chargedAmount: -200, description: "Pre-cut debit (not in PDF)" },
+            {
+              identifier: "oz-1",
+              date: "2025-04-02T00:00:00",
+              chargedAmount: 3500,
+              description: "Wise transfer in",
+              memo: "TRANSFER-88 OB-2025-42",
+              rawTransaction: { endToEndId: uetr },
+            },
+            { identifier: "oz-2", date: "2025-04-03T00:00:00", chargedAmount: -250, description: "Cloud" },
+          ],
+        },
+      ],
+    });
+    const out = onezeroJson({ name: "oz.json", bytes: new TextEncoder().encode(payload), text: payload }, ctx({ import: "all" }));
+    expect(out.rows.map((r) => r.key)).toEqual(["old-dr", "oz-1", "oz-2"]); // old-cr skipped (<= PDF cut); old-dr kept (PDFs only import credits)
+    expect(out.rows[1]!.memo).toBe("TRANSFER-88 OB-2025-42");
+    expect(out.rows[1]!.link).toEqual({
+      ref: "OB-2025-42",
+      partnerRef: "OB-2025-42",
+      transferId: "TRANSFER-88",
+      uetr,
+      descriptor: "WISE",
+    });
+    expect(out.checks).toEqual([
+      { file: "oz.json", label: "One Zero", period: ["2025-03-15", "2025-04-03"], parsed: 4050, total: 4050, balance: true },
+    ]);
+  });
   it.skipIf(spawnSync("pdftotext", ["-v"]).error !== undefined)("runs pdftotext -layout on the bytes", () => {
     const pdf = minimalPdf("Hello One Zero"),
       dir = mkdtempSync(join(tmpdir(), "ob-oz-"));
