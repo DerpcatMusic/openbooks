@@ -2,7 +2,7 @@
 // (OPENFRMT) file, and immutable filing transmission receipts. Built by a factory so they share tools.ts's entity/ledger helpers.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { deductions, dueInYear, filingRows, fxOf, readFilings, zip, type CountryPack, type DeductionInput } from "@openbooks/core";
+import { deductions, dueInYear, filingRows, fxOf, readFilings, todayIso, zip, type CountryPack, type DeductionInput } from "@openbooks/core";
 import {
   ilFacts,
   ilSettings,
@@ -17,6 +17,7 @@ import {
   type InvoiceDoc,
 } from "@openbooks/country-il";
 import type { EntityMeta, Txn } from "@openbooks/schema";
+import type { Books } from "@openbooks/storage";
 import { Effect, Schema } from "effect";
 import { ratesFor } from "./money.ts";
 import { defineTool, ToolError, type Tool } from "./registry.ts";
@@ -26,15 +27,15 @@ type Entity = { id: string; meta: EntityMeta };
 type Pack = { type: string; pack: CountryPack };
 /** What tools.ts hands over. */
 export interface Helpers {
-  entityOf: (args: { entity?: string | undefined }, ctx: { entity: string | undefined }) => Effect.Effect<Entity, ToolError, never>;
-  ledgerOf: (e: Entity) => Effect.Effect<Txn[], ToolError, never>;
-  docOf: <A>(e: Entity, name: string, fallback: A) => Effect.Effect<A, ToolError, never>;
+  entityOf: (args: { entity?: string | undefined }, ctx: { entity: string | undefined }) => Effect.Effect<Entity, ToolError, Books>;
+  ledgerOf: (e: Entity) => Effect.Effect<readonly Txn[], ToolError, Books>;
+  docOf: <A>(e: Entity, name: string, fallback: A) => Effect.Effect<A, ToolError, Books>;
   /** The deduction engine's input for the entity-year. */
-  dedCtx: (e: Entity, y: number) => Effect.Effect<{ inp: DeductionInput }, ToolError, never>;
+  dedCtx: (e: Entity, y: number) => Effect.Effect<{ inp: DeductionInput }, ToolError, Books>;
   packFor: (m: EntityMeta, y: number) => Pack | undefined;
   /** The person's foreign holdings in year y (Form 150) and whether osek zair is closed to them. */
-  holdingsOf: (y: number) => Effect.Effect<{ foreignHoldings: number; zairExcluded: boolean }, never, never>;
-  home: Effect.Effect<string, never, never>;
+  holdingsOf: (y: number) => Effect.Effect<{ foreignHoldings: number; zairExcluded: boolean }, ToolError, Books>;
+  home: Effect.Effect<string, never, Books>;
   input: typeof toolInput;
   label: (account: string) => string;
 }
@@ -64,7 +65,6 @@ const YEAR = I.check(Schema.isBetween({ minimum: 1990, maximum: 2100 }));
 const DATE = S.check(Schema.isPattern(/^\d{4}-\d{2}-\d{2}$/u)).annotate({ description: "YYYY-MM-DD" });
 const MONTH = S.check(Schema.isPattern(/^\d{4}-(0[1-9]|1[0-2])$/u)).annotate({ description: "YYYY-MM" });
 const nullable = <T extends Schema.Top>(s: T) => Schema.NullOr(s);
-const today = () => new Date().toLocaleDateString("sv");
 
 export function filingTools(h: Helpers): Tool[] {
   type Held = Readonly<Record<number, { foreignHoldings: number; zairExcluded: boolean }>>;
@@ -113,7 +113,7 @@ export function filingTools(h: Helpers): Tool[] {
           return yield* fail(`${e.id} has no filing calendar: its business type is not set or its country has none. Set the business type in the app.`);
         const held = { [year - 1]: yield* h.holdingsOf(year - 1), [year]: yield* h.holdingsOf(year) };
         const doc = readFilings(yield* h.docOf<unknown>(e, "filings", null)),
-          now = today(),
+          now = todayIso(),
           rows = filingRows(dueInYear(p.pack, year, factsOf(doc.settings, p.pack, e, held)), doc, now).filter((r) => !a.upcomingOnly || r.status !== "done");
         const count = (s: string) => rows.filter((r) => r.status === s).length;
         return {
@@ -232,7 +232,7 @@ export function filingTools(h: Helpers): Tool[] {
         const d = yield* ilData(e, +a.to.slice(0, 4));
         if (!d.settings.vatId) return yield* fail("Set the business's licensed-dealer / company number first (Filings > settings in the app).");
         const now = new Date(),
-          g = now.toLocaleDateString("sv"),
+          g = todayIso(now),
           time = now.toLocaleTimeString("sv").slice(0, 5);
         const rows = d.txns
           .filter((t) => t.date >= a.from && t.date <= a.to)
@@ -245,7 +245,7 @@ export function filingTools(h: Helpers): Tool[] {
           generated: { date: g, time },
           primaryId: Array.from(crypto.getRandomValues(new Uint8Array(15)), (b) => b % 10).join(""),
           currency: e.meta.currency ?? "ILS",
-          docs: uniformDocs(d.invoices as never, d.customers, (i) => ((i as { method?: string }).method === "ביט" ? "other" : "transfer")),
+          docs: uniformDocs(d.invoices, d.customers, (i) => ((i as { method?: string }).method === "ביט" ? "other" : "transfer")),
           rows,
           accountName: h.label,
         });

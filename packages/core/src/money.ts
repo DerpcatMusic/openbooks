@@ -156,7 +156,7 @@ const nextIncrementedBytes = (bytes: Uint8Array<ArrayBuffer>): Uint8Array<ArrayB
 };
 
 const encodeBase32 = (value: bigint, length: number): string => {
-  const out = new Array<string>(length);
+  const out = Array.from<string>({ length });
   let v = value;
   for (let i = length - 1; i >= 0; i--) {
     out[i] = CROCKFORD[Number(v & 31n)]!;

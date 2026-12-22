@@ -47,6 +47,9 @@ export interface State {
 /** Docs with their own endpoints (or their own field in the state), left out of state.docs. */
 export const RESERVED = new Set(["form", "profile", "overrides", "rules"]);
 
+/** Docs that generic doc-write endpoints must refuse (superset of RESERVED including immutable filing receipts). */
+export const RESERVED_DOC_WRITES = new Set([...RESERVED, "filing_receipts", "filing-receipts"]);
+
 /** connectors.status(e): the non-secret view of each connection. A vault-sealed row counts as connected. */
 export function connections(db: Database, e: string): Connection[] {
   const rows = db.query<{ provider: string; value: string }, [string]>("select provider, value from secret where entity = ?").all(e);

@@ -40,32 +40,41 @@ export function parseStatements(
   ctx: Omit<ReadContext, "siblingPdfPeriods">,
 ) {
   let pdfPeriods: (readonly [string, string])[] | undefined; // books.py re-parses the PDFs for every One Zero sync file; once per ingest here
+  const cache = new Map<string, { ok: true; out: ReturnType<Read> } | { ok: false }>();
+  const parseOne = (f: { name: string; get: () => StatementFile }): { ok: true; out: ReturnType<Read> } | { ok: false } => {
+    const hit = cache.get(f.name);
+    if (hit) return hit;
+    let res: { ok: true; out: ReturnType<Read> } | { ok: false };
+    try {
+      res = { ok: true, out: read(f.get(), full) };
+    } catch {
+      res = { ok: false };
+    }
+    cache.set(f.name, res);
+    return res;
+  };
   const full: ReadContext = {
     ...ctx,
     siblingPdfPeriods: () =>
       (pdfPeriods ??= files
         .filter((f) => f.name.endsWith(".pdf")) // books.py: glob("*.pdf"), case-sensitive
         .flatMap((f) => {
-          try {
-            return read(f.get(), full).checks.map((c) => c.period);
-          } catch {
-            return [];
-          }
+          const res = parseOne(f);
+          return res.ok ? res.out.checks.map((c) => c.period) : [];
         })),
   };
   const txns: ParsedTxn[] = [];
   const stmts: ParsedStatement[] = [];
   const seen = new Set<string>(),
     books = currencyOf(ctx.meta);
-  for (const { name: f, get } of files) {
-    let out: ReturnType<Read>;
-    try {
-      out = read(get(), full);
-    } catch {
-      stmts.push([e, f, sig(f), "[]", 0]); // not a statement we know: listed, never breaks the books
+  for (const f of files) {
+    const res = parseOne(f);
+    if (!res.ok) {
+      stmts.push([e, f.name, sig(f.name), "[]", 0]); // not a statement we know: listed, never breaks the books
       continue;
     }
-    stmts.push([e, f, sig(f), JSON.stringify(out.checks), 1]);
+    const { out } = res;
+    stmts.push([e, f.name, sig(f.name), JSON.stringify(out.checks), 1]);
     for (const r of out.rows) {
       const id = uid(r, out.uidAmount(r));
       if (seen.has(id)) continue; // overlapping statements count once

@@ -2,7 +2,7 @@
 // recorded mempool.space + Ethereum JSON-RPC + Yahoo/CoinGecko payloads only — no live network calls.
 import { describe, expect, test } from "vite-plus/test";
 import type { AssetAccount } from "@openbooks/schema";
-import { createCryptoService, parseCoinGeckoPrices, parseEthBalanceRpc, parseMempoolAddress, parseYahooSpotPrice } from "./crypto.ts";
+import { createCryptoService, parseCoinGeckoPrices, parseEthBalanceRpc, parseMempoolAddress, parseYahooSpotPrice } from "./wallets.ts";
 
 const BTC_ADDR = "bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh";
 const ETH_ADDR = "0x742d35Cc6634C0532925a3b844Bc454e4438f44e";
