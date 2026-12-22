@@ -15,9 +15,11 @@ import { splitId, splitOf } from "./splits.ts";
  * Mercury Credit). Classified automatically as `transfer:internal` when no manual override or user rule applies,
  * preventing credit-card payments from ever duplicating card expenses or cluttering the uncategorized queue.
  */
-export function isAutoCardPayoff(t: Pick<StoredTxn, "source" | "account" | "amount" | "desc" | "memo" | "kind">): boolean {
+export function isAutoCardPayoff(t: Pick<StoredTxn, "source" | "account" | "amount" | "desc" | "memo" | "kind">, cardAccounts?: readonly string[]): boolean {
   if (t.source !== "mercury") return false;
-  if (t.kind === "creditCardPayment" || t.kind === "internalTransfer") return true;
+  if (t.kind === "internalTransfer") return true;
+  if (cardAccounts !== undefined && !cardAccounts.some((a) => /mercury/i.test(a) && isCard(a))) return false;
+  if (t.kind === "creditCardPayment") return true;
   const text = `${t.desc ?? ""} ${t.memo ?? ""}`;
   if (isCard(t.account) && t.amount > 0 && /\b(credit card payment|autopay|payment thank you|mercury checking)\b/i.test(text)) return true;
   if (!isCard(t.account) && t.amount < 0 && /\b(mercury credit|credit card payment)\b/i.test(text)) return true;
@@ -29,10 +31,10 @@ export function isAutoCardPayoff(t: Pick<StoredTxn, "source" | "account" | "amou
  * issuer whose card account is in the same books is the card bill being paid: the card's own charges are the spending.
  */
 const ISSUERS: readonly { bank: RegExp; card: RegExp }[] = [
-  { bank: /מקס איט|\bmax it\b|לאומי ?קארד|leumi ?card/i, card: /^max\b|leumi ?card/i },
+  { bank: /מקס איט|(?:^|\s)מקס(?:\s|$)|\bmax it\b|לאומי ?קארד|leumi ?card/i, card: /^max\b|leumi ?card/i },
   { bank: /ישראכרט|isracard/i, card: /isracard/i },
   { bank: /אמריקן אקספרס|american express|\bamex\b/i, card: /amex|american express/i },
-  { bank: /כרטיסי אשראי לישראל|(^|[\s-])כ\.?א\.?ל([\s-]|$)|visa ?cal|\bcal\b/i, card: /visa ?cal|^cal\b/i },
+  { bank: /כרטיסי אשראי לישראל|(^|[\s-])כ\.?א\.?ל([\s-]|$)|(?:^|\s)ויזה(?:\s|$)|visa ?cal|\bcal\b/i, card: /visa ?cal|^cal\b/i },
   { bank: /דיינרס|diners/i, card: /diners/i },
 ];
 /** Card bills paid from a bank account in these books whose card account is also here (see ISSUERS). */
@@ -50,6 +52,8 @@ export interface LedgerExtras {
   coa?: Coa | undefined;
   /** The books' entries start date: stored transactions and journal entries dated before it are left out. */
   from?: string | null | undefined;
+  /** This entity's id, used to keep full `entity/id` keys when checking `transfers.rejected`. */
+  entity?: string | undefined;
   /** doc "transfers": a rejected pair is never filed as a transfer automatically. */
   transfers?: { rejected?: readonly { out: string; in: string }[] } | undefined;
   /** The close date: rows on or before it keep the ledger account they had (nothing is filed automatically there). */
@@ -102,7 +106,7 @@ export function ledger(
     const manual = overrides[t.id];
     if (manual !== undefined) out.push({ ...row, category: manual, why: "manual" });
     else if (hit.account) out.push({ ...row, category: hit.account, why: hit.why });
-    else if (isAutoCardPayoff(t) || isCardBill(t, cards)) out.push({ ...row, category: "transfer:internal", why: "auto-transfer" });
+    else if (isAutoCardPayoff(t, cards) || isCardBill(t, cards)) out.push({ ...row, category: "transfer:internal", why: "auto-transfer" });
     else out.push({ ...row, category: "ask", why: "" });
   }
   autoPairs(out, extra);
@@ -133,10 +137,14 @@ export function ledger(
  * ponytail: exact amounts only; a fee-sized difference within one business stays for the Transfers review.
  */
 function autoPairs(rows: Txn[], extra: LedgerExtras) {
-  // a rejected pair is stored as "entity/id": within one entity's books the ids alone tell the pair
-  const id = (ref: string) => ref.slice(ref.indexOf("/") + 1);
   const close = extra.close || "",
-    no = new Set((extra.transfers?.rejected ?? []).map((p) => `${id(p.out)}|${id(p.in)}`));
+    entity = extra.entity,
+    rawRejected = extra.transfers?.rejected ?? [],
+    rejectedKeys = new Set(rawRejected.map((p) => `${p.out}|${p.in}`)),
+    // Legacy callers without `extra.entity` fall back to stripping the `entity/` prefix.
+    strippedRejected = entity ? null : new Set(rawRejected.map((p) => `${p.out.slice(p.out.indexOf("/") + 1)}|${p.in.slice(p.in.indexOf("/") + 1)}`));
+  const isRejected = (outId: string, inId: string) =>
+    entity ? rejectedKeys.has(`${entity}/${outId}|${entity}/${inId}`) || rejectedKeys.has(`${outId}|${inId}`) : strippedRejected!.has(`${outId}|${inId}`);
   const open = rows.filter((r) => r.category === "ask" && r.date > close && r.amount !== 0);
   const ins = open.filter((r) => r.amount > 0),
     used = new Set<string>();
@@ -150,7 +158,7 @@ function autoPairs(rows: Txn[], extra: LedgerExtras) {
       }
   pairs.sort((a, b) => a[2] - b[2] || a[0].date.localeCompare(b[0].date) || a[0].id.localeCompare(b[0].id));
   for (const [o, i] of pairs) {
-    if (used.has(o.id) || used.has(i.id) || no.has(`${o.id}|${i.id}`)) continue;
+    if (used.has(o.id) || used.has(i.id) || isRejected(o.id, i.id)) continue;
     used.add(o.id).add(i.id);
   }
   for (const r of rows) if (used.has(r.id)) Object.assign(r, { category: "transfer:internal", why: "auto-transfer" });

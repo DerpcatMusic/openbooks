@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { allocateHamiltonMinorUnits, buildProvenanceMemoToken, traceCrossRailProvenance } from "./provenance.ts";
+import { allocateHamiltonMinorUnits, buildProvenanceMemoToken, currencyScale, traceCrossRailProvenance } from "./provenance.ts";
 import { suggestTransfers, type TransferRow } from "./transfers.ts";
 
 describe("Cross-Rail Transaction Provenance & Hamilton Minor-Unit Attribution", () => {
@@ -152,5 +152,32 @@ describe("Cross-Rail Transaction Provenance & Hamilton Minor-Unit Attribution", 
     expect(out.reduce((s, x) => s + x.landedMinor, 0)).toBe(10001);
     expect(out.reduce((s, x) => s + x.bridgeFeeAllocatedMinor, 0)).toBe(250);
     expect(buildProvenanceMemoToken("2026-06-04", "pol_po_1")).toMatch(/^OB-260604-[A-Z0-9]{4}$/);
+  });
+
+  it("flags missing FX explicitly instead of pretending 100% retention and scales ISO 4217 minor units", () => {
+    expect(currencyScale("JPY")).toBe(1);
+    expect(currencyScale("KRW")).toBe(1);
+    expect(currencyScale("KWD")).toBe(1000);
+    expect(currencyScale("USD")).toBe(100);
+
+    const rows: TransferRow[] = [
+      { entity: "llc", id: "o1", date: "2026-06-01", amount: -100, currency: "USD", account: "Mercury", desc: "Wire", category: "ask" },
+      { entity: "jp", id: "i1", date: "2026-06-02", amount: 15000, currency: "JPY", account: "JP Bank", desc: "Wire in", category: "ask" },
+    ];
+    // Confirmed pair with no FX rate available must NOT claim retentionPct: 100.
+    const noFx = traceCrossRailProvenance(rows, [{ confirmed: [{ out: "llc/o1", in: "jp/i1" }] }]);
+    expect(noFx).toHaveLength(1);
+    expect(noFx[0]).toMatchObject({ missingFx: true, retentionPct: 0, totalImpliedLeakageInDest: 0 });
+
+    // With FX rate present, JPY uses 0-decimal scaling (scale=1) for landedMinor allocation.
+    const batchItems = new Map([["llc/o1", [{ id: "ord1", label: "Order", grossMinor: 10000, feeMinor: 0 }]]]);
+    const withFx = traceCrossRailProvenance(rows, [{ confirmed: [{ out: "llc/o1", in: "jp/i1" }] }], {
+      convert: (amt, from, to) => (from === "USD" && to === "JPY" ? amt * 152 : null),
+      batchItemsByPayoutRowRef: batchItems,
+    });
+    expect(withFx[0]?.missingFx).toBeUndefined();
+    expect(withFx[0]?.totalImpliedLeakageInDest).toBe(200);
+    expect(withFx[0]?.allocations?.[0]?.landedMinor).toBe(15000);
+    expect(withFx[0]?.allocations?.[0]?.bridgeFeeAllocatedMinor).toBe(200);
   });
 });

@@ -2,6 +2,7 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { pdftotext } from "@openbooks/importers";
 import { ls, pySorted, pySuffix } from "./db.ts";
 import { KINDS, parseStatements, type Read, type ReadContext, type StatementFile } from "./parse.ts";
 
@@ -13,10 +14,9 @@ export const sigOf = (f: string) => {
   return `${s.mtimeNs}:${s.size}`;
 };
 
-function pdftotext(path: string): string | undefined {
+function safePdfText(bytes: Uint8Array): string | undefined {
   try {
-    const p = Bun.spawnSync(["pdftotext", "-layout", path, "-"]);
-    return p.exitCode === 0 ? p.stdout.toString() : undefined;
+    return pdftotext(bytes);
   } catch {
     return undefined; // no poppler: the reader fails and the PDF is listed unreadable, like books.py
   }
@@ -24,7 +24,7 @@ function pdftotext(path: string): string | undefined {
 
 const load = (path: string, name: string): StatementFile => {
   const bytes = readFileSync(path);
-  return pySuffix(name).toLowerCase() === ".pdf" ? { name, bytes, text: pdftotext(path) } : { name, bytes };
+  return pySuffix(name).toLowerCase() === ".pdf" ? { name, bytes, text: safePdfText(bytes) } : { name, bytes };
 };
 
 /** What one ingest did, for the audit log: rows added/removed per statement file, and what the close date kept out. */

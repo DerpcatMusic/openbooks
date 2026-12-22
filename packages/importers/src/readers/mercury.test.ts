@@ -36,6 +36,7 @@ const DUMP = JSON.stringify({
       mercuryCategory: "Interest",
     },
     { id: "t3", amount: -50, kind: "debitCardTransaction", accountId: "a1", createdAt: "2025-01-05T00:00:00Z", status: "failed" },
+    { id: "t-pend", amount: -25, kind: "debitCardTransaction", accountId: "a1", createdAt: "2025-01-06T00:00:00Z", status: "pending" },
     { id: "t4", amount: 12, kind: "x", accountId: "zz", createdAt: "2025-01-04T00:00:00Z" },
   ],
 }).replace('"amount":12,', '"amount":12.0,'); // a float literal: Python hashes "12.0"
@@ -61,7 +62,7 @@ describe("mercuryJson", () => {
     expect(rows.map((r) => [r.date, r.desc, r.memo, r.account, r.page, uidAmount(r), uid(r)])).toEqual([
       ["2025-01-03", "Client", "WIRE IN inv 7", "Checking", 1, "1000", "8b8d17af14f4"],
       ["2025-01-31", "Interest", "Interest", "Checking", 2, "0.25", "9d719bb87c85"],
-      ["2025-01-04", "", "", "Mercury", 4, "12.0", "6047f8a2c778"],
+      ["2025-01-04", "", "", "Mercury", 5, "12.0", "6047f8a2c778"],
     ]);
     expect(checks).toEqual([
       { file: "mercury.json", label: "Checking", period: ["2025-01-03", "2025-01-31"], parsed: 1000.25, total: 1000.25, balance: true },
@@ -144,11 +145,12 @@ describe("mercuryCsv", () => {
     ]);
     expect(rows.map((r) => uid(r))).toEqual(["200e837a7651", "6f17178373b6"]);
   });
-  it("emits TransferLink on mercuryCsv rows matching partnerRef, descriptor, or UETR", () => {
+  it("emits TransferLink on mercuryCsv rows matching partnerRef, descriptor, or explicitly labeled UETR (and ignores bare UUIDv4)", () => {
     const uetr = "123e4567-e89b-42d3-a456-426614174000";
-    const csv = `Date (UTC),Description,Amount,Status,Source Account,Reference,Bank Description,Mercury Category,Timestamp\n03-10-2025,Wise Transfer,-500.00,Sent,Mercury Checking ••1234,OB-2025-9,WIRE ${uetr},,\n`;
+    const csv = `Date (UTC),Description,Amount,Status,Source Account,Reference,Bank Description,Mercury Category,Timestamp\n03-10-2025,Wise Transfer,-500.00,Sent,Mercury Checking ••1234,OB-2025-9,UETR: ${uetr},,\n03-11-2025,Wire,-250.00,Sent,Mercury Checking ••1234,,WIRE ${uetr},,\n`;
     const { rows } = mercuryCsv({ name: "m.csv", bytes: enc(csv) });
     expect(rows[0]!.link).toEqual({ ref: "OB-2025-9", partnerRef: "OB-2025-9", uetr, descriptor: "WISE" });
+    expect(rows[1]!.link?.uetr).toBeUndefined();
   });
   it("is strict UTF-8 like Python's open()", () => expect(() => mercuryCsv({ name: "m.csv", bytes: Uint8Array.of(0x44, 0xff) })).toThrow());
 });

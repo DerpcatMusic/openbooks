@@ -7,7 +7,21 @@ import path from "node:path";
 import { Effect, Layer } from "effect";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { read } from "../read.ts";
-import { ConnectionStore, ConnectionVault, Scraper, connect, disconnect, handle, mercurySync, scrape, status, sync } from "./index.ts";
+import {
+  ConnectionStore,
+  ConnectionVault,
+  Scraper,
+  classifyNeedsYou,
+  connect,
+  disconnect,
+  handle,
+  mercurySync,
+  onezeroSync,
+  scrape,
+  scraperSync,
+  status,
+  sync,
+} from "./index.ts";
 import type { Conn, ScrapeCmd, ScrapeResult } from "./index.ts";
 import { run } from "./scrape.ts";
 
@@ -353,6 +367,113 @@ describe("Mercury", () => {
     down = true;
     expect(await go(sync("t", "mercury"), s.layer, Scraper.direct)).toEqual({ error: "Mercury API 500 on /accounts" });
     expect(s.rows().mercury!.lastError).toBe("Mercury API 500 on /accounts");
+  });
+
+  it("sets redirect:'error' on Mercury fetch and fails sync on transient /credit 500", async () => {
+    const s = memStore();
+    let seenRedirect: RequestRedirect | undefined;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init: RequestInit) => {
+        seenRedirect = init.redirect;
+        const p = new URL(input).pathname.replace("/api/v1", "");
+        if (p === "/accounts") return new Response(JSON.stringify({ accounts: [{ id: "A", accountNumber: "1111" }] }), { status: 200 });
+        if (p === "/credit") return new Response("{}", { status: 500 });
+        return new Response(JSON.stringify({ transactions: [] }), { status: 200 });
+      }),
+    );
+    expect(await go(connect("t", { provider: "mercury", token: "tok-secret" }), s.layer, Scraper.direct)).toEqual({
+      error: "Mercury API 500 on /credit",
+    });
+    expect(seenRedirect).toBe("error");
+  });
+});
+
+describe("One Zero retention & Cloudflare classification", () => {
+  it("keeps float literals, scopes cut per account, and differentiates installments in retention sig", async () => {
+    fs.mkdirSync(path.join(dir, "inbox"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "inbox", "onezero-sync.json"),
+      '{"source":"onezero","accounts":[{"accountNumber":"A","txns":[{"identifier":"old-f","date":"2024-01-01T00:00:00Z","chargedAmount":-20.0,"description":"Float"},{"identifier":"inst-1","date":"2024-02-01T00:00:00Z","chargedAmount":-10,"description":"Laptop","installments":{"number":1,"total":3}}]},{"accountNumber":"B","txns":[{"identifier":"b-old","date":"2025-05-01T00:00:00Z","chargedAmount":5,"description":"B old"}]}]}',
+    );
+    const f = fakeScraper(() => ({
+      success: true,
+      name: "One Zero",
+      accounts: [
+        {
+          accountNumber: "A",
+          txns: [
+            { identifier: "inst-1", date: "2024-02-01T00:00:00Z", chargedAmount: -10, description: "Laptop", installments: { number: 2, total: 3 } },
+            { identifier: "a-new", date: "2025-06-01T00:00:00Z", chargedAmount: 100, description: "A new" },
+          ],
+        },
+        {
+          accountNumber: "B",
+          txns: [{ identifier: "b-new", date: "2025-06-01T00:00:00Z", chargedAmount: 20, description: "B new" }],
+        },
+      ],
+    }));
+    await Effect.runPromise(onezeroSync(dir, { email: "a@b.c", password: "pw", otpLongTermToken: "tok" }).pipe(Effect.provide(f.layer)));
+    const raw = fs.readFileSync(path.join(dir, "inbox", "onezero-sync.json"), "utf8");
+    expect(raw).toContain('"chargedAmount": -20.0');
+    const parsed = JSON.parse(raw) as { accounts: { accountNumber: string; txns: { identifier: string; installments?: { number: number } }[] }[] };
+    const acctA = parsed.accounts.find((a) => a.accountNumber === "A")!;
+    expect(acctA.txns.map((t) => t.identifier)).toEqual(["old-f", "inst-1", "a-new"]);
+    const acctB = parsed.accounts.find((a) => a.accountNumber === "B")!;
+    expect(acctB.txns.map((t) => t.identifier)).toEqual(["b-old", "b-new"]);
+
+    // Verify scraperSync retention sig distinguishes installment numbers sharing the same purchase date/id/amount/description
+    put("max-sync.json", {
+      source: "scraper",
+      companyId: "max",
+      accounts: [
+        {
+          accountNumber: "55",
+          txns: [T({ identifier: "i9", date: day(400), chargedAmount: -100, description: "Laptop", installments: { number: 1, total: 6 } })],
+        },
+      ],
+    });
+    const mf = fakeScraper(() => ({
+      success: true,
+      name: "Max",
+      accounts: [
+        {
+          accountNumber: "55",
+          txns: [T({ identifier: "i9", date: day(400), chargedAmount: -100, description: "Laptop", installments: { number: 2, total: 6 } })],
+        },
+      ],
+    }));
+    await Effect.runPromise(scraperSync(dir, "max", { username: "u", password: "p" }, "max-sync.json").pipe(Effect.provide(mf.layer)));
+    const maxTxns = inbox("max-sync.json").accounts[0].txns as { installments: { number: number } }[];
+    expect(maxTxns.map((t) => t.installments.number)).toEqual([1, 2]);
+  });
+
+  it("classifies One Zero Cloudflare HTML blocks as blocked so autosync stops retrying", () => {
+    expect(classifyNeedsYou("One Zero's mobile API returned an HTML/Cloudflare block instead of JSON", "onezero")).toEqual({
+      reason: "blocked",
+      action: "reconnect",
+    });
+  });
+
+  it("serializes concurrent sync and disconnect for the same entity so disconnected banks are never resurrected", async () => {
+    const s = memStore();
+    s.set({ leumi: { secret: { username: "u", password: "p" }, accounts: [] } });
+    const f = {
+      layer: Layer.succeed(Scraper)({
+        run: () => Effect.promise(() => new Promise<ScrapeResult>((resolve) => setTimeout(() => resolve({ success: true, name: "Leumi", accounts: [] }), 40))),
+      }),
+    };
+    const [syncRes, discRes] = await Promise.all([
+      go(sync("t", "leumi"), s.layer, f.layer),
+      new Promise((resolve) =>
+        setTimeout(() => {
+          void go(disconnect("t", "leumi"), s.layer, f.layer).then(resolve);
+        }, 5),
+      ),
+    ]);
+    expect(syncRes).toEqual({});
+    expect(discRes).toEqual({});
+    expect(s.rows().leumi).toBeUndefined();
   });
 });
 

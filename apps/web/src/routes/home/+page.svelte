@@ -511,19 +511,52 @@
               <ul class="mt-3 max-h-80 divide-y divide-line overflow-y-auto">
                 {#each mergedFlow.transfers.journeys.slice(0, 8) as j (j.legs[0]!.out.ref)}
                   {@const open = j.legs.some((l) => !l.confirmed)}
+                  {@const firstOut = j.legs[0]!.out}
+                  {@const lastIn = j.legs.at(-1)!.in}
+                  {@const codes = [...new Set(j.legs.map((l) => l.code).filter(Boolean))]}
+                  {@const fxLeg = j.legs.find((l) => l.rate && l.out.currency !== l.in.currency)}
+                  {@const feeLeg = j.legs.find((l) => l.nativeFee && l.nativeFee > 0)}
                   <li class="py-2.5 text-[13px]">
-                    <div class="flex items-center justify-between gap-2">
-                      <span class="text-sub num">{mdy(j.legs[0]!.out.date)}</span>
-                      <Money value={j.legs[0]!.out.native} currency={j.legs[0]!.out.currency} cents={false} class="font-medium text-ink" />
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-sub num">{mdy(firstOut.date)}{lastIn.date !== firstOut.date ? ` → ${mdy(lastIn.date)}` : ""}</span>
+                      <span class="flex items-center gap-1.5 font-medium text-ink">
+                        <Money value={Math.abs(firstOut.native)} currency={firstOut.currency} cents={true} />
+                        {#if lastIn.currency !== firstOut.currency || Math.abs(lastIn.native - Math.abs(firstOut.native)) > 0.01}
+                          <span class="text-sub">→</span>
+                          <Money value={Math.abs(lastIn.native)} currency={lastIn.currency} cents={true} />
+                        {/if}
+                      </span>
                     </div>
                     <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-[12px] text-sub">
-                      <span>{entFlag(j.legs[0]!.out.entity)} <bdi>{j.legs[0]!.out.account}</bdi></span>
-                      <span>→</span>
-                      <span>{entFlag(j.legs.at(-1)!.in.entity)} <bdi>{j.legs.at(-1)!.in.account}</bdi></span>
+                      {#each j.legs as leg, idx (leg.out.ref + leg.in.ref)}
+                        {#if idx === 0}<span>{entFlag(leg.out.entity)} <bdi>{leg.out.account}</bdi></span>{/if}
+                        <span>→</span>
+                        <span>{entFlag(leg.in.entity)} <bdi>{leg.in.account}</bdi></span>
+                      {/each}
                       {#if open}
                         <button type="button" class="ms-auto font-medium text-accent-ink hover:underline" disabled={settling} onclick={() => settle([j], "confirmed")}>{t("charts.merged.confirm")}</button>
                       {/if}
                     </div>
+                    {#if codes.length || fxLeg || feeLeg || j.fee > 0 || (j.fxSpread !== undefined && Math.abs(j.fxSpread) >= 0.01)}
+                      <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-sub num">
+                        {#each codes as code (code)}
+                          <span class="rounded bg-fill px-1.5 py-0.5 font-mono text-ink-2" dir="ltr">{code}</span>
+                        {/each}
+                        {#if fxLeg}
+                          <span dir="ltr">1 {fxLeg.out.currency} = {fxLeg.rate?.toFixed(4)} {fxLeg.in.currency}</span>
+                        {/if}
+                        {#if feeLeg && feeLeg.nativeFee}
+                          <span>Fee: {moneyText(feeLeg.nativeFee, feeLeg.feeCurrency ?? mergedCur, true)}</span>
+                        {:else if j.fee > 0}
+                          <span>Fee: {moneyText(j.fee, mergedCur, true)}</span>
+                        {/if}
+                        {#if j.fxSpread !== undefined && Math.abs(j.fxSpread) >= 0.01}
+                          <span class={j.fxSpread < 0 ? "text-good" : "text-sub"}>
+                            FX {j.fxSpread < 0 ? "+" : "−"}{moneyText(Math.abs(j.fxSpread), mergedCur, true)}
+                          </span>
+                        {/if}
+                      </div>
+                    {/if}
                   </li>
                 {/each}
               </ul>

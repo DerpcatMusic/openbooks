@@ -27,8 +27,8 @@ export const TYPES: Readonly<Record<string, PlLine | null>> = {
 export const group = (c: string) => (c || "ask").split(":")[0]!;
 export const plOf = (c: string): PlLine | null => TYPES[group(c)] ?? null;
 export const isBiz = (c: string) => plOf(c) === "revenue";
-/** A card account by its name: "credit"/"card", or an Israeli card issuer's scraped account ("Max ••1234", "Visa Cal ••…", "Isracard ••…"). */
-export const isCard = (account: string) => /credit|card|^max\b|visa ?cal|isracard|\bamex\b|american express|diners|כרטיס|אשראי/i.test(account);
+/** A card account by its name: "credit"/"card", or an Israeli card issuer's scraped account ("Max ••1234", "Cal ••1234", "Visa Cal ••…", "Isracard ••…"). */
+export const isCard = (account: string) => /credit|card|^max\b|visa ?cal|^cal\b|isracard|\bamex\b|american express|diners|כרטיס|אשראי/i.test(account);
 
 const sum = (ts: readonly Row[]) => ts.reduce((a, t) => a + baseOf(t), 0);
 

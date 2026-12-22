@@ -5,6 +5,7 @@ import { pyRound } from "@openbooks/core";
 import { pyFloatStr } from "../uid.ts";
 import { round2 } from "./csv.ts";
 import { parseStatementJson, pyFloat, pyS, pyWords, type ReaderFile, type ReaderOut } from "./onezero.ts";
+import { extractTextLink, structuredUetr } from "./ref-extract.ts";
 
 const ISO = /^(\d{4})-?(\d\d)-?(\d\d)(?:.(\d\d)(?::?(\d\d)(?::?(\d\d)(?:[.,](\d+))?)?)?(?:([+-])(\d\d)(?::?(\d\d)(?::?(\d\d)(?:[.,]\d+)?)?)?)?)?$/u;
 const jerusalem = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Jerusalem", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -37,10 +38,11 @@ const float = (v: unknown): number => {
   throw new TypeError(`float() argument must be a string or a real number, not '${v === null ? "NoneType" : typeof v}'`);
 };
 
-/** "₪" and "NIS" are shekels; anything else must already be an ISO 4217 code. */
+const CUR_SYMBOL: Record<string, string> = { "₪": "ILS", NIS: "ILS", $: "USD", "€": "EUR", "£": "GBP" };
+/** Common currency symbols / "NIS" -> ISO 4217 code; anything else must already be an ISO 4217 code. */
 const isoCurrency = (c: unknown) => {
   const s = typeof c === "string" ? c.trim().toUpperCase() : "";
-  return s === "₪" || s === "NIS" ? "ILS" : /^[A-Z]{3}$/.test(s) ? s : undefined;
+  return CUR_SYMBOL[s] ?? (/^[A-Z]{3}$/.test(s) ? s : undefined);
 };
 
 /**
@@ -64,13 +66,15 @@ export function scraperJson(file: ReaderFile): ReaderOut {
       if (t.status === "pending") continue;
       const inst = t.installments && Object.keys(t.installments).length ? t.installments : null;
       if (!inst && !("date" in t)) throw new Error("KeyError: 'date'");
-      const date = localDay(inst ? t.processedDate : t.date),
+      const date = localDay((inst && t.processedDate) || t.date),
         amt = pyRound(float(t.chargedAmount)),
         desc = pyWords(pyS(t.description || "", isInt(t, "description")));
       const memo: string[] = [t.memo || ""];
-      if (inst) memo.push(`installment ${pyS(inst.number, isInt(inst, "number"))}/${pyS(inst.total, isInt(inst, "total"))}`);
+      if (inst && inst.number != null) memo.push(`installment ${pyS(inst.number, isInt(inst, "number"))}/${pyS(inst.total, isInt(inst, "total"))}`);
       const oc = t.originalCurrency;
-      if (oc && !["ILS", "₪", t.chargedCurrency || "ILS"].includes(oc)) memo.push(`${pyS(t.originalAmount, isInt(t, "originalAmount"))} ${pyS(oc)}`);
+      const ocIso = isoCurrency(oc);
+      const chargedIso = isoCurrency(t.chargedCurrency) ?? "ILS";
+      if (oc && ocIso !== chargedIso) memo.push(`${pyS(t.originalAmount, isInt(t, "originalAmount"))} ${pyS(oc)}`);
       if (typeof t.exchangeRate === "number" && Number.isFinite(t.exchangeRate) && t.exchangeRate > 0 && !/\brate=/.test(memo.join(" "))) {
         memo.push(`rate=${t.exchangeRate}`);
       }
@@ -85,17 +89,13 @@ export function scraperJson(file: ReaderFile): ReaderOut {
       const no = inst && "number" in inst ? pyS(inst.number, isInt(inst, "number")) : "";
       const cur = isoCurrency(t.chargedCurrency) ?? isoCurrency(a.currency);
       const memoStr = memo.filter(Boolean).join(" ");
-      const rawText = t.rawTransaction ? JSON.stringify(t.rawTransaction) : "";
-      const tokenScan = /\b(OB-[A-Za-z0-9-]+|TRANSFER-\d+)\b/i.exec(`${desc} ${memoStr} ${rawText}`);
-      const uetrScan = /\b([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\b/i.exec(rawText);
+      const rawObj = t.rawTransaction && typeof t.rawTransaction === "object" ? (t.rawTransaction as Record<string, unknown>) : null;
+      const rawUetr = structuredUetr(t.uetr) ?? structuredUetr(rawObj?.uetr);
+      const textLink = src !== "scraper:wise" && !/^wise charges for\b/i.test(desc) ? extractTextLink(desc, memoStr) : undefined;
       const autoLink = Schema.is(TransferLink)(t.link)
         ? t.link
-        : src !== "scraper:wise" && !/^wise charges for\b/i.test(desc) && (tokenScan || uetrScan)
-          ? {
-              ...(tokenScan ? { ref: tokenScan[1]!.toUpperCase(), partnerRef: tokenScan[1]!.toUpperCase() } : {}),
-              ...(tokenScan && tokenScan[1]!.toUpperCase().startsWith("TRANSFER-") ? { transferId: tokenScan[1]!.toUpperCase() } : {}),
-              ...(uetrScan ? { uetr: uetrScan[1]!.toLowerCase() } : {}),
-            }
+        : textLink || rawUetr
+          ? { ...textLink, ...(rawUetr && !textLink?.uetr ? { uetr: rawUetr } : {}) }
           : undefined;
       rows.push({
         ...(cur && cur !== "ILS" ? { currency: cur } : {}),
@@ -114,16 +114,18 @@ export function scraperJson(file: ReaderFile): ReaderOut {
     // the bank's balance is as of the sync: books and bank agree when the rows since the account began add up to it
     // (a bank that only shows the last year leaves the opening balance as the difference)
     if (typeof a.balance === "number" && Number.isFinite(a.balance)) {
-      const mine = rows.slice(from),
-        dates = mine.map((r) => r.date).sort();
-      checks.push({
-        file: file.name,
-        label: acct,
-        period: [dates[0] ?? synced, synced > (dates.at(-1) ?? "") ? synced : (dates.at(-1) ?? "")],
-        parsed: round2(mine.reduce((s, r) => s + r.amount, 0)),
-        total: a.balance,
-        balance: true,
-      });
+      const mine = rows.slice(from);
+      if (mine.length > 0 || a.balance !== 0) {
+        const dates = mine.map((r) => r.date).sort();
+        checks.push({
+          file: file.name,
+          label: acct,
+          period: [dates[0] ?? synced, synced > (dates.at(-1) ?? "") ? synced : (dates.at(-1) ?? "")],
+          parsed: round2(mine.reduce((s, r) => s + r.amount, 0)),
+          total: a.balance,
+          balance: true,
+        });
+      }
     }
   }
   return { rows, checks };

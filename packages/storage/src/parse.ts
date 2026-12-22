@@ -20,7 +20,7 @@ export type Read = (
   ctx: ReadContext,
 ) => { rows: readonly StatementRow[]; checks: readonly StatementCheck[]; uidAmount: (r: StatementRow) => string };
 
-export const KINDS = [".pdf", ".csv", ".json"];
+export const KINDS = [".pdf", ".csv", ".tsv", ".json"];
 
 /** uid = first 12 hex of sha1("source|date|amount|desc|key"), amount as Python's str(). */
 export const uid = (r: StatementRow, amount: string) => sha1Hex(`${r.source}|${r.date}|${amount}|${r.desc}|${r.key}`).slice(0, 12);

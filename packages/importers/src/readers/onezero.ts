@@ -3,8 +3,11 @@
 import type { EntityMeta, StatementCheck, StatementRow } from "@openbooks/schema";
 import { pyRound } from "@openbooks/core";
 import { intAmount, parseJson, pyFloatStr, uidAmount } from "../uid.ts";
-import { pyFloat as csvPyFloat } from "./csv.ts";
-import { extractTextLink } from "./ref-extract.ts";
+import { pyFloat as csvPyFloat, pyStrip } from "./csv.ts";
+import { extractTextLink, structuredUetr } from "./ref-extract.ts";
+import { localDay } from "./scraper.ts";
+
+export { pyStrip };
 
 export type ReaderFile = { name: string; bytes: Uint8Array; text?: string };
 export type ReaderOut = { rows: StatementRow[]; checks: StatementCheck[] };
@@ -12,10 +15,10 @@ export type ReaderOut = { rows: StatementRow[]; checks: StatementCheck[] };
 /** Python's str.isspace() set: `\s` in its `re`, and what str.split()/str.strip() cut on (JS `\s` differs: \x1c-\x1f, \x85, the BOM). */
 export const PYWS = "\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000";
 const wsRun = new RegExp(`[${PYWS}]+`);
-const edges = new RegExp(`^[${PYWS}]+|[${PYWS}]+$`, "g");
+const BIDI = /[\u200E\u200F\u202A-\u202E\u2066-\u2069]/g;
+const stripBidi = (s: string) => s.replace(BIDI, "");
 /** " ".join(s.split()) */
 export const pyWords = (s: string): string => s.split(wsRun).filter(Boolean).join(" ");
-export const pyStrip = (s: string): string => s.replace(edges, "");
 
 /** Python float(s) for a str: throws where Python raises ValueError (JS Number("") would be 0, Number("0x1") 1). */
 export function pyFloat(s: string): number {
@@ -77,7 +80,7 @@ const dates = (l: string) => [...l.matchAll(DATE)].map(iso);
 
 /** One Zero PDF → credits (with page numbers), reconciled against the PDF's own total. `file.text` = pdftotext output if the caller already ran it. */
 export function onezeroPdf(file: ReaderFile): ReaderOut {
-  const text = (file.text ?? pdftotext(file.bytes)).replace(/[‪-‮‎‏]/g, "");
+  const text = stripBidi(file.text ?? pdftotext(file.bytes));
   const lines = text.split("\n"); // not a line-break split that would eat the \f page breaks
   const rows: StatementRow[] = [];
   let page = 1;
@@ -115,16 +118,26 @@ export function onezeroJson(file: ReaderFile, ctx: { meta: EntityMeta; siblingPd
   const rows: StatementRow[] = [];
   const checks: StatementCheck[] = [];
   for (const a of data.accounts) {
-    const allTxns = a.txns ?? [];
+    const allTxns = (a.txns ?? []).filter((t: { status?: string }) => t.status !== "pending");
+    const dupes = new Map<string, number>();
     for (const t of allTxns) {
-      const date: string = t.date.slice(0, 10),
+      const date: string = localDay(t.date),
         amt: number = t.chargedAmount;
       // PDFs only import credits (never debits), so keep credits strictly after `cut` and all debits when `import === "all"`.
       if ((amt > 0 && date > cut) || (amt < 0 && ctx.meta.import === "all")) {
-        const desc: string = t.description ?? "";
-        const memo: string = typeof t.memo === "string" ? t.memo.trim() : "";
-        const rawText = t.rawTransaction ? JSON.stringify(t.rawTransaction) : "";
-        const link = extractTextLink(desc, memo, rawText);
+        const desc: string = stripBidi(t.description ?? "");
+        const memo: string = typeof t.memo === "string" ? stripBidi(t.memo).trim() : "";
+        const rawObj = t.rawTransaction && typeof t.rawTransaction === "object" ? (t.rawTransaction as Record<string, unknown>) : null;
+        const rawUetr = structuredUetr(t.uetr) ?? structuredUetr(rawObj?.uetr);
+        const textLink = extractTextLink(desc, memo);
+        const link = textLink || rawUetr ? { ...textLink, ...(rawUetr && !textLink?.uetr ? { uetr: rawUetr } : {}) } : undefined;
+        let k = "identifier" in t && t.identifier !== null && t.identifier !== undefined ? pyS(t.identifier, isInt(t, "identifier")) : "";
+        if (!k) {
+          const dk = `${date}|${pyFloatStr(amt)}|${desc}`,
+            n = (dupes.get(dk) ?? -1) + 1;
+          dupes.set(dk, n);
+          k = `${dk}|${n}`;
+        }
         const r: StatementRow = {
           date,
           amount: amt,
@@ -134,7 +147,7 @@ export function onezeroJson(file: ReaderFile, ctx: { meta: EntityMeta; siblingPd
           account: "One Zero",
           file: file.name,
           page: rows.length + 1,
-          key: "identifier" in t ? pyS(t.identifier, isInt(t, "identifier")) : "",
+          key: k,
           ...(link ? { link } : {}),
         };
         rows.push(intAmount(r, t, "chargedAmount"));
@@ -143,7 +156,7 @@ export function onezeroJson(file: ReaderFile, ctx: { meta: EntityMeta; siblingPd
     // When full-bank import ("all") is enabled and One Zero returned a live balance, emit a balance anchor
     // summing every row of the account (including PDF-covered rows <= cut) so it matches a.balance without drift.
     if (ctx.meta.import === "all" && typeof a.balance === "number" && Number.isFinite(a.balance) && allTxns.length > 0) {
-      const allDates = allTxns.map((t: { date: string }) => t.date.slice(0, 10)).sort();
+      const allDates = allTxns.map((t: { date: string }) => localDay(t.date)).sort();
       const allParsed = pyRound(allTxns.reduce((s: number, t: { chargedAmount: number }) => s + t.chargedAmount, 0));
       checks.push({
         file: file.name,

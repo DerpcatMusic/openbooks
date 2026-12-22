@@ -35,13 +35,28 @@ describe("One Zero", () => {
   it("fails without the credits total", () => {
     expect(() => onezeroPdf({ name: "x.pdf", bytes: new Uint8Array(), text: "01/03/2025 - 31/03/2025\n" })).toThrow();
   });
-  it("sync JSON: after the last PDF, credits only unless import=all; integer literals hash as ints", () => {
-    same("sync", onezeroJson(file("onezero-sync.json"), ctx()));
-    same("sync-all", onezeroJson(file("onezero-sync.json"), ctx({ import: "all" })));
+  it("sync JSON: after the last PDF, credits only unless import=all; integer literals hash as ints; missing/null ids get tie-breaker keys", () => {
+    const normalizeExpected = (name: string) => ({
+      ...py[name]!,
+      rows: (py[name]!.rows as Record<string, unknown>[]).map((r) =>
+        r.key === "None" ? { ...r, key: "2025-05-02|12.5||0" } : r.key === "" ? { ...r, key: "2025-05-02|100.0|exp|0" } : r,
+      ),
+    });
+    for (const [name, meta] of [
+      ["sync", {}],
+      ["sync-all", { import: "all" }],
+    ] as const) {
+      const out = onezeroJson(file("onezero-sync.json"), ctx(meta));
+      const exp = normalizeExpected(name);
+      expect(out.rows.map(({ currency: _, ...r }) => r)).toEqual(exp.rows);
+      expect(out.checks).toEqual(exp.checks);
+      expect(out.rows.map((r) => uidAmount(r as never))).toEqual(exp.uidAmounts);
+    }
     expect(py["sync"]!.uidAmounts.slice(0, 2)).toEqual(["300", "300.0"]);
   });
-  it("sync JSON: preserves memo, extracts TransferLink tokens, keeps debits <= cut (PDFs are credit-only), and anchors balance across all rows", () => {
+  it("sync JSON: uses Asia/Jerusalem localDay, skips pending rows, normalizes bidi marks, and requires labeled/structured UETR", () => {
     const uetr = "123e4567-e89b-42d3-a456-426614174000";
+    const randomUuid = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
     const payload = JSON.stringify({
       source: "onezero",
       accounts: [
@@ -51,13 +66,16 @@ describe("One Zero", () => {
           txns: [
             { identifier: "old-cr", date: "2025-03-15T00:00:00", chargedAmount: 1000, description: "PDF covered credit" },
             { identifier: "old-dr", date: "2025-03-20T00:00:00", chargedAmount: -200, description: "Pre-cut debit (not in PDF)" },
+            // 2025-03-31T21:00:00Z is 2025-04-01 00:00 IDT (must survive cut="2025-03-31")
+            { identifier: "midnight-il", date: "2025-03-31T21:00:00Z", chargedAmount: 50, description: "\u2066Midnight\u2069" },
+            { identifier: "pend-1", status: "pending", date: "2025-04-04T00:00:00Z", chargedAmount: 999, description: "Pending hold" },
             {
               identifier: "oz-1",
               date: "2025-04-02T00:00:00",
               chargedAmount: 3500,
               description: "Wise transfer in",
-              memo: "TRANSFER-88 OB-2025-42",
-              rawTransaction: { endToEndId: uetr },
+              memo: `TRANSFER-88 OB-2025-42`,
+              rawTransaction: { id: randomUuid, uetr },
             },
             { identifier: "oz-2", date: "2025-04-03T00:00:00", chargedAmount: -250, description: "Cloud" },
           ],
@@ -65,16 +83,32 @@ describe("One Zero", () => {
       ],
     });
     const out = onezeroJson({ name: "oz.json", bytes: new TextEncoder().encode(payload), text: payload }, ctx({ import: "all" }));
-    expect(out.rows.map((r) => r.key)).toEqual(["old-dr", "oz-1", "oz-2"]); // old-cr skipped (<= PDF cut); old-dr kept (PDFs only import credits)
-    expect(out.rows[1]!.memo).toBe("TRANSFER-88 OB-2025-42");
-    expect(out.rows[1]!.link).toEqual({
+    expect(out.rows.map((r) => r.key)).toEqual(["old-dr", "midnight-il", "oz-1", "oz-2"]);
+    expect(out.rows[1]!.date).toBe("2025-04-01");
+    expect(out.rows[1]!.desc).toBe("Midnight");
+    expect(out.rows[2]!.memo).toBe("TRANSFER-88 OB-2025-42");
+    expect(out.rows[2]!.link).toEqual({
       ref: "OB-2025-42",
       partnerRef: "OB-2025-42",
       transferId: "TRANSFER-88",
       uetr,
       descriptor: "WISE",
     });
-    expect(out.checks).toEqual([{ file: "oz.json", label: "One Zero", period: ["2025-03-15", "2025-04-03"], parsed: 4050, total: 4050, balance: true }]);
+    expect(out.checks).toEqual([{ file: "oz.json", label: "One Zero", period: ["2025-03-15", "2025-04-03"], parsed: 4100, total: 4050, balance: true }]);
+  });
+  it("sync JSON: rejects bare UUIDv4 in rawTransaction without uetr field", () => {
+    const bareUuid = "123e4567-e89b-42d3-a456-426614174000";
+    const payload = JSON.stringify({
+      source: "onezero",
+      accounts: [
+        {
+          accountNumber: "9",
+          txns: [{ identifier: "x", date: "2025-04-02T00:00:00", chargedAmount: 10, description: "Pay", rawTransaction: { endToEndId: bareUuid } }],
+        },
+      ],
+    });
+    const out = onezeroJson({ name: "oz.json", bytes: new TextEncoder().encode(payload), text: payload }, ctx());
+    expect(out.rows[0]!.link?.uetr).toBeUndefined();
   });
   it.skipIf(spawnSync("pdftotext", ["-v"]).error !== undefined)("runs pdftotext -layout on the bytes", () => {
     const pdf = minimalPdf("Hello One Zero"),
@@ -99,13 +133,16 @@ describe("israeli-bank-scrapers", () => {
     expect(hap.rows.slice(0, 3).map((r) => r.date)).toEqual(["2025-03-02", "2025-03-06", "2025-03-06"]);
     expect(new Set(hap.rows.map((r) => r.key)).size).toBe(hap.rows.length);
     const max = scraperJson(file("max-sync.json"));
-    same("max", max);
+    const maxExpected = (py["max"]!.rows as Record<string, unknown>[]).map((r) => (r.memo === "installment None/3" ? { ...r, memo: "" } : r));
+    expect(max.rows.map(({ currency: _, ...r }) => r)).toEqual(maxExpected);
+    expect(max.checks).toEqual(py["max"]!.checks);
+    expect(max.rows.map((r) => uidAmount(r as never))).toEqual(py["max"]!.uidAmounts);
     expect(max.rows[0]!.memo).toBe("-12.5 USD");
     expect(max.rows[1]!.memo).toBe("installment 2/6");
     // the row charged in euros carries it; shekel rows leave it to the books' currency
     expect(max.rows.filter((r) => r.currency).map((r) => r.currency)).toEqual(["EUR"]);
     expect(hap.rows.some((r) => r.currency)).toBe(false);
-    // a foreign-currency account (per-account `currency`) and "₪" / "NIS" spellings
+    // a foreign-currency account (per-account `currency`) and currency symbol spellings
     const acct = (currency: unknown, charged?: unknown) =>
       scraperJson({
         name: "x.json",
@@ -116,10 +153,58 @@ describe("israeli-bank-scrapers", () => {
           }),
         ),
       }).rows[0]!.currency;
-    expect([acct("USD"), acct("USD", "EUR"), acct("₪"), acct(undefined, "NIS"), acct("junk")]).toEqual(["USD", "EUR", undefined, undefined, undefined]);
+    expect([acct("USD"), acct("USD", "EUR"), acct("₪"), acct(undefined, "NIS"), acct("$"), acct("€"), acct("£"), acct("junk")]).toEqual([
+      "USD",
+      "EUR",
+      undefined,
+      undefined,
+      "USD",
+      "EUR",
+      "GBP",
+      undefined,
+    ]);
+  });
+  it("guards installment processedDate fallback, normalizes oc currency, skips empty zero balance check, and ignores bare rawTransaction UUIDv4", () => {
+    const bare = "123e4567-e89b-42d3-a456-426614174000";
+    const out = scraperJson({
+      name: "s.json",
+      bytes: new TextEncoder().encode(
+        JSON.stringify({
+          companyId: "max",
+          accounts: [
+            {
+              accountNumber: "1111",
+              balance: 0,
+              txns: [],
+            },
+            {
+              accountNumber: "2222",
+              txns: [
+                {
+                  date: "2025-03-10T00:00:00Z",
+                  chargedAmount: -10,
+                  chargedCurrency: "USD",
+                  originalAmount: -10,
+                  originalCurrency: "$",
+                  description: "Shop",
+                  installments: { total: 3 },
+                  rawTransaction: { id: bare },
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    });
+    expect(out.checks).toEqual([]); // empty account with balance 0 emits no spurious check
+    expect(out.rows[0]!.date).toBe("2025-03-10"); // fell back to t.date when processedDate missing
+    expect(out.rows[0]!.memo).toBe(""); // normalized "$" === "USD" and omitted "installment None/3"
+    expect(out.rows[0]!.link?.uetr).toBeUndefined(); // bare UUIDv4 not promoted to UETR
   });
   it("reads decoded text when read() passes it", () => {
-    same("max", scraperJson({ ...file("max-sync.json"), text: raw("max-sync.json").toString() }));
+    const max = scraperJson({ ...file("max-sync.json"), text: raw("max-sync.json").toString() });
+    const maxExpected = (py["max"]!.rows as Record<string, unknown>[]).map((r) => (r.memo === "installment None/3" ? { ...r, memo: "" } : r));
+    expect(max.rows.map(({ currency: _, ...r }) => r)).toEqual(maxExpected);
   });
   it("_local_day: the Israeli calendar day, Python's fromisoformat fallbacks", () => {
     const days = JSON.parse(raw("days.json").toString()) as string[];

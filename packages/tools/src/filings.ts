@@ -212,8 +212,8 @@ export function filingTools(h: Helpers): Tool[] {
     name: "export_uniform_file",
     title: { en: "Uniform structure file", he: "קובץ במבנה אחיד" },
     description:
-      "Writes the Israeli Tax Authority uniform-structure files (OPENFRMT version 1.31: INI.TXT, BKMVDATA.TXT and README.TXT, in a zip) for a date range into the books' exports folder and returns the path and a summary: record counts, problems found. OpenBooks is NOT a registered program of the Tax Authority (software registration number 0); registration is a separate process. Run the files through the Tax Authority's simulator before relying on them. Reads the books; changes nothing in them.",
-    kind: "read",
+      "WRITES the Israeli Tax Authority uniform-structure files (OPENFRMT version 1.31: INI.TXT, BKMVDATA.TXT and README.TXT, in a zip) for a date range into the books' exports folder and returns the path and a summary: record counts, problems found. OpenBooks is NOT a registered program of the Tax Authority (software registration number 0); registration is a separate process. Run the files through the Tax Authority's simulator before relying on them. Writes the export zip to disk; changes nothing in the ledger.",
+    kind: "write",
     input: h.input({ from: DATE, to: DATE }),
     output: Schema.Struct({
       entity: S,

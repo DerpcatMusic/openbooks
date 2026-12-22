@@ -10,7 +10,7 @@ import {
   dailyBalances,
   decideTransfer,
   detectMergedTransfers,
-  impliedFee,
+  evidence,
   inSide,
   isCard,
   isFlow,
@@ -18,9 +18,11 @@ import {
   mergeAnchors,
   rateOn,
   refOf,
+  signedTransferDiff,
   suggestTransfers,
   transferAccounts,
   transferCandidates,
+  transferGap,
   transferJourneys,
   type Anchors,
   type RateTable,
@@ -31,7 +33,7 @@ import {
 } from "@openbooks/core";
 import { fetchBoiRates } from "@openbooks/importers";
 import type { AssetAccount, Txn } from "@openbooks/schema";
-import { Books } from "@openbooks/storage";
+import { Books, ClosedPeriod } from "@openbooks/storage";
 import { Data, Effect } from "effect";
 
 export class BadPair extends Data.TaggedError("BadInput")<{ message: string }> {}
@@ -51,6 +53,7 @@ export const toTransferRow = (entity: string, t: Txn, base: string): TransferRow
   account: t.account,
   desc: t.desc,
   category: t.category,
+  source: t.source,
   memo: t.memo,
   link: t.link,
 });
@@ -263,10 +266,22 @@ export interface TransferSideOut {
   amount: number;
 }
 export interface TransferJourneyOut {
-  legs: { out: TransferSideOut; in: TransferSideOut; fee: number; confirmed: boolean }[];
+  legs: {
+    out: TransferSideOut;
+    in: TransferSideOut;
+    fee: number;
+    nativeFee?: number;
+    feeCurrency?: string;
+    rate?: number;
+    code?: string;
+    fxSpread?: number;
+    confirmed: boolean;
+  }[];
   sent: number;
   received: number;
   fee: number;
+  /** Signed FX spread vs BoI daily rate across legs (positive = cost/loss, negative = FX gain). */
+  fxSpread?: number;
 }
 export interface CombinedFlow {
   currency: string;
@@ -277,9 +292,10 @@ export interface CombinedFlow {
   /**
    * Money moved between your own accounts and businesses in the span, as journeys (Mercury → Wise → One Zero is one journey of two
    * legs). Confirmed legs are filed as transfers; detected ones are only left out of the totals until you confirm or reject them.
-   * What each leg cost (wire fee, FX spread against the BoI rate) is booked in `txns` as an expense:bank-fees row and counted as out.
+   * Only explicit bank-reported fees (`link.fee > 0`, not already booked as a separate Wise FLAT fee row) are emitted as `expense:bank-fees`;
+   * BoI FX drift is reported honestly as signed `fxSpread` (negative = gain) without fabricating fee expenses.
    */
-  transfers: { moved: number; fees: number; pending: number; journeys: TransferJourneyOut[] };
+  transfers: { moved: number; fees: number; fxSpread?: number; pending: number; journeys: TransferJourneyOut[] };
   /** Monthly combined inflows, outflows, and net across all entities in `currency`. */
   monthly: { month: string; in: number; out: number; net: number; moved: number }[];
   /** Worldwide totals and per-entity breakdown after transfer deduplication. */
@@ -300,18 +316,39 @@ const addBucket = (m: Map<string, { in: number; out: number }>, key: string, amt
   m.set(key, b);
 };
 
+const hasBookedWiseFeeRow = (o: TransferRow, fee: number, rows: readonly TransferRow[]): boolean => {
+  if (o.source !== "scraper:wise" || !(fee > 0)) return false;
+  const tid = o.link?.transferId?.toLowerCase();
+  const ref = o.link?.ref?.toLowerCase();
+  const oMs = Date.parse(`${o.date}T00:00:00Z`);
+  let feeSum = 0;
+  for (const r of rows) {
+    if (r.entity !== o.entity || r.account !== o.account || r.source !== "scraper:wise" || r.link || r.amount >= 0) continue;
+    if (Math.abs(Date.parse(`${r.date}T00:00:00Z`) - oMs) > DAY) continue;
+    if (!/^wise charges for\b|\bfee\b/i.test(r.desc)) continue;
+    const text = `${r.desc} ${r.memo ?? ""}`.toLowerCase();
+    if (tid && text.includes(tid)) return true;
+    if (ref && ref.length >= 4 && text.includes(ref)) return true;
+    if (Math.abs(Math.abs(r.amount) - fee) <= 0.01) return true;
+    feeSum += Math.abs(r.amount);
+  }
+  return feeSum > 0 && Math.abs(feeSum - fee) <= 0.01;
+};
+
 /**
  * Every entity's real cash-flow transactions (inflows & outflows, excluding internal/inter-entity transfers, owner draws, and loans)
- * in [from, to], converted to `currency` at Bank of Israel daily rates. Also runs fee-aware transfer detection across entities
- * (e.g. Mercury -> Wise -> One Zero) to auto-deduplicate unconfirmed inter-entity transfers and surface their wire/FX fees.
+ * in [from, to], converted to `currency` at Bank of Israel daily rates. Runs padded cross-window transfer detection so transfers
+ * straddling period boundaries are deduplicated cleanly without leaking fake income or spend.
  */
 export const combinedFlow = (currency: string, from: string, to: string) =>
   Effect.gen(function* () {
     const bs = yield* Books;
     const raw: Omit<CombinedFlowTxn, "amount">[] = [];
     const entities: CombinedFlow["entities"] = [];
-    const allTransferRows: TransferRow[] = [];
-    // every row of every date: a confirmed transfer that left Dec 31 and arrived Jan 2 still resolves (and books its fee) in January
+    const padFrom = shiftIso(from, -14);
+    const padTo = shiftIso(to, 14);
+    const paddedTransferRows: TransferRow[] = [];
+    // every row of every date: cross-window transfers (e.g. Dec 31 -> Jan 2) still resolve cleanly
     const anyDate = new Map<string, TransferRow>();
     const decidedDocs: TransfersDoc[] = [];
     const uncatByEntity = new Map<string, number>();
@@ -330,9 +367,9 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
         accts.add(t.account);
         const row = toTransferRow(e.id, t, base);
         anyDate.set(refOf(row), row);
+        if (t.date >= padFrom && t.date <= padTo) paddedTransferRows.push(row);
         if (t.date < from || t.date > to) continue;
         if (t.category === "ask") uncat++;
-        allTransferRows.push(row);
         if (t.amount === 0 || !isFlow(t.category)) continue;
         raw.push({
           entity: e.id,
@@ -360,27 +397,50 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
         if (o && i && i.date >= from && i.date <= to) confirmedMap.set(`${p.out}|${p.in}`, { out: o, in: i });
       }
     const confirmedPairs = [...confirmedMap.values()];
-    const lo = confirmedPairs.reduce((m, p) => (p.out.date < m ? p.out.date : m), from);
+    const lo = [...confirmedPairs.map((p) => p.out.date), ...paddedTransferRows.map((r) => r.date)].reduce((m, d) => (d < m ? d : m), from);
+    const hi = paddedTransferRows.reduce((m, r) => (r.date > m ? r.date : m), to);
     const currencies = [
-      ...new Set([currency, ...raw.map((r) => r.nativeCurrency), ...allTransferRows.map((r) => r.currency), ...confirmedPairs.map((p) => p.out.currency)]),
+      ...new Set([currency, ...raw.map((r) => r.nativeCurrency), ...paddedTransferRows.map((r) => r.currency), ...confirmedPairs.map((p) => p.out.currency)]),
     ];
-    const table = currencies.length > 1 ? yield* ensureRates(Object.fromEntries(currencies.map((c) => [c, [lo, to] as const]))) : {};
+    const table = currencies.length > 1 ? yield* ensureRates(Object.fromEntries(currencies.map((c) => [c, [lo, hi] as const]))) : {};
     const conv = (a: number, f: string, t: string, d: string) => (f === t ? a : convert(table, a, f, t, d));
 
-    const { matches, dedupRefs } = detectMergedTransfers(allTransferRows, decidedDocs, { convert: conv });
+    const { matches, dedupRefs } = detectMergedTransfers(paddedTransferRows, decidedDocs, { convert: conv });
     const isCardPayoff = (m: { out: TransferRow; in: TransferRow }) => m.out.entity === m.in.entity && (isCard(m.out.account) || isCard(m.in.account));
-    // Card autopay within the same business is the card bill, not money moving between accounts.
-    // Keep matched card-payoff legs in dedupRefs so an uncategorized autopay never leaks into txns as fake spending/income.
+    // Keep matched cross-window and card-payoff legs in dedupRefs so they never leak into txns as fake spending/income.
+    // Filter resolved legs cleanly to arrivals in [from, to] so boundary transfers appear once (in their arrival period).
+    const allRowsList = [...anyDate.values()];
     const legs = [
-      ...confirmedPairs.map((p) => ({ out: p.out, in: p.in, gap: 0, diff: 0, fee: impliedFee(p.out, p.in, conv), evidence: 0, confirmed: true })),
-      ...matches.map((m) => ({ ...m, confirmed: false })),
+      ...confirmedPairs.map((p) => {
+        const sentVal = conv(Math.abs(p.out.amount), p.out.currency, p.in.currency, p.out.date);
+        const diff = sentVal !== null && p.in.amount > 0 ? Math.abs(sentVal - p.in.amount) / p.in.amount : 0;
+        const explicitFee = p.out.link?.fee && p.out.link.fee > 0 ? Math.abs(p.out.link.fee) : 0;
+        return {
+          out: p.out,
+          in: p.in,
+          gap: transferGap(p.out, p.in),
+          diff,
+          fee: explicitFee,
+          evidence: evidence(p.out, p.in),
+          confirmed: true,
+        };
+      }),
+      ...matches.filter((m) => m.in.date >= from && m.in.date <= to).map((m) => ({ ...m, confirmed: false })),
     ].filter((m) => !isCardPayoff(m));
 
     const missing = new Map<string, MissingFx>();
-    const inCur = (r: TransferRow, n: number) => {
+    const inCurAbs = (r: TransferRow, n: number) => {
       const v = conv(n, r.currency, currency, r.date);
       if (v === null) noteMissingRate(missing, table, [r.currency, currency], r.date);
       return round2(Math.abs(v ?? 0));
+    };
+    const inCurSigned = (r: TransferRow, n: number) => {
+      const v = conv(n, r.currency, currency, r.date);
+      if (v === null) {
+        noteMissingRate(missing, table, [r.currency, currency], r.date);
+        return 0;
+      }
+      return round2(v);
     };
     const side = (r: TransferRow): TransferSideOut => ({
       ref: refOf(r),
@@ -390,31 +450,71 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
       desc: r.desc,
       native: r.amount,
       currency: r.currency,
-      amount: inCur(r, r.amount),
+      amount: inCurAbs(r, r.amount),
     });
     const entityById = new Map(entities.map((e) => [e.id, e]));
+    const feeRowsToEmit: { leg: TransferJourneyOut["legs"][number]; outRow: TransferRow }[] = [];
     const journeys: TransferJourneyOut[] = transferJourneys(legs).map((j) => {
-      const ls = j.map((m) => ({ out: side(m.out), in: side(m.in), fee: inCur(m.in, m.fee), confirmed: (m as (typeof legs)[number]).confirmed }));
-      return { legs: ls, sent: ls[0]!.out.amount, received: ls.at(-1)!.in.amount, fee: round2(ls.reduce((a, l) => a + l.fee, 0)) };
+      const ls = j.map((m) => {
+        const rawExplicitFee = m.out.link?.fee && m.out.link.fee > 0 ? Math.abs(m.out.link.fee) : 0;
+        const emitFee = rawExplicitFee > 0 && !hasBookedWiseFeeRow(m.out, rawExplicitFee, allRowsList);
+        const legFee = emitFee ? inCurAbs(m.out, rawExplicitFee) : 0;
+        const spreadNative = m.out.currency !== m.in.currency ? signedTransferDiff(m.out, m.in, conv) : null;
+        const fxSpread = spreadNative !== null ? inCurSigned(m.in, spreadNative) : 0;
+        const outAbs = Math.abs(m.out.amount);
+        const netSent = rawExplicitFee > 0 && rawExplicitFee < outAbs ? outAbs - rawExplicitFee : outAbs;
+        const rate = m.out.currency !== m.in.currency && netSent > 0 ? Math.round((Math.abs(m.in.amount) / netSent) * 10_000) / 10_000 : undefined;
+        const code =
+          m.out.link?.transferId ||
+          m.in.link?.transferId ||
+          m.out.link?.partnerRef ||
+          m.in.link?.partnerRef ||
+          m.out.link?.ref ||
+          m.in.link?.ref ||
+          m.out.link?.uetr ||
+          m.in.link?.uetr ||
+          m.out.link?.traceId ||
+          m.in.link?.traceId ||
+          undefined;
+        const legOut: TransferJourneyOut["legs"][number] = {
+          out: side(m.out),
+          in: side(m.in),
+          fee: legFee,
+          ...(rawExplicitFee > 0 ? { nativeFee: round2(rawExplicitFee), feeCurrency: m.out.currency } : {}),
+          ...(rate !== undefined ? { rate } : {}),
+          ...(code ? { code } : {}),
+          ...(spreadNative !== null ? { fxSpread } : {}),
+          confirmed: (m as (typeof legs)[number]).confirmed,
+        };
+        if (emitFee && legFee > 0) feeRowsToEmit.push({ leg: legOut, outRow: m.out });
+        return legOut;
+      });
+      const fxTotal = round2(ls.reduce((a, l) => a + (l.fxSpread ?? 0), 0));
+      const hasFxSpread = ls.some((l) => l.fxSpread !== undefined);
+      return {
+        legs: ls,
+        sent: ls[0]!.out.amount,
+        received: ls.at(-1)!.in.amount,
+        fee: round2(ls.reduce((a, l) => a + l.fee, 0)),
+        ...(hasFxSpread ? { fxSpread: fxTotal } : {}),
+      };
     });
-    // The cost of moving money is real spending: one expense:bank-fees row per leg, on the sender's side, the day it arrived.
-    for (const j of journeys)
-      for (const l of j.legs) {
-        if (!(l.fee > 0)) continue;
-        const e = entityById.get(l.out.entity);
-        raw.push({
-          entity: l.out.entity,
-          entityName: e?.name ?? l.out.entity,
-          flag: e?.flag ?? "",
-          account: l.out.account,
-          id: `fee~${l.in.ref}`,
-          date: l.in.date,
-          category: "expense:bank-fees",
-          desc: `${l.out.account} → ${l.in.account}`,
-          nativeAmount: -l.fee,
-          nativeCurrency: currency,
-        });
-      }
+    // Only emit an expense:bank-fees adjustment for explicit bank-reported fees (link.fee > 0) not already booked as a separate Wise FLAT fee row.
+    for (const { leg: l } of feeRowsToEmit) {
+      const e = entityById.get(l.out.entity);
+      raw.push({
+        entity: l.out.entity,
+        entityName: e?.name ?? l.out.entity,
+        flag: e?.flag ?? "",
+        account: l.out.account,
+        id: `fee~${l.in.ref}`,
+        date: l.in.date,
+        category: "expense:bank-fees",
+        desc: `${l.out.account} → ${l.in.account}`,
+        nativeAmount: -l.fee,
+        nativeCurrency: currency,
+      });
+    }
 
     const txns: CombinedFlowTxn[] = [];
     const byMonth = new Map<string, { in: number; out: number }>();
@@ -435,7 +535,7 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
 
     const movedByMonth = new Map<string, number>();
     for (const j of journeys) {
-      const ym = j.legs[0]!.out.date.slice(0, 7);
+      const ym = j.legs.at(-1)!.in.date.slice(0, 7);
       movedByMonth.set(ym, (movedByMonth.get(ym) ?? 0) + j.sent);
       if (!byMonth.has(ym)) byMonth.set(ym, { in: 0, out: 0 });
     }
@@ -466,6 +566,7 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
       transfers: {
         moved: round2(journeys.reduce((a, j) => a + j.sent, 0)),
         fees: round2(journeys.reduce((a, j) => a + j.fee, 0)),
+        ...(journeys.some((j) => j.fxSpread !== undefined) ? { fxSpread: round2(journeys.reduce((a, j) => a + (j.fxSpread ?? 0), 0)) } : {}),
         pending: legs.filter((l) => !l.confirmed).length,
         journeys: journeys.sort((a, b) => b.legs[0]!.out.date.localeCompare(a.legs[0]!.out.date)),
       },
@@ -521,11 +622,36 @@ export const decideTransferPair = (pair: { out: string; in: string }, as: "confi
     const es = new Map((yield* bs.entities).map((x) => [x.id, x]));
     const om = es.get(oe),
       im = es.get(ie);
-    const has = (e: string, id: string) => Effect.map(bs.ledger(e), (ts) => ts.some((t) => t.id === id));
-    if (!om || !im || !(yield* has(oe, oid)) || !(yield* has(ie, iid))) return yield* Effect.fail(new BadPair({ message: "No such transaction in the pair." }));
-    for (const e of new Set([oe, ie])) yield* bs.putDoc(e, "transfers", decideTransfer(yield* bs.doc<TransfersDoc>(e, "transfers", {}), pair, as));
+    if (!om || !im) return yield* Effect.fail(new BadPair({ message: "No such transaction in the pair." }));
+    const ot = (yield* bs.ledger(oe)).find((t) => t.id === oid);
+    const it = (yield* bs.ledger(ie)).find((t) => t.id === iid);
+    if (!ot || !it) return yield* Effect.fail(new BadPair({ message: "No such transaction in the pair." }));
+    const acc = transferAccounts(om, im);
+    const docs = new Map<string, TransfersDoc>();
+    for (const e of new Set([oe, ie])) docs.set(e, yield* bs.doc<TransfersDoc>(e, "transfers", {}));
+    // Pre-validate close dates on BOTH entities before mutating either one so a ClosedPeriod error never leaves a half-committed pair.
+    const pairKey = `${pair.out}|${pair.in}`;
+    const hasPair = (xs: readonly { out: string; in: string }[] | undefined) => (xs ?? []).some((p) => `${p.out}|${p.in}` === pairKey);
+    for (const [e, t, targetCat] of [
+      [oe, ot, acc.out],
+      [ie, it, acc.in],
+    ] as const) {
+      const close = (yield* bs.doc<{ closeDate?: string | null }>(e, "books", {})).closeDate || null;
+      if (!close || t.date > close) continue;
+      const prev = docs.get(e)!;
+      const other = as === "confirmed" ? "rejected" : "confirmed";
+      const docChanged = !hasPair(prev[as]) || hasPair(prev[other]);
+      const catChanged = as === "confirmed" && t.category !== targetCat;
+      if (docChanged || catChanged) {
+        return yield* Effect.fail(
+          new ClosedPeriod({
+            message: `The books for ${e} are closed through ${close}: entry ${t.id} (${t.date}) cannot be changed.`,
+          }),
+        );
+      }
+    }
+    for (const e of new Set([oe, ie])) yield* bs.putDoc(e, "transfers", decideTransfer(docs.get(e)!, pair, as));
     if (as === "confirmed") {
-      const acc = transferAccounts(om, im);
       yield* bs.classify(oe, [oid], acc.out);
       yield* bs.classify(ie, [iid], acc.in);
     }

@@ -143,12 +143,149 @@ test("combined /api/flow merges multi-entity inflows/outflows at daily BoI FX ra
   // the confirmed owner transfer shows up as a single deduplicated journey (not doubled across both entities' docs)
   expect(flow.transfers.journeys).toHaveLength(1);
   expect(flow.transfers.moved).toBeCloseTo(3700, 1);
-  expect(flow.transfers.fees).toBeCloseTo(60, 1);
+  // BoI FX drift (3700 - 3640 = 60 ILS) is reported as signed fxSpread, NOT fabricated as an expense:bank-fees row
+  expect(flow.transfers.fees).toBe(0);
+  expect(flow.transfers.fxSpread).toBeCloseTo(60, 1);
+  expect(flow.transfers.journeys[0].legs[0].fxSpread).toBeCloseTo(60, 1);
   expect(flow.transfers.journeys.every((j: J) => j.legs.length > 0 && j.sent > 0)).toBe(true);
   expect(flow.monthly.reduce((a: number, m: J) => a + m.moved, 0)).toBeCloseTo(flow.transfers.moved, 1);
-  // any move that cost something is booked as a fee and counted as money out
-  const fees = flow.txns.filter((t: J) => t.id.startsWith("fee~")).reduce((a: number, t: J) => a - t.amount, 0);
-  expect(fees).toBeCloseTo(60, 1);
+  expect(flow.txns.filter((t: J) => t.id.startsWith("fee~"))).toEqual([]);
+});
+
+test("/api/flow resolves cross-window unconfirmed transfers and books only non-duplicated explicit fees", async () => {
+  const xHome = mkdtempSync(join(tmpdir(), "openbooks-xwin-"));
+  let xServer: Running | undefined;
+  try {
+    // Unconfirmed cross-window transfer: leaves llc Dec 31, arrives il Jan 2 (same USD currency, explicit $20 fee on Mercury)
+    mkdirSync(join(xHome, "llc", "inbox"), { recursive: true });
+    writeFileSync(join(xHome, "llc", "entity.json"), JSON.stringify({ name: "LLC", kind: "us-llc", currency: "USD" }));
+    writeFileSync(
+      join(xHome, "llc", "inbox", "mercury.json"),
+      JSON.stringify({
+        accounts: [{ id: "m", name: "Mercury Checking", currentBalance: 5000 }],
+        transactions: [
+          {
+            id: "x-out",
+            accountId: "m",
+            amount: -1000,
+            postedAt: "2026-03-02T12:00:00Z",
+            status: "sent",
+            counterpartyName: "Owner Wise",
+            kind: "other",
+            currencyExchangeInfo: { feeAmount: 20 },
+          },
+        ],
+      }),
+    );
+    mkdirSync(join(xHome, "il", "inbox"), { recursive: true });
+    writeFileSync(join(xHome, "il", "entity.json"), JSON.stringify({ name: "Osek", kind: "il-osek-zair", currency: "USD" }));
+    writeFileSync(
+      join(xHome, "il", "inbox", "scraper.json"),
+      JSON.stringify({
+        source: "scraper",
+        companyId: "wise",
+        name: "Wise",
+        accounts: [
+          {
+            accountNumber: "1",
+            txns: [
+              // Arrives Mar 4 (inside [2026-03-04, 2026-03-31], while outflow Mar 2 is outside that window!)
+              { date: "2026-03-04T00:00:00", chargedAmount: 980, description: "From Mercury", identifier: "w-in", status: "completed" },
+              // Outflow with explicit link.fee + already-booked sibling Wise FLAT fee row -> must NOT emit duplicate fee~ row
+              {
+                date: "2026-03-05T00:00:00",
+                chargedAmount: -500,
+                description: "Send out",
+                identifier: "TRANSFER-77",
+                status: "completed",
+                link: { fee: 4, transferId: "TRANSFER-77" },
+              },
+              {
+                date: "2026-03-05T00:00:00",
+                chargedAmount: -4,
+                description: "Wise Charges for: TRANSFER-77",
+                identifier: "FEE-77",
+                status: "completed",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    mkdirSync(join(xHome, "il2", "inbox"), { recursive: true });
+    writeFileSync(join(xHome, "il2", "entity.json"), JSON.stringify({ name: "Bank", kind: "il-osek-zair", currency: "USD" }));
+    writeFileSync(
+      join(xHome, "il2", "inbox", "scraper.json"),
+      JSON.stringify({
+        source: "scraper",
+        companyId: "hapoalim",
+        name: "Hapoalim",
+        accounts: [
+          {
+            accountNumber: "9",
+            txns: [{ date: "2026-03-06T00:00:00", chargedAmount: 500, description: "From Wise", identifier: "h-in", status: "completed" }],
+          },
+        ],
+      }),
+    );
+    xServer = await startTs(xHome, { OPENBOOKS_BOI_API: `http://127.0.0.1:${(boi.address() as { port: number }).port}/EXR` });
+    const flow = (await http(xServer.port, "GET", "/api/flow?currency=USD&from=2026-03-04&to=2026-03-31")).json() as J;
+    // Neither x-out (Mar 2) nor w-in (Mar 4) leaked as fake income/spend!
+    expect(flow.totals.in).toBe(0);
+    // Only the non-duplicated explicit $20 Mercury fee is emitted (Wise $4 FLAT fee is already in the books, so no duplicate fee~ row).
+    const feeRows = flow.txns.filter((t: J) => t.id.startsWith("fee~"));
+    expect(feeRows).toHaveLength(1);
+    expect(feeRows[0].amount).toBe(-20);
+    expect(flow.transfers.fees).toBe(20);
+    expect(flow.transfers.journeys.length).toBe(2);
+  } finally {
+    xServer?.stop();
+    rmSync(xHome, { recursive: true, force: true });
+  }
+});
+
+test("decideTransferPair pre-validates close dates on BOTH entities before mutating either", async () => {
+  const cHome = mkdtempSync(join(tmpdir(), "openbooks-closepair-"));
+  let cServer: Running | undefined;
+  try {
+    mkdirSync(join(cHome, "a", "inbox"), { recursive: true });
+    writeFileSync(join(cHome, "a", "entity.json"), JSON.stringify({ name: "A", kind: "us-llc", currency: "USD" }));
+    writeFileSync(
+      join(cHome, "a", "inbox", "mercury.json"),
+      JSON.stringify({
+        accounts: [{ id: "m", name: "Mercury Checking", currentBalance: 1000 }],
+        transactions: [{ id: "t1", accountId: "m", amount: -100, postedAt: "2026-03-05T12:00:00Z", status: "sent", counterpartyName: "B", kind: "other" }],
+      }),
+    );
+    mkdirSync(join(cHome, "b", "inbox"), { recursive: true });
+    writeFileSync(join(cHome, "b", "entity.json"), JSON.stringify({ name: "B", kind: "il-osek-zair", currency: "USD" }));
+    writeFileSync(
+      join(cHome, "b", "inbox", "scraper.json"),
+      JSON.stringify({
+        source: "scraper",
+        companyId: "hapoalim",
+        name: "Hapoalim",
+        accounts: [
+          { accountNumber: "1", txns: [{ date: "2026-03-05T00:00:00", chargedAmount: 100, description: "From A", identifier: "t2", status: "completed" }] },
+        ],
+      }),
+    );
+    cServer = await startTs(cHome, { OPENBOOKS_BOI_API: `http://127.0.0.1:${(boi.address() as { port: number }).port}/EXR` });
+    const aTxn = (await http(cServer.port, "GET", "/api/state?e=a")).json() as J;
+    const bTxn = (await http(cServer.port, "GET", "/api/state?e=b")).json() as J;
+    // Close entity B through 2026-03-31 while entity A remains open.
+    expect((await http(cServer.port, "POST", "/api/doc?e=b", { name: "books", value: { closeDate: "2026-03-31" } })).status).toBe(200);
+    const pair = { out: `a/${aTxn.txns[0].id}`, in: `b/${bTxn.txns[0].id}` };
+    const res = await http(cServer.port, "POST", "/api/transfers?e=a", { ...pair, as: "confirmed" });
+    expect(res.status).toBe(409);
+    // Entity A must NOT have been mutated (no half-committed transfer doc or category change)!
+    const aAfter = (await http(cServer.port, "GET", "/api/state?e=a")).json() as J;
+    expect(aAfter.docs.transfers ?? {}).toEqual({});
+    expect(aAfter.txns[0].category).toBe("ask");
+  } finally {
+    cServer?.stop();
+    rmSync(cHome, { recursive: true, force: true });
+  }
 });
 
 test("/api/laws returns cataloged official government law sources", async () => {
@@ -205,5 +342,84 @@ test("combined /api/flow keeps uncategorized same-entity Mercury Credit autopay 
   } finally {
     cardServer?.stop();
     rmSync(cardHome, { recursive: true, force: true });
+  }
+});
+
+test("cross-boundary Wise->IL transfer exposes code, rate, nativeFee and never emits a ghost prior month", async () => {
+  const xHome = mkdtempSync(join(tmpdir(), "ob-xboundary-"));
+  let xServer: Awaited<ReturnType<typeof startTs>> | undefined;
+  try {
+    mkdirSync(join(xHome, "us", "inbox"), { recursive: true });
+    mkdirSync(join(xHome, "il", "inbox"), { recursive: true });
+    writeFileSync(join(xHome, "us", "entity.json"), JSON.stringify({ name: "US Wise", kind: "us-llc", currency: "USD" }));
+    writeFileSync(join(xHome, "il", "entity.json"), JSON.stringify({ name: "IL OneZero", kind: "il-sole", currency: "ILS" }));
+    writeFileSync(
+      join(xHome, "us", "inbox", "wise-sync.json"),
+      JSON.stringify({
+        source: "scraper",
+        companyId: "wise",
+        accounts: [
+          {
+            accountNumber: "USD",
+            currency: "USD",
+            balance: 0,
+            txns: [
+              {
+                date: "2026-03-31",
+                chargedAmount: -1000,
+                chargedCurrency: "USD",
+                description: "Sent money to One Zero",
+                identifier: "TRANSFER-991",
+                status: "completed",
+                exchangeRate: 3.58,
+                link: {
+                  to: { amount: 3550, currency: "ILS" },
+                  fee: 8.38,
+                  transferId: "TRANSFER-991",
+                  ref: "WISE-CODE-991",
+                  descriptor: "WISE",
+                },
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    writeFileSync(
+      join(xHome, "il", "inbox", "onezero-sync.json"),
+      JSON.stringify({
+        source: "scraper",
+        companyId: "oneZero",
+        accounts: [
+          {
+            accountNumber: "1234",
+            currency: "ILS",
+            balance: 3550,
+            txns: [
+              {
+                date: "2026-04-02",
+                chargedAmount: 3550,
+                chargedCurrency: "ILS",
+                description: "Wise transfer WISE-CODE-991",
+                identifier: "oz-991",
+                status: "completed",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    xServer = await startTs(xHome, { OPENBOOKS_BOI_API: `http://127.0.0.1:${(boi.address() as { port: number }).port}/EXR` });
+    const flow = (await http(xServer.port, "GET", "/api/flow?currency=USD&from=2026-04-01&to=2026-04-30")).json() as J;
+    expect(flow.transfers.journeys).toHaveLength(1);
+    const leg = flow.transfers.journeys[0].legs[0];
+    expect(leg.code).toBe("TRANSFER-991");
+    expect(leg.nativeFee).toBe(8.38);
+    expect(leg.feeCurrency).toBe("USD");
+    expect(leg.rate).toBeGreaterThan(3.5);
+    expect(flow.monthly.map((m: J) => m.month)).toEqual(["2026-04"]);
+  } finally {
+    xServer?.stop();
+    rmSync(xHome, { recursive: true, force: true });
   }
 });

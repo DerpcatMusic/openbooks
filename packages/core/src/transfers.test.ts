@@ -256,3 +256,99 @@ test("an impossible delivery date is ignored, not a crash", () => {
   const out = { ...row("w", "p", "2025-03-03", -100, "Wise ILS"), link: { eta: "2025-13-09" } };
   expect(suggestTransfers([out, row("il", "in", "2025-03-04", 100, "One Zero")], [])).toHaveLength(1);
 });
+
+test("evidence is strictly directional: a token matching only its own memo never self-matches Tier 3/2", () => {
+  const out: TransferRow = {
+    ...row("llc", "po_out", "2025-03-02", -500, "Stripe USD", "USD"),
+    memo: "po_self_999",
+    link: { payoutId: "po_self_999", traceId: "091000019999999", ref: "ref_self_1" },
+  };
+  const inp: TransferRow = { ...row("llc", "merc_in", "2025-03-03", 500, "Mercury Checking", "USD"), desc: "STRIPE", memo: "ACH CREDIT" };
+  const [m] = suggestTransfers([out, inp], []);
+  expect(m?.evidence).toBe(0);
+});
+
+test("bare platform descriptor is demoted below preferSame and One Zero never matches bare 'one'", () => {
+  const mercUsd: TransferRow = {
+    ...row("llc", "m-out", "2025-03-03", -1000, "Mercury Checking", "USD"),
+    link: { descriptor: "WISE" },
+  };
+  const wiseUsd: TransferRow = row("w", "w-usd", "2025-03-03", 1000, "Wise USD", "USD");
+  const wiseIls: TransferRow = {
+    ...row("w", "w-ils", "2025-03-03", 3700, "Wise ILS", "ILS"),
+    link: { descriptor: "WISE" },
+  };
+  const [picked] = suggestTransfers([mercUsd, wiseUsd, wiseIls], [], { convert: fx, preferSame: true });
+  expect(picked?.in.id).toBe("w-usd");
+
+  const oneWord: TransferRow = { ...row("llc", "p1", "2025-03-03", -200, "Mercury Checking", "USD"), link: { party: "One Dollar Store" } };
+  const oneZero: TransferRow = row("il", "oz", "2025-03-03", 200, "One Zero ••1234", "USD");
+  expect(suggestTransfers([oneWord, oneZero], [])[0]?.evidence).toBe(0);
+
+  const fullName: TransferRow = { ...row("llc", "p2", "2025-03-03", -200, "Mercury Checking", "USD"), link: { party: "Dolmen One Zero" } };
+  expect(suggestTransfers([fullName, oneZero], [])[0]?.evidence).toBe(1);
+});
+
+test("Wise same-entity cross-currency pairs are excluded unless transferId matches", () => {
+  const wOut: TransferRow = { ...row("llc", "wo", "2025-03-03", -1000, "Wise USD", "USD"), source: "scraper:wise" };
+  const wIn: TransferRow = { ...row("llc", "wi", "2025-03-03", 3700, "Wise ILS", "ILS"), source: "scraper:wise" };
+  expect(suggestTransfers([wOut, wIn], [], { convert: fx })).toEqual([]);
+
+  const linked = suggestTransfers(
+    [
+      { ...wOut, link: { transferId: "TRANSFER-9918273" } },
+      { ...wIn, link: { transferId: "TRANSFER-9918273" } },
+    ],
+    [],
+    { convert: fx },
+  );
+  expect(linked).toHaveLength(1);
+  expect(linked[0]?.evidence).toBe(3);
+});
+
+test("directional time bounds reject arrivals more than 1 day before outflow and treat [o.date, eta] as gap=0", () => {
+  const o: TransferRow = { ...row("llc", "o", "2025-03-05", -100, "Mercury", "USD"), link: { eta: "2025-03-10" } };
+  expect(suggestTransfers([o, row("il", "too-early", "2025-03-03", 100, "Wise", "USD")], [])).toEqual([]);
+  expect(suggestTransfers([o, row("il", "tz-skew", "2025-03-04", 100, "Wise", "USD")], [])[0]).toMatchObject({ gap: 1 });
+  expect(suggestTransfers([o, row("il", "mid-eta", "2025-03-07", 100, "Wise", "USD")], [])[0]).toMatchObject({ gap: 0 });
+  expect(suggestTransfers([o, row("il", "after-eta", "2025-03-12", 100, "Wise", "USD")], [])[0]).toMatchObject({ gap: 2 });
+});
+
+test("fee-adjusted fit matches same-currency wires with explicit bank-reported fee", () => {
+  const wire: TransferRow = { ...row("llc", "w", "2025-03-03", -1000, "Mercury", "USD"), link: { fee: 25 } };
+  const recv: TransferRow = row("w", "r", "2025-03-04", 975, "Wise USD", "USD");
+  const [m] = suggestTransfers([wire, recv], []);
+  expect(m).toMatchObject({ out: { id: "w" }, in: { id: "r" }, diff: 0, fee: 25 });
+});
+
+test("category compatibility guard skips weak cross-currency matches between expense and revenue", () => {
+  const exp: TransferRow = row("llc", "e", "2025-03-03", -1000, "Mercury", "USD", "expense:software");
+  const rev: TransferRow = row("il", "r", "2025-03-03", 3700, "Hapoalim", "ILS", "revenue:services");
+  expect(suggestTransfers([exp, rev], [], { convert: fx })).toEqual([]);
+  // Strong evidence (tier >= 2) still overrides the weak-evidence category guard.
+  const strong = suggestTransfers(
+    [
+      { ...exp, link: { ref: "INV-2025-99" } },
+      { ...rev, link: { ref: "INV-2025-99" } },
+    ],
+    [],
+    { convert: fx },
+  );
+  expect(strong).toHaveLength(1);
+});
+
+test("Hungarian min-cost max-cardinality matching avoids stranding a transfer that greedy would drop", () => {
+  // u1 (day 1, ETA day 5) fits v1 (day 5, gap=0) and v2 (day 2, gap=0).
+  // u2 (day 5) fits ONLY v1 (day 5, gap=0) because v2 is 3 days early (rejected).
+  // Greedy picks (u1, v1) first (by id) and strands u2; Hungarian matches both (u1, v2) and (u2, v1).
+  const u1: TransferRow = { ...row("llc", "o1", "2025-03-01", -500, "A", "USD"), link: { eta: "2025-03-05" } };
+  const u2: TransferRow = { ...row("llc", "o2", "2025-03-05", -500, "B", "USD") };
+  const v1: TransferRow = row("llc", "i1", "2025-03-05", 500, "C", "USD");
+  const v2: TransferRow = row("llc", "i2", "2025-03-02", 500, "D", "USD");
+  const matched = suggestTransfers([u1, u2, v1, v2], []);
+  expect(matched).toHaveLength(2);
+  expect(matched.map((m) => [m.out.id, m.in.id])).toEqual([
+    ["o1", "i2"],
+    ["o2", "i1"],
+  ]);
+});

@@ -1,7 +1,6 @@
 // Bun.serve on 127.0.0.1: books.py's HTTP API with the same paths, JSON and status codes, plus /api/events (SSE) and /api/vault/*.
 // /mcp is MCP Streamable HTTP over the tool registry; /api/ai* is the in-app AI (packages/tools), /api/tools* the ⌘K bar's tools.
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, readdirSync, realpathSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, normalize, resolve, sep } from "node:path";
 import {
   accrualRows,
@@ -26,6 +25,7 @@ import {
   ebStateEntity,
   handle,
   parseAssetImport,
+  pdftotext,
   read,
   status as connectorStatus,
   sync as syncConnector,
@@ -101,7 +101,7 @@ export interface ServerOptions {
 
 type R = Services;
 const RESERVED = new Set(["form", "profile", "overrides", "rules", "filing_receipts", "filing-receipts"]);
-const KINDS = [".pdf", ".csv", ".json"];
+const KINDS = [".pdf", ".csv", ".tsv", ".json"];
 const enc = new TextEncoder();
 const ext = (f: string) => (f.includes(".") ? f.slice(f.lastIndexOf(".")).toLowerCase() : "");
 const json = (obj: unknown, status = 200, extraHeaders?: Record<string, string>) =>
@@ -664,7 +664,7 @@ export async function startServer(o: ServerOptions) {
     if (path === "/api/upload") {
       const name = basename(q.get("name") ?? "");
       let to = q.get("to") ?? "";
-      if (!KINDS.includes(ext(name))) return json({ error: "only PDF, CSV or JSON" }, 400);
+      if (!KINDS.includes(ext(name))) return json({ error: "only PDF, CSV, TSV or JSON" }, 400);
       if (to === "auto") to = (await looksLikeStatement(e, name, raw)) ? "inbox" : "proofs";
       const dest = to === "inbox" ? join(dir, "inbox") : join(dir, "proofs", String(parseYear(q.get("year"), false)));
       mkdirSync(dest, { recursive: true });
@@ -812,7 +812,7 @@ export async function startServer(o: ServerOptions) {
         return json({ prints: await books((bs) => bs.recordPrint(e, b.id as string)) });
       case "/api/connect":
       case "/api/disconnect": {
-        const r = await run(handle(e, path, b));
+        const r = await syncLock.runSerialized(e, trimmedStr(b.provider), () => run(handle(e, path, b)));
         if (r && "error" in r) return json(r, 400);
         await publish({ entity: e, topics: ["secrets", "statements"] });
         break;
@@ -846,11 +846,8 @@ export async function startServer(o: ServerOptions) {
 
   /** upload to=auto: does a statement reader take this file? */
   const looksLikeStatement = async (e: string, name: string, bytes: Uint8Array) => {
-    const tmp = mkdtempSync(join(tmpdir(), "openbooks-up-"));
     try {
-      const p = join(tmp, name);
-      writeFileSync(p, bytes);
-      const text = ext(name) === ".pdf" ? new TextDecoder().decode(Bun.spawnSync(["pdftotext", "-layout", p, "-"]).stdout) : undefined;
+      const text = ext(name) === ".pdf" ? pdftotext(bytes) : undefined;
       const [meta, profile, csvProfiles] = await books((b) =>
         Effect.all([Effect.map(b.entities, (es) => es.find((x) => x.id === e)!), b.doc(e, "profile", {}), b.doc(e, "csv-profiles", [])]),
       );
@@ -858,8 +855,6 @@ export async function startServer(o: ServerOptions) {
       return true;
     } catch {
       return false;
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
     }
   };
 

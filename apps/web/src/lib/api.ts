@@ -104,10 +104,21 @@ export interface TransferJourneySide {
   amount: number;
 }
 export interface TransferJourney {
-  legs: { out: TransferJourneySide; in: TransferJourneySide; fee: number; confirmed: boolean }[];
+  legs: {
+    out: TransferJourneySide;
+    in: TransferJourneySide;
+    fee: number;
+    nativeFee?: number;
+    feeCurrency?: string;
+    rate?: number;
+    code?: string;
+    fxSpread?: number;
+    confirmed: boolean;
+  }[];
   sent: number;
   received: number;
   fee: number;
+  fxSpread?: number;
 }
 export interface CombinedFlow {
   currency: string;
@@ -115,8 +126,8 @@ export interface CombinedFlow {
   to: string;
   entities: { id: string; name: string; flag: string; currency: string; accounts: string[] }[];
   txns: CombinedFlowTxn[];
-  /** Money moved between your own accounts, as journeys (Mercury → Wise → One Zero); each leg's cost is an expense:bank-fees row in `txns`. */
-  transfers?: { moved: number; fees: number; pending: number; journeys: TransferJourney[] };
+  /** Money moved between your own accounts, as journeys (Mercury → Wise → One Zero); explicit bank fees and signed FX spread are cataloged per leg. */
+  transfers?: { moved: number; fees: number; fxSpread?: number; pending: number; journeys: TransferJourney[] };
   monthly?: { month: string; in: number; out: number; net: number; moved: number }[];
   totals?: {
     in: number;

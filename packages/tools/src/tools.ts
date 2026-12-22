@@ -3156,6 +3156,7 @@ const trace_payout_lineage = readTool(
         landedAmount: N,
         totalImpliedLeakageInDest: N,
         retentionPct: N,
+        missingFx: Schema.optionalKey(B),
         minTier: I,
         maxTier: I,
         suggestedMemoToken: S,

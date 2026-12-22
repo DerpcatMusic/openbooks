@@ -67,6 +67,9 @@ test("upload: a CSV no reader recognises is filed under proofs and says so; a Me
     "Date (UTC),Description,Amount,Status,Source Account,Bank Description,Reference,Mercury Category\n02-20-2025,Stripe,250.10,Sent,Mercury Checking,STRIPE,ref-9,Income\n";
   const known = await http(s.port, "POST", "/api/upload?e=noa&to=auto&year=2025&name=mercury-new.csv", Buffer.from(merc));
   expect(known.headers["x-openbooks-filed"]).toBe("inbox");
+  const tsv = await http(s.port, "POST", "/api/upload?e=noa&to=auto&year=2025&name=notes.tsv", Buffer.from("a\tb\n1\t2\n"));
+  expect(tsv.status).toBe(200);
+  expect(tsv.headers["x-openbooks-filed"]).toBe("proofs");
 });
 
 test("pdf-lib merge keeps every page in order", async () => {

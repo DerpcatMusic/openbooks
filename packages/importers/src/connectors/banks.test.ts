@@ -202,10 +202,10 @@ describe("Wise", () => {
     expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-secret-1" } }), s.layer)).toEqual({});
     const parsed = rowsOf("wise-sync.json").rows;
     expect(parsed.map((r) => r.link)).toEqual([
-      { to: { amount: 3610, currency: "ILS" }, ref: "Oct payout", party: "Dolmen One Zero", fee: 4, transferId: "TRANSFER-55" },
       { ref: "DGM 1025", party: "DOLMEN GATE MEDIA LLC" },
+      { to: { amount: 3610, currency: "ILS" }, ref: "Oct payout", party: "Dolmen One Zero", fee: 4, transferId: "TRANSFER-55" },
     ]);
-    expect(parsed.map((r) => r.memo)).toEqual(["Oct payout", "DGM 1025"]);
+    expect(parsed.map((r) => r.memo)).toEqual(["DGM 1025", "Oct payout"]);
   });
 
   it("one account per currency balance; a conversion is out of one balance and into the other; balances reconcile", async () => {
@@ -232,8 +232,8 @@ describe("Wise", () => {
     expect((await go(status("t"), s.layer))[0]!.accounts).toEqual(["Wise ••EUR", "Wise ••USD"]);
     const { rows, checks } = rowsOf("wise-sync.json");
     expect(rows.map((r) => [r.account, r.amount, r.desc])).toEqual([
-      ["Wise ••EUR", -100, "Converted 100 EUR to 108 USD"],
       ["Wise ••EUR", 190, "Salary"],
+      ["Wise ••EUR", -100, "Converted 100 EUR to 108 USD"],
       ["Wise ••USD", 108, "Converted 100 EUR to 108 USD"],
       ["Wise ••USD", -58, "Hotel"],
     ]);
@@ -376,18 +376,18 @@ describe("Wise", () => {
           descriptor: "WISE",
         },
       ],
+      [-200, "Converted 200 EUR to 216 USD", { to: { amount: 216, currency: "USD" }, transferId: "CONVERSION-12" }],
       [-4.5, "Wise Charges for: TRANSFER-88", null],
-      [-200, "Converted 200 EUR to 216 USD", { to: { amount: 216, currency: "USD" } }],
     ]);
     const eurCheck = checks.find((c) => c.total === -1204.5);
     expect(eurCheck).toBeDefined();
     expect(eurCheck!.parsed).toBe(-1204.5);
     expect(eurCheck!.balance).toBe(true);
     expect(inbox("wise-sync.json").accounts[0].txns[0].exchangeRate).toBe(3.72);
-    expect(inbox("wise-sync.json").accounts[0].txns[2].exchangeRate).toBe(1.08);
+    expect(inbox("wise-sync.json").accounts[0].txns[1].exchangeRate).toBe(1.08);
     expect(rows[0]!.memo).toContain("Wise FLAT wire · fx=1000_EUR->3720_ILS");
     expect(rows[0]!.memo).toContain("rate=3.72");
-    expect(rows[2]!.memo).toContain("rate=1.08");
+    expect(rows[1]!.memo).toContain("rate=1.08");
   });
 
   it("ignores isolated 404 delivery estimates, preserves standalone un-folded fee rows, and trips breaker after 3 consecutive 5xx errors", async () => {
@@ -418,7 +418,7 @@ describe("Wise", () => {
     });
     expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-breaker" } }), s.layer)).toEqual({});
     expect(calls.filter((c) => c.url.pathname === "/v1/delivery-estimates/102")).toHaveLength(1);
-    expect(calls.filter((c) => c.url.pathname === "/v1/transfers/204")).toHaveLength(0); // tripped after 3 consecutive 5xx (201, 202, 203)
+    expect(calls.filter((c) => c.url.pathname === "/v1/transfers/201")).toHaveLength(0); // sorted -20, -10, -4, -3, -2, -1: tripped after 204, 203, 202
     const { rows } = rowsOf("wise-sync.json");
     expect(rows.find((r) => r.desc === "Sent money to B")?.link?.eta).toBe("2026-10-09");
     expect(rows.find((r) => r.desc === "Monthly Fee")?.amount).toBe(-1.5); // un-folded standalone fee preserved
@@ -431,6 +431,271 @@ describe("Wise", () => {
       error: "Wise refused the API token. Check it's an active personal token.",
     });
     expect(s.rows().wise).toBeUndefined();
+  });
+
+  it("activities fallback handles on-demand transfer lookup, inbound cross-currency credits, single-leg card debits, signed conversions, and non-colliding refunds", async () => {
+    const s = memStore();
+    const calls = fakeFetch((c) => {
+      const p = c.url.pathname;
+      if (p === "/v2/profiles") return [{ id: 7, type: "PERSONAL" }];
+      if (p === "/v4/profiles/7/balances")
+        return [
+          { id: 1, currency: "USD", type: "STANDARD", amount: { value: 100 } },
+          { id: 2, currency: "EUR", type: "STANDARD", amount: { value: 200 } },
+        ];
+      if (p.includes("/balance-statements/")) return 403;
+      if (p === "/v1/profiles/7/activities") {
+        if (c.url.searchParams.get("nextCursor")) return { cursor: null, activities: [] };
+        return {
+          activities: [
+            // 1. Incoming cross-currency transfer NOT in batch /v1/transfers -> fetched on demand; must book +tgtVal in tgtCur (EUR)
+            {
+              id: "act-in-1",
+              type: "TRANSFER",
+              resource: { type: "TRANSFER", id: "900" },
+              title: "<positive>Client Wire</positive>",
+              primaryAmount: "+ 100.00 EUR",
+              secondaryAmount: "108.00 USD",
+              status: "COMPLETED",
+              createdOn: "2026-10-01T10:00:00Z",
+            },
+            // 2. Card purchase in EUR funded from USD -> must book -sAmt (-11.00 USD), NO link.to
+            {
+              id: "act-card-1",
+              type: "CARD_PAYMENT",
+              title: "Coffee Shop",
+              primaryAmount: "10.00 EUR",
+              secondaryAmount: "11.00 USD",
+              status: "COMPLETED",
+              createdOn: "2026-10-02T10:00:00Z",
+            },
+            // 3. Conversion with explicit negative primaryAmount -> out of EUR, into USD
+            {
+              id: "act-conv-1",
+              type: "INTERBALANCE",
+              title: "<negative>Converted EUR to USD</negative>",
+              primaryAmount: "- 50.00 EUR",
+              secondaryAmount: "+ 54.00 USD",
+              status: "COMPLETED",
+              createdOn: "2026-10-03T10:00:00Z",
+            },
+            // 4. Outbound transfer + refund referencing the same resId 777 -> distinct IDs, refund keeps its actual amount
+            {
+              id: "act-tr-777",
+              type: "TRANSFER",
+              resource: { type: "TRANSFER", id: "777" },
+              title: "Sent money to Vendor",
+              primaryAmount: "80.00 USD",
+              status: "COMPLETED",
+              createdOn: "2026-10-04T10:00:00Z",
+            },
+            {
+              id: "act-ref-777",
+              type: "FEE_REFUND",
+              resource: { type: "TRANSFER", id: "777" },
+              title: "<positive>Fee refund</positive>",
+              primaryAmount: "+ 3.50 USD",
+              status: "COMPLETED",
+              createdOn: "2026-10-05T10:00:00Z",
+            },
+            // 5. Outbound FX transfer with quoteUuid -> exact quote fee via /v3/profiles/7/quotes/q-778
+            {
+              id: "act-tr-778",
+              type: "TRANSFER",
+              resource: { type: "TRANSFER", id: "778" },
+              title: "Sent money to One Zero Quote",
+              primaryAmount: "1000.00 USD",
+              secondaryAmount: "3550.00 ILS",
+              status: "COMPLETED",
+              createdOn: "2026-10-06T10:00:00Z",
+            },
+            // 6. Outbound FX transfer without quoteUuid -> algebraic fee fallback (1000 - 3580 / 3.60 = 5.56)
+            {
+              id: "act-tr-779",
+              type: "TRANSFER",
+              resource: { type: "TRANSFER", id: "779" },
+              title: "Sent money to One Zero Alg",
+              primaryAmount: "1000.00 USD",
+              secondaryAmount: "3580.00 ILS",
+              status: "COMPLETED",
+              createdOn: "2026-10-07T10:00:00Z",
+            },
+          ],
+        };
+      }
+      if (p === "/v1/transfers") {
+        return [
+          { id: 777, sourceCurrency: "USD", sourceValue: 80, targetCurrency: "USD", targetValue: 80, details: { reference: "INV-7" } },
+          {
+            id: 778,
+            quoteUuid: "q-778",
+            sourceCurrency: "USD",
+            sourceValue: 1000,
+            targetCurrency: "ILS",
+            targetValue: 3550,
+            rate: 3.573,
+            details: { reference: "WISE-IL-778" },
+          },
+          {
+            id: 779,
+            sourceCurrency: "USD",
+            sourceValue: 1000,
+            targetCurrency: "ILS",
+            targetValue: 3580,
+            rate: 3.6,
+            details: { reference: "WISE-IL-779" },
+          },
+        ];
+      }
+      if (p === "/v3/profiles/7/quotes/q-778") {
+        return {
+          paymentOptions: [
+            { payIn: "BANK_TRANSFER", disabled: false, fee: { total: 9.99 } },
+            { payIn: "BALANCE", disabled: false, fee: { total: 6.45 } },
+          ],
+        };
+      }
+      if (p === "/v1/transfers/900") {
+        return { id: 900, sourceCurrency: "USD", sourceValue: 108, targetCurrency: "EUR", targetValue: 100, rate: 0.9259, details: { reference: "IN-900" } };
+      }
+      return 404;
+    });
+    expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-act" } }), s.layer)).toEqual({});
+    const batchCall = calls.find((c) => c.url.pathname === "/v1/transfers")!;
+    expect(batchCall.url.searchParams.get("createdDateStart")).toMatch(/^2026-09-24/);
+    expect(calls.filter((c) => c.url.pathname === "/v1/transfers/900")).toHaveLength(1);
+    expect(calls.filter((c) => c.url.pathname === "/v3/profiles/7/quotes/q-778")).toHaveLength(1);
+    const { rows } = rowsOf("wise-sync.json");
+    const wireIn = rows.find((r) => r.desc === "Client Wire")!;
+    expect([wireIn.account, wireIn.amount]).toEqual(["Wise ••EUR", 100]);
+    const card = rows.find((r) => r.desc === "Coffee Shop")!;
+    expect([card.account, card.amount, card.link?.to]).toEqual(["Wise ••USD", -11, undefined]);
+    const convRows = rows.filter((r) => r.desc === "Converted EUR to USD");
+    expect(convRows.map((r) => [r.account, r.amount]).sort()).toEqual([
+      ["Wise ••EUR", -50],
+      ["Wise ••USD", 54],
+    ]);
+    const refundRow = rows.find((r) => r.desc === "Fee refund")!;
+    expect(refundRow.link?.transferId).toBeUndefined();
+    const quoteRow = rows.find((r) => r.desc === "Sent money to One Zero Quote")!;
+    expect(quoteRow.link?.fee).toBe(6.45);
+    expect(quoteRow.link?.transferId).toBe("TRANSFER-778");
+    expect(quoteRow.memo).toContain("fee=6.45_USD");
+    const algRow = rows.find((r) => r.desc === "Sent money to One Zero Alg")!;
+    expect(algRow.link?.fee).toBe(5.56);
+    expect(algRow.memo).toContain("fee=5.56_USD");
+    const out777 = inbox("wise-sync.json")
+      .accounts.flatMap((a: { txns: { identifier: string; chargedAmount: number }[] }) => a.txns)
+      .filter((t: { description?: string }) => t.description === "Sent money to Vendor" || t.description === "Fee refund");
+    expect(out777.map((t: { identifier: string; chargedAmount: number }) => [t.identifier, t.chargedAmount])).toEqual([
+      ["TRANSFER-777", -80],
+      ["TRANSFER-777#fee_refund-act-ref-777", 3.5],
+    ]);
+  });
+
+  it("wiseSync signs x-2fa-approval with RSA-SHA256 when privateKey is supplied, retries 429, and keeps history older than the sync window", async () => {
+    const { privateKey, publicKey } = generateKeyPairSync("rsa", {
+      modulusLength: 2048,
+      privateKeyEncoding: { type: "pkcs8", format: "pem" },
+      publicKeyEncoding: { type: "spki", format: "pem" },
+    });
+    fs.mkdirSync(path.join(dir, "inbox"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "inbox", "wise-sync.json"),
+      JSON.stringify({
+        source: "scraper",
+        companyId: "wise",
+        accounts: [
+          {
+            accountNumber: "EUR",
+            currency: "EUR",
+            balance: 0,
+            txns: [{ date: "2018-01-01", chargedAmount: 42, chargedCurrency: "EUR", description: "Ancient", identifier: "OLD-1", status: "completed" }],
+          },
+        ],
+      }),
+    );
+    const s = memStore();
+    let retried429 = false;
+    let verifiedSig = false;
+    fakeFetch((c) => {
+      if (c.url.pathname === "/v2/profiles") {
+        if (!retried429) {
+          retried429 = true;
+          return { status: 429, body: {}, headers: { "retry-after": "0" } };
+        }
+        return [{ id: 7, type: "PERSONAL" }];
+      }
+      if (c.url.pathname === "/v4/profiles/7/balances") return [{ id: 1, currency: "EUR", type: "STANDARD", amount: { value: 52 } }];
+      if (c.url.pathname.endsWith("/statement.json")) {
+        const sig = c.headers["x-signature"];
+        const ott = c.headers["x-2fa-approval"];
+        if (!sig || !ott) return { status: 403, body: {}, headers: { "x-2fa-approval": "challenge-42" } };
+        verifiedSig = createVerify("RSA-SHA256").update(ott).verify(createPublicKey(publicKey), Buffer.from(sig, "base64"));
+        return stmt([tx("NEW-1", 10, "Recent")], 52);
+      }
+      return 404;
+    });
+    expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-sca", privateKey } }), s.layer)).toEqual({});
+    expect(retried429).toBe(true);
+    expect(verifiedSig).toBe(true);
+    const txns = inbox("wise-sync.json").accounts[0].txns as { identifier: string }[];
+    expect(txns.map((t) => t.identifier)).toContain("OLD-1");
+    expect(txns.map((t) => t.identifier)).toContain("NEW-1");
+  });
+});
+
+describe("Stripe rolling lookback", () => {
+  afterEach(() => {
+    delete process.env.OPENBOOKS_STRIPE_API;
+  });
+  it("re-reads 30-day rolling balance transactions and non-final payouts so bt.payout and payout.status converge", async () => {
+    const nowS = Math.floor(Date.now() / 1000);
+    const recentCreated = nowS - 2 * 86400;
+    const oldCreated = nowS - 90 * 86400;
+    fs.mkdirSync(path.join(dir, "inbox"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "inbox", "stripe-sync.json"),
+      JSON.stringify({
+        source: "stripe",
+        transactions: [
+          { id: "txn_recent", amount: 5000, fee: 0, net: 5000, currency: "usd", created: recentCreated, type: "charge" },
+          { id: "txn_old", amount: 1000, fee: 0, net: 1000, currency: "usd", created: oldCreated, type: "charge" },
+        ],
+        payouts: [
+          { id: "po_pend", object: "payout", amount: 5000, currency: "usd", created: oldCreated, arrival_date: oldCreated + 86400, status: "in_transit" },
+        ],
+      }),
+    );
+    const s = memStore();
+    process.env.OPENBOOKS_STRIPE_API = "https://stripe.fake/v1";
+    const calls = fakeFetch((c) => {
+      if (c.url.pathname === "/v1/balance") return { available: [], pending: [] };
+      if (c.url.pathname === "/v1/balance_transactions") {
+        if (!c.url.searchParams.get("starting_after")) {
+          return {
+            has_more: true,
+            data: [{ id: "txn_recent", amount: 5000, fee: 0, net: 5000, currency: "usd", created: recentCreated, type: "charge", payout: "po_pend" }],
+          };
+        }
+        return {
+          has_more: false,
+          data: [{ id: "txn_old", amount: 1000, fee: 0, net: 1000, currency: "usd", created: oldCreated, type: "charge" }],
+        };
+      }
+      if (c.url.pathname === "/v1/payouts") {
+        return {
+          has_more: false,
+          data: [{ id: "po_pend", object: "payout", amount: 5000, currency: "usd", created: oldCreated, arrival_date: oldCreated + 86400, status: "paid" }],
+        };
+      }
+      return 404;
+    });
+    expect(await go(connect("t", { provider: "stripe", credentials: { stripeKey: "rk_live_test" } }), s.layer)).toEqual({});
+    expect(calls.filter((c) => c.url.pathname === "/v1/balance_transactions").length).toBeGreaterThanOrEqual(2);
+    const saved = inbox("stripe-sync.json");
+    expect(saved.transactions.find((t: { id: string }) => t.id === "txn_recent").payout).toBe("po_pend");
+    expect(saved.payouts.find((p: { id: string }) => p.id === "po_pend").status).toBe("paid");
   });
 });
 
