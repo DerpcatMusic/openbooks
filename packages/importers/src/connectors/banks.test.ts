@@ -244,13 +244,81 @@ describe("Wise", () => {
     expect(inbox("wise-sync.json").accounts.map((a: { currency: string }) => a.currency)).toEqual(["EUR", "USD"]);
   });
 
-  it("a 403 on statements (strong customer authentication) is a clear message that suggests CSV, not a crash", async () => {
+  it("a 403 on statements AND activities (strong customer authentication) is a clear message that suggests CSV, not a crash", async () => {
     const s = memStore();
     fakeFetch(route(() => ({ status: 403, body: { error: "forbidden" }, headers: { "x-2fa-approval": "abc" } })));
     const r = (await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-secret-1" } }), s.layer)) as { error: string };
     expect(r.error).toContain("strong customer authentication");
     expect(r.error).toContain("CSV");
     expect(s.rows().wise).toMatchObject({ lastError: r.error }); // saved, with the reason shown on the connection
+  });
+
+  it("falls back to Activities + Transfers APIs when balance-statements returns 403 (e.g. Israel profile) and preserves transfer messages", async () => {
+    const s = memStore();
+    fakeFetch((c) => {
+      const p = c.url.pathname;
+      if (p === "/v2/profiles") return [{ id: 7, type: "PERSONAL" }];
+      if (p === "/v4/profiles/7/balances")
+        return [
+          { id: 1, currency: "USD", type: "STANDARD", amount: { value: 400 } },
+          { id: 2, currency: "ILS", type: "STANDARD", amount: { value: 3720 } },
+        ];
+      if (p.includes("/balance-statements/")) return { status: 403, body: { error: "sca" }, headers: { "x-2fa-approval": "ott-1" } };
+      if (p === "/v1/profiles/7/activities") {
+        if (c.url.searchParams.get("nextCursor")) return { cursor: null, activities: [] };
+        return {
+          cursor: "page-2",
+          activities: [
+            {
+              id: "act-dep-1",
+              type: "BALANCE_DEPOSIT",
+              title: "<positive>Dolmen Gate Media LLC</positive>",
+              description: "Owner draw",
+              primaryAmount: "+ 1,400.00 USD",
+              secondaryAmount: "",
+              status: "COMPLETED",
+              createdOn: "2026-10-01T10:00:00Z",
+            },
+            {
+              id: "act-tr-1",
+              type: "TRANSFER",
+              resource: { type: "TRANSFER", id: "505" },
+              title: "<strong>One Zero Bank</strong>",
+              description: "Sent",
+              primaryAmount: "1,000.00 USD",
+              secondaryAmount: "3,720.00 ILS",
+              status: "COMPLETED",
+              createdOn: "2026-10-02T12:00:00Z",
+            },
+          ],
+        };
+      }
+      if (p === "/v1/transfers") {
+        return [
+          {
+            id: 505,
+            sourceCurrency: "USD",
+            sourceValue: 1000,
+            targetCurrency: "ILS",
+            targetValue: 3720,
+            rate: 3.72,
+            details: { reference: "October IL transfer" },
+          },
+        ];
+      }
+      return 404;
+    });
+    expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-il-1" } }), s.layer)).toEqual({});
+    const { rows } = rowsOf("wise-sync.json");
+    expect(rows.map((r) => [r.account, r.amount, r.desc, r.memo])).toEqual([
+      ["Wise ••USD", 1400, "Dolmen Gate Media LLC", "Owner draw"],
+      ["Wise ••USD", -1000, "One Zero Bank", "October IL transfer · Sent · fx=1000_USD->3720_ILS rate=3.72"],
+    ]);
+    expect(rows[1]!.link).toMatchObject({
+      to: { amount: 3720, currency: "ILS" },
+      ref: "October IL transfer",
+      transferId: "TRANSFER-505",
+    });
   });
 
   it("requests type=FLAT statements, splits Wise FLAT fee rows without false TransferLinks, and preserves exchangeDetails", async () => {
