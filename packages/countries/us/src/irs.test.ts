@@ -6,6 +6,7 @@ import {
   ccorpObligations,
   corpTax,
   DE_5472_FAX,
+  defaultEquity5472Treatment,
   defaultReferenceId,
   form1120,
   form1120ProForma,
@@ -59,6 +60,48 @@ describe("IRS helpers", () => {
       ["b", "Distribution"],
     ]);
     expect([v.contributions, v.distributions, v.total]).toEqual([500, 200, 700]);
+  });
+
+  it("Part V nets contra-distribution merchant refunds against distributions without netting contributions vs distributions", () => {
+    // Israir personal travel charge, partial refund, and rebooking
+    const israir = [
+      { date: "2026-10-02", desc: "Israir Flight and Tour", amount: -500.64, treatment: "distribution" as const },
+      { date: "2026-10-13", desc: "Israir Flight and Tour refund", amount: 219.81, treatment: "distribution" as const },
+      { date: "2026-10-15", desc: "Israir Flight and Tour", amount: -191.62, treatment: "distribution" as const },
+    ];
+    const vIsrair = partV({ transactions: israir });
+    expect(vIsrair.distributions).toBe(472.45);
+    expect(vIsrair.contributions).toBe(0);
+    expect(vIsrair.total).toBe(472.45);
+    expect(vIsrair.rows[1]!.kind).toBe("Distribution (refund)");
+
+    const stmt = renderPartVStatement({ year: 2026, legalName: "Dolmen Gate Media LLC", transactions: israir });
+    expect(stmt.markdown).toContain("Distribution (refund)");
+    expect(stmt.markdown).toContain("-$219.81");
+    expect(stmt.totals.distributions).toBe(472.45);
+    expect(stmt.totals.total).toBe(472.45);
+
+    expect(defaultEquity5472Treatment({ amount: 219.81, kind: "creditCardCredit", account: "Mercury Checking" })).toBe("distribution");
+    expect(defaultEquity5472Treatment({ amount: 219.81, account: "Mercury Credit" })).toBe("distribution");
+    expect(defaultEquity5472Treatment({ amount: 187.84, account: "Mercury Checking ••3295" })).toBeUndefined();
+    expect(defaultEquity5472Treatment({ amount: -500.64, account: "Mercury Credit" })).toBeUndefined();
+
+    // Combined scenario: Contributions never net against Distributions, while refunds DO net against Distributions
+    const combined = partV({
+      transactions: [
+        { date: "2026-03-01", desc: "Verification deposit", amount: 1.0, treatment: "contribution" },
+        { date: "2026-03-05", desc: "Owner capital", amount: 187.84, treatment: "contribution" },
+        { date: "2026-04-01", desc: "Wise owner draw", amount: -2812.0, treatment: "distribution" },
+        ...israir,
+        { date: "2026-10-02", desc: "FX fees", amount: -21.16, treatment: "distribution" },
+        { date: "2026-05-03", desc: "Steam", amount: -68.87, treatment: "distribution" },
+        { date: "2026-06-04", desc: "AliExpress", amount: -214.88, treatment: "distribution" },
+      ],
+    });
+    expect(combined.contributions).toBe(188.84);
+    expect(combined.distributions).toBe(3589.36);
+    expect(combined.total).toBe(3778.2);
+    expect(form5472({ year: 2026, legalName: "Dolmen Gate Media LLC", transactions: combined.rows })["Page1[0].Line1f_ReadOrder[0].f1_12[0]"]).toBe("3,778");
   });
 
   it("Part IV vs Part V: owner service payment lands on Part IV line 29 (not Part V), while contribution stays in Part V", () => {

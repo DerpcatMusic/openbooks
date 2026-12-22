@@ -2,6 +2,7 @@
 // the C-corp's P&L for its 1120). The maths is the US pack's (irs.ts); this only gathers the numbers.
 import { group, migrateBill, openAt, outsideNet, pl, relatedPartyTags } from "@openbooks/core";
 import {
+  defaultEquity5472Treatment,
   splitCityStateZip,
   untreatedMealsHalf,
   usReturn,
@@ -65,7 +66,7 @@ export function irsInput(y = S.year): IrsInput {
   const fdoc = form5472Doc();
   const bankTxns: IrsTxn[] = ownerTxns(y).map((t) => {
     const eq = group(t.category) === "equity";
-    const tr = fdoc.treatments?.[t.id];
+    const tr = fdoc.treatments?.[t.id] ?? (eq ? defaultEquity5472Treatment(t) : undefined);
     const pid = fdoc.parties?.[t.id];
     return {
       id: t.id,

@@ -195,7 +195,8 @@ async function statement(d: IrsInput, partyName?: string) {
     let desc = ascii(t.desc);
     while (desc && font.widthOfTextAtSize(desc, 10) > 250) desc = desc.slice(0, -1);
     page.drawText(desc, { x: 220, y, size: 10, font });
-    right(page, cents(Math.abs(t.amount)), 560, y);
+    const isContra = (t.treatment === "distribution" && t.amount > 0) || (t.treatment === "contribution" && t.amount < 0);
+    right(page, isContra ? `-${cents(Math.abs(t.amount))}` : cents(Math.abs(t.amount)), 560, y);
     y -= 14;
   }
 

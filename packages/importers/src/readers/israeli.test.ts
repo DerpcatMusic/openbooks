@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { uidAmount } from "../uid.ts";
 import { bitCsv, pyCsv } from "./bit.ts";
-import { onezeroJson, onezeroPdf, pdftotext, pyFloat } from "./onezero.ts";
+import { onezeroCsv, onezeroJson, onezeroPdf, pdftotext, pyFloat } from "./onezero.ts";
 import { localDay, scraperJson } from "./scraper.ts";
 
 const FX = join(import.meta.dirname, "fixtures");
@@ -34,6 +34,68 @@ describe("One Zero", () => {
   });
   it("fails without the credits total", () => {
     expect(() => onezeroPdf({ name: "x.pdf", bytes: new Uint8Array(), text: "01/03/2025 - 31/03/2025\n" })).toThrow();
+  });
+  it("parses credits AND signed debits when import=all and reconciles credits total cleanly", () => {
+    const out = onezeroPdf({ ...file("onezero.txt", "a.pdf"), text: raw("onezero.txt").toString() }, { meta: { import: "all" } });
+    expect(out.rows.map((r) => [r.date, r.amount, r.key])).toEqual([
+      ["2025-03-01", 2500.5, "10,000.00"],
+      ["2025-03-09", 1000, "12,500.50"],
+      ["2025-03-15", -200, "13,500.50"],
+    ]);
+    expect(out.checks).toEqual([{ file: "a.pdf", label: "One Zero statement", period: ["2025-03-01", "2025-03-31"], parsed: 3500.5, total: 3500.5 }]);
+  });
+  it("handles trailing minus, detached minus inferred from balance, and extracts Wise transfer code into row.link", () => {
+    const text = [
+      "One Zero",
+      "תקופה: 01/04/2025 - 30/04/2025",
+      "WISE TRANSFER-2472446029",
+      "02/04/2025   01/04/2025    1,000.00 ש”ח    2,500.00 ש”ח   3,500.00 ש”ח",
+      "העברה מחו״ל",
+      "חיוב כרטיס",
+      "05/04/2025   05/04/2025    3,500.00 ש”ח    150.00- ש”ח   3,350.00 ש”ח",
+      "",
+      "עמלה",
+      "06/04/2025   06/04/2025    3,350.00 ש”ח    50.00 ש”ח   3,300.00 ש”ח",
+      "",
+      "עיגול",
+      "07/04/2025   07/04/2025    3,300.00 ש”ח    0.01 ש”ח   3,299.99 ש”ח",
+      "",
+      "סך כל הזיכויים: 2,500.00 ש”ח",
+    ].join("\n");
+    const out = onezeroPdf({ name: "wise.pdf", bytes: new Uint8Array(), text }, { meta: { import: "all" } });
+    expect(out.rows.map((r) => r.amount)).toEqual([2500, -150, -50, -0.01]);
+    expect(out.rows[0]!.link).toEqual({ ref: "TRANSFER-2472446029", partnerRef: "TRANSFER-2472446029", transferId: "TRANSFER-2472446029", descriptor: "WISE" });
+    expect(out.checks).toEqual([{ file: "wise.pdf", label: "One Zero statement", period: ["2025-04-01", "2025-04-30"], parsed: 2500, total: 2500 }]);
+    // Default mode also extracts row.link on matching descriptions without altering fixture rows that have no code
+    const def = onezeroPdf({ name: "wise.pdf", bytes: new Uint8Array(), text });
+    expect(def.rows[0]!.link).toEqual({ ref: "TRANSFER-2472446029", partnerRef: "TRANSFER-2472446029", transferId: "TRANSFER-2472446029", descriptor: "WISE" });
+  });
+  it("onezeroCsv: parses Hebrew One Zero CSV with credits, debits, Wise code, and balance check without stealing bit.csv", () => {
+    const csv = [
+      "\uFEFFתאריך,תיאור,זכות,חובה,יתרה,הערות",
+      '01/03/2025,הפקדה מלקוח,"10,000.00 ש""ח",,"10,000.00 ₪",',
+      '05/03/2025,WISE,"2,500.50 ₪",,"12,500.50 ₪",TRANSFER-2472446029',
+      '10/03/2025,שכירות,,"200.00 ₪","12,300.50 ₪",',
+    ].join("\n");
+    const out = onezeroCsv({ name: "onezero-2025-03.csv", bytes: new TextEncoder().encode(csv) });
+    expect(out).not.toBeNull();
+    expect(out!.rows.map((r) => [r.date, r.amount])).toEqual([
+      ["2025-03-01", 10000],
+      ["2025-03-05", 2500.5],
+      ["2025-03-10", -200],
+    ]);
+    expect(out!.rows[1]!.link).toEqual({
+      ref: "TRANSFER-2472446029",
+      partnerRef: "TRANSFER-2472446029",
+      transferId: "TRANSFER-2472446029",
+      descriptor: "WISE",
+    });
+    expect(out!.checks).toEqual([
+      { file: "onezero-2025-03.csv", label: "One Zero CSV", period: ["2025-03-01", "2025-03-10"], parsed: 12300.5, total: 12300.5, balance: true },
+    ]);
+    // Must NEVER steal bit.csv or an unbranded generic Israeli bank CSV
+    expect(onezeroCsv(file("bit.csv"))).toBeNull();
+    expect(onezeroCsv({ name: "hapoalim.csv", bytes: new TextEncoder().encode("תאריך,תיאור,זכות,חובה,יתרה\n01/03/2025,x,100,,100\n") })).toBeNull();
   });
   it("sync JSON: after the last PDF, credits only unless import=all; integer literals hash as ints; missing/null ids get tie-breaker keys", () => {
     const normalizeExpected = (name: string) => ({
@@ -65,7 +127,7 @@ describe("One Zero", () => {
           balance: 4050,
           txns: [
             { identifier: "old-cr", date: "2025-03-15T00:00:00", chargedAmount: 1000, description: "PDF covered credit" },
-            { identifier: "old-dr", date: "2025-03-20T00:00:00", chargedAmount: -200, description: "Pre-cut debit (not in PDF)" },
+            { identifier: "old-dr", date: "2025-03-20T00:00:00", chargedAmount: -200, description: "Pre-cut debit (covered by PDF when import=all)" },
             // 2025-03-31T21:00:00Z is 2025-04-01 00:00 IDT (must survive cut="2025-03-31")
             { identifier: "midnight-il", date: "2025-03-31T21:00:00Z", chargedAmount: 50, description: "\u2066Midnight\u2069" },
             { identifier: "pend-1", status: "pending", date: "2025-04-04T00:00:00Z", chargedAmount: 999, description: "Pending hold" },
@@ -83,11 +145,11 @@ describe("One Zero", () => {
       ],
     });
     const out = onezeroJson({ name: "oz.json", bytes: new TextEncoder().encode(payload), text: payload }, ctx({ import: "all" }));
-    expect(out.rows.map((r) => r.key)).toEqual(["old-dr", "midnight-il", "oz-1", "oz-2"]);
-    expect(out.rows[1]!.date).toBe("2025-04-01");
-    expect(out.rows[1]!.desc).toBe("Midnight");
-    expect(out.rows[2]!.memo).toBe("TRANSFER-88 OB-2025-42");
-    expect(out.rows[2]!.link).toEqual({
+    expect(out.rows.map((r) => r.key)).toEqual(["midnight-il", "oz-1", "oz-2"]);
+    expect(out.rows[0]!.date).toBe("2025-04-01");
+    expect(out.rows[0]!.desc).toBe("Midnight");
+    expect(out.rows[1]!.memo).toBe("TRANSFER-88 OB-2025-42");
+    expect(out.rows[1]!.link).toEqual({
       ref: "OB-2025-42",
       partnerRef: "OB-2025-42",
       transferId: "TRANSFER-88",

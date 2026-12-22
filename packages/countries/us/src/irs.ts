@@ -40,7 +40,7 @@
 //   Page1[0].f1_14 1a gross receipts, f1_16 1c, f1_17 2 COGS, f1_18 3 gross profit, f1_19..f1_25 lines 4-10, f1_26 11 total income,
 //   f1_27..f1_41 lines 12-26 (f1_37 22 advertising, f1_41 26 other deductions), f1_42 27 total deductions,
 //   f1_43 28 taxable income before NOL, f1_47 30 taxable income, f1_48 31 total tax
-import type { FormHook, Obligation } from "@openbooks/core";
+import { isCard, type FormHook, type Obligation } from "@openbooks/core";
 import { dueOn } from "./dates.ts";
 import type { IpLicenseArrangement5472, NonmonetaryTxn5472, PartVIIAnswers, UsProfile } from "./forms.ts";
 import type { UsTable } from "./schema.ts";
@@ -204,6 +204,16 @@ export function irsPeriod(d: Pick<IrsInput, "year" | "formed">) {
   return { begin, end: `${y}-12-31`, initial: !!d.formed && d.formed.slice(0, 4) === y };
 }
 
+/**
+ * Default Form 5472 Part V treatment for an equity-account row when no manual override is saved.
+ * Positive credit-card refunds (e.g. merchant travel refund `+$219.81` on a personal card) default to
+ * `"distribution"` so they net against distributions instead of falsely inflating contributions.
+ */
+export function defaultEquity5472Treatment(t: { amount: number; kind?: string; account?: string }): Part5472Treatment | undefined {
+  if (t.amount > 0 && (t.kind === "creditCardCredit" || isCard(t.account ?? ""))) return "distribution";
+  return undefined;
+}
+
 /** Resolve the effective treatment of an IrsTxn (respects explicit `treatment`, falls back to legacy equity / related flag). */
 export function treatmentOf(t: IrsTxn): Part5472Treatment {
   if (t.treatment) return t.treatment;
@@ -265,19 +275,27 @@ const PART_V_KIND: Partial<Record<Part5472Treatment, "Contribution" | "Distribut
   reimbursement: "Reimbursement",
 };
 
+const round2 = (n: number) => Math.round(n * 100) / 100 || 0;
+
 /** Part V statement: DE reportable transactions NOT already entered in Part IV (contributions, distributions, formation, reimbursements, other). */
 export function partV(d: Pick<IrsInput, "transactions">) {
   const rows = sortByDate((d.transactions ?? []).filter((t) => !PART_IV_TREATMENTS.has(treatmentOf(t)))).map((t) => {
     const amount = +t.amount || 0;
     const treatment = treatmentOf(t);
-    const kind = PART_V_KIND[treatment] ?? (amount >= 0 ? ("Received from owner" as const) : ("Paid to owner" as const));
+    const kind =
+      treatment === "distribution" && amount > 0
+        ? ("Distribution (refund)" as const)
+        : treatment === "contribution" && amount < 0
+          ? ("Contribution (reversal)" as const)
+          : (PART_V_KIND[treatment] ?? (amount >= 0 ? ("Received from owner" as const) : ("Paid to owner" as const)));
     return { ...t, amount, treatment, kind };
   });
-  const sum = (pred: (tr: Part5472Treatment) => boolean) => rows.reduce((s, t) => s + (pred(t.treatment) ? Math.abs(t.amount) : 0), 0);
-  const contributions = sum((tr) => tr === "contribution"),
-    distributions = sum((tr) => tr === "distribution"),
-    other = sum((tr) => tr !== "contribution" && tr !== "distribution");
-  return { rows, contributions, distributions, other, total: contributions + distributions + other };
+  // Net contra-distribution refunds (e.g. +$219.81 personal card refund tagged distribution) against distributions,
+  // and contra-contribution reversals against contributions — without ever netting contributions against distributions.
+  const contributions = Math.max(0, round2(rows.reduce((s, t) => s + (t.treatment === "contribution" ? t.amount : 0), 0))),
+    distributions = Math.max(0, round2(rows.reduce((s, t) => s + (t.treatment === "distribution" ? -t.amount : 0), 0))),
+    other = round2(rows.reduce((s, t) => s + (t.treatment !== "contribution" && t.treatment !== "distribution" ? Math.abs(t.amount) : 0), 0));
+  return { rows, contributions, distributions, other, total: round2(contributions + distributions + other) };
 }
 
 /** Part VI summary: nonmonetary and less-than-full consideration transactions (including royalty-free / intercompany IP licensing). */
@@ -329,9 +347,9 @@ export function renderPartVStatement(d: IrsInput & { partyName?: string }): {
   const v = partV(d);
   const { ownerName, refId, ftin } = resolveAttachmentParty(d);
   const sumTr = (pred: (tr: Part5472Treatment) => boolean) => v.rows.reduce((s, r) => s + (pred(r.treatment) ? Math.abs(r.amount) : 0), 0);
-  const formation = sumTr((tr) => tr === "formation");
-  const reimbursements = sumTr((tr) => tr === "reimbursement");
-  const miscOther = sumTr((tr) => tr !== "contribution" && tr !== "distribution" && tr !== "formation" && tr !== "reimbursement");
+  const formation = round2(sumTr((tr) => tr === "formation"));
+  const reimbursements = round2(sumTr((tr) => tr === "reimbursement"));
+  const miscOther = round2(sumTr((tr) => tr !== "contribution" && tr !== "distribution" && tr !== "formation" && tr !== "reimbursement"));
   const fxRows = v.rows.filter((r) => (r.currency && r.currency.toUpperCase() !== "USD") || r.fxRateToUsd != null);
 
   const lines: string[] = [
@@ -352,7 +370,9 @@ export function renderPartVStatement(d: IrsInput & { partyName?: string }): {
         r.currency && r.currency.toUpperCase() !== "USD"
           ? `${r.originalAmount != null ? `${r.originalAmount.toFixed(2)} ` : ""}${ascii(r.currency.toUpperCase())}${r.fxRateToUsd ? ` @ ${r.fxRateToUsd}` : " (BoI/spot FX)"}`
           : "USD";
-      lines.push(`| ${ascii(r.date)} | ${r.kind} | ${ascii(r.desc).replace(/\|/g, "/")} | ${fxCol} | ${centsFmt(Math.abs(r.amount))} |`);
+      const isContra = (r.treatment === "distribution" && r.amount > 0) || (r.treatment === "contribution" && r.amount < 0);
+      const amtCell = isContra ? `-${centsFmt(Math.abs(r.amount))}` : centsFmt(Math.abs(r.amount));
+      lines.push(`| ${ascii(r.date)} | ${r.kind} | ${ascii(r.desc).replace(/\|/g, "/")} | ${fxCol} | ${amtCell} |`);
     }
   }
 

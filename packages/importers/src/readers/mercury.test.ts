@@ -96,6 +96,39 @@ describe("mercuryJson", () => {
     expect(rows[0]!.memo).toContain("generated_receipt=true");
     expect(rows[0]!.memo).toContain("receipt_policy=missing");
   });
+  it("prefers categoryData.name over legacy mercuryCategory", () => {
+    const data = JSON.stringify({
+      accounts: [{ id: "a1", name: "Checking", currentBalance: -100 }],
+      transactions: [
+        {
+          id: "t-cat-1",
+          amount: -60,
+          kind: "creditCardTransaction",
+          accountId: "a1",
+          createdAt: "2025-02-01T00:00:00Z",
+          postedAt: "2025-02-01T10:00:00Z",
+          status: "sent",
+          counterpartyName: "OpenAI",
+          mercuryCategory: "Software",
+          categoryData: { id: "cat-ai", name: "AI Models & APIs" },
+        },
+        {
+          id: "t-cat-2",
+          amount: -40,
+          kind: "creditCardTransaction",
+          accountId: "a1",
+          createdAt: "2025-02-02T00:00:00Z",
+          postedAt: "2025-02-02T10:00:00Z",
+          status: "sent",
+          counterpartyName: "Figma",
+          mercuryCategory: "Software",
+        },
+      ],
+    });
+    const { rows } = mercuryJson({ name: "m.json", bytes: enc(data), text: data });
+    expect(rows[0]!.mcat).toBe("AI Models & APIs");
+    expect(rows[1]!.mcat).toBe("Software");
+  });
   it("throws on a dump without accounts (ingest lists the file as unreadable)", () =>
     expect(() => mercuryJson({ name: "x.json", bytes: enc("{}"), text: "{}" })).toThrow());
 });

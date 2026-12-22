@@ -30,7 +30,15 @@ import {
   type InvoiceDoc,
   type Profile as IlProfile,
 } from "@openbooks/country-il";
-import { buildSec6038ASafeHarborPack, csvEsc, type IrsTxn, type NonmonetaryTxn5472, type RelatedParty5472, type UsProfile } from "@openbooks/country-us";
+import {
+  buildSec6038ASafeHarborPack,
+  csvEsc,
+  type IrsTxn,
+  type NonmonetaryTxn5472,
+  type Part5472Treatment,
+  type RelatedParty5472,
+  type UsProfile,
+} from "@openbooks/country-us";
 import type { Txn } from "@openbooks/schema";
 import type { FilingReceipt } from "./fax.ts";
 
@@ -63,6 +71,7 @@ export interface ZeroCpaEntityInput {
   readonly customers?: readonly CustomerDoc[];
   readonly form5472?: {
     readonly manualEvents?: readonly IrsTxn[];
+    readonly treatments?: Readonly<Record<string, Part5472Treatment>>;
     readonly relatedParties?: readonly RelatedParty5472[];
     readonly nonmonetaryTransactions?: readonly NonmonetaryTxn5472[];
   };
@@ -283,6 +292,7 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
     ilLedgerTxns: ilYearTxns,
     filingReceipts: allReceipts,
     relatedPartyTxns: usEnt?.form5472?.manualEvents,
+    treatments: usEnt?.form5472?.treatments,
     relatedParties: usEnt?.form5472?.relatedParties,
     nonmonetaryTxns: usEnt?.form5472?.nonmonetaryTransactions,
     fxUsdToIls: fx,

@@ -1,6 +1,6 @@
 // The TS server over HTTP (a Bun subprocess on a temp copy of examples/demo): what books.py doesn't have or parity can't compare.
 import { execSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
@@ -260,3 +260,201 @@ test.skipIf(!chrome)(
   },
   90_000,
 );
+
+describe("mercury category sync API", () => {
+  test("supports GET preview, pull (respecting ClosedPeriod), push (create + patch + cache update), 403 needsWriteToken, and 423 vault locked", async () => {
+    const M_TOKEN = "tok-mercury-cats-secret-999";
+    let readOnly = false;
+    let catsForbidden = false;
+    const ops: string[] = [];
+    const cats = [{ id: "cat-soft", name: "Software", visibleForCardSpend: true }];
+    const api = createServer((req, res) => {
+      let raw = "";
+      req.on("data", (c) => (raw += c));
+      req.on("end", () => {
+        const u = new URL(req.url ?? "/", "http://127.0.0.1");
+        ops.push(`${req.method} ${u.pathname}`);
+        res.setHeader("content-type", "application/json");
+        if (u.pathname === "/api/v1/categories" && req.method === "GET") {
+          if (catsForbidden) {
+            res.writeHead(403).end("{}");
+            return;
+          }
+          res.writeHead(200).end(JSON.stringify({ categories: cats, page: { nextPage: null } }));
+          return;
+        }
+        if (u.pathname === "/api/v1/categories" && req.method === "POST") {
+          if (readOnly) {
+            res.writeHead(403).end("{}");
+            return;
+          }
+          const body = JSON.parse(raw) as { name: string };
+          const created = { id: "cat-ai-1", name: body.name, visibleForCardSpend: true, visibleForOther: true, visibleForReimbursements: true };
+          cats.push(created);
+          res.writeHead(200).end(JSON.stringify(created));
+          return;
+        }
+        if (u.pathname.startsWith("/api/v1/transaction/") && req.method === "PATCH") {
+          if (readOnly) {
+            res.writeHead(403).end("{}");
+            return;
+          }
+          res.writeHead(200).end(JSON.stringify({ ok: true }));
+          return;
+        }
+        res.writeHead(404).end("{}");
+      });
+    });
+    await new Promise<void>((ok) => api.listen(0, "127.0.0.1", ok));
+    const [mHome, mClean] = demoHome();
+    let ms: Running | undefined;
+    try {
+      mkdirSync(join(mHome, "mco", "data"), { recursive: true });
+      mkdirSync(join(mHome, "mco", "inbox"), { recursive: true });
+      writeFileSync(join(mHome, "mco", "entity.json"), JSON.stringify({ name: "Mercury Co", kind: "other", currency: "USD" }));
+      writeFileSync(
+        join(mHome, "mco", "data", "connections.json"),
+        JSON.stringify({ mercury: { secret: { token: M_TOKEN }, lastSync: null, accounts: ["Checking"] } }),
+      );
+      const inboxFile = join(mHome, "mco", "inbox", "mercury-sync.json");
+      const manualSnapshotFile = join(mHome, "mco", "inbox", "mercury-manual.json");
+      // Manual snapshot (not *-sync.json) must NEVER be mutated by patchMercuryInboxCache.
+      writeFileSync(
+        manualSnapshotFile,
+        '{\n "accounts": [],\n "transactions": [\n  {\n   "id": "11111111-1111-4111-8111-111111111111",\n   "amount": -50.0,\n   "categoryData": null\n  }\n ]\n}',
+      );
+      const manualBefore = readFileSync(manualSnapshotFile, "utf8");
+      // Use raw JSON literal `-50.0` so we verify patchMercuryInboxCache preserves float literals for uid() stability!
+      writeFileSync(
+        inboxFile,
+        JSON.stringify({
+          accounts: [{ id: "acc-1", name: "Mercury Checking", currentBalance: -190 }],
+          categories: [{ id: "cat-soft", name: "Software" }],
+          transactions: [
+            {
+              id: "11111111-1111-4111-8111-111111111111",
+              accountId: "acc-1",
+              amount: -50,
+              kind: "creditCardTransaction",
+              createdAt: "2026-03-01T00:00:00Z",
+              postedAt: "2026-03-01T10:00:00Z",
+              status: "sent",
+              counterpartyName: "OpenAI",
+              dashboardLink: "https://app.mercury.com/transactions/11111111-1111-4111-8111-111111111111",
+              categoryData: null,
+            },
+            {
+              id: "22222222-2222-4222-8222-222222222222",
+              accountId: "acc-1",
+              amount: -80,
+              kind: "creditCardTransaction",
+              createdAt: "2026-03-02T00:00:00Z",
+              postedAt: "2026-03-02T10:00:00Z",
+              status: "sent",
+              counterpartyName: "Figma",
+              dashboardLink: "https://app.mercury.com/transactions/22222222-2222-4222-8222-222222222222",
+              categoryData: { id: "cat-soft", name: "Software" },
+            },
+            {
+              id: "33333333-3333-4333-8333-333333333333",
+              accountId: "acc-1",
+              amount: -60,
+              kind: "creditCardTransaction",
+              createdAt: "2024-03-02T00:00:00Z",
+              postedAt: "2024-03-02T10:00:00Z",
+              status: "sent",
+              counterpartyName: "Old SaaS",
+              dashboardLink: "https://app.mercury.com/transactions/33333333-3333-4333-8333-333333333333",
+              categoryData: { id: "cat-soft", name: "Software" },
+            },
+          ],
+        }).replace('"amount":-50,', '"amount":-50.0,'),
+      );
+
+      ms = await startTs(mHome, { OPENBOOKS_MERCURY_API: `http://127.0.0.1:${(api.address() as { port: number }).port}/api/v1` });
+      const mp = (path: string, body: unknown) => http(ms!.port, "POST", path, body);
+
+      // Load state to trigger ingest & find generated txn IDs
+      const st0 = (await http(ms.port, "GET", "/api/state?e=mco")).json() as { txns: { id: string; desc: string }[] };
+      const openaiId = st0.txns.find((t) => t.desc === "OpenAI")!.id;
+      expect(st0.txns).toHaveLength(3);
+
+      // Classify OpenAI as cogs:ai-models and close through 2024-12-31
+      expect((await mp("/api/category?e=mco", { ids: [openaiId], category: "cogs:ai-models" })).status).toBe(200);
+      expect((await mp("/api/doc?e=mco", { name: "books", value: { closeDate: "2024-12-31" } })).status).toBe(200);
+
+      // GET preview
+      const g = await http(ms.port, "GET", "/api/mercury/categories?e=mco");
+      expect(g.status).toBe(200);
+      expect(g.body.toString()).not.toContain(M_TOKEN);
+      const preview = g.json() as {
+        connected: boolean;
+        live: boolean;
+        vaultLocked: boolean;
+        categories: unknown[];
+        pushPlan: { toCreate: string[]; toUpdate: { mercuryId: string }[] };
+        pullPlan: { desc: string }[];
+      };
+      expect(preview.connected).toBe(true);
+      expect(preview.live).toBe(true);
+      expect(preview.vaultLocked).toBe(false);
+      expect(preview.pushPlan.toCreate).toEqual(["AI Models & APIs"]);
+      expect(preview.pushPlan.toUpdate.map((x) => x.mercuryId)).toEqual(["11111111-1111-4111-8111-111111111111"]);
+      expect(preview.pullPlan.map((x) => x.desc).sort()).toEqual(["Figma", "Old SaaS"]);
+
+      // Pull applies open Figma row and skips closed 2024 Old SaaS row
+      const pull = await mp("/api/mercury/categories/sync?e=mco", { direction: "pull" });
+      expect(pull.status).toBe(200);
+      expect(pull.json()).toMatchObject({ applied: 1, skippedClosed: 1, failed: [] });
+
+      // dryRun must NOT persist custom mapping into doc("mercury-categories")
+      const dry = await mp("/api/mercury/categories/sync?e=mco", {
+        direction: "push",
+        dryRun: true,
+        mapping: { "cogs:ai-models": "Custom AI DryRun" },
+      });
+      expect(dry.status).toBe(200);
+      expect((dry.json() as { pushPlan: { toCreate: string[] } }).pushPlan.toCreate).toEqual(["Custom AI DryRun"]);
+      const afterDry = (await http(ms.port, "GET", "/api/mercury/categories?e=mco")).json() as { mapping: Record<string, string> };
+      expect(afterDry.mapping).toEqual({});
+
+      // Read-only token returning 403 on GET /categories during push must include needsWriteToken: true
+      catsForbidden = true;
+      const roCats = await mp("/api/mercury/categories/sync?e=mco", { direction: "push", createMissing: true });
+      expect(roCats.status).toBe(403);
+      expect(roCats.json()).toMatchObject({ needsWriteToken: true });
+      catsForbidden = false;
+
+      // Read-only token returns 403 + needsWriteToken: true on write
+      readOnly = true;
+      const ro = await mp("/api/mercury/categories/sync?e=mco", { direction: "push", createMissing: true });
+      expect(ro.status).toBe(403);
+      expect(ro.body.toString()).not.toContain(M_TOKEN);
+      expect(ro.json()).toMatchObject({ needsWriteToken: true });
+
+      // Write token creates missing category, PATCHes txn, and updates local *-sync.json preserving `-50.0` float literal without mutating manual snapshot
+      readOnly = false;
+      const push = await mp("/api/mercury/categories/sync?e=mco", { direction: "push", createMissing: true });
+      expect(push.status).toBe(200);
+      expect(push.json()).toMatchObject({ updated: 1, skipped: 0, failed: [] });
+      expect(ops).toContain("POST /api/v1/categories");
+      expect(ops).toContain("PATCH /api/v1/transaction/11111111-1111-4111-8111-111111111111");
+      const cachedRaw = readFileSync(inboxFile, "utf8");
+      expect(cachedRaw).toContain('"amount": -50.0');
+      const cached = JSON.parse(cachedRaw) as { transactions: { id: string; categoryData?: { name: string } }[] };
+      expect(cached.transactions.find((t) => t.id === "11111111-1111-4111-8111-111111111111")?.categoryData?.name).toBe("AI Models & APIs");
+      expect(readFileSync(manualSnapshotFile, "utf8")).toBe(manualBefore);
+
+      // Lock vault -> push returns 423
+      expect((await mp("/api/vault/setup", { passphrase: "vault test pass" })).status).toBe(200);
+      expect((await mp("/api/vault/lock", {})).status).toBe(200);
+      const lockedPush = await mp("/api/mercury/categories/sync?e=mco", { direction: "push" });
+      expect(lockedPush.status).toBe(423);
+      expect(lockedPush.json()).toMatchObject({ vaultLocked: true });
+    } finally {
+      ms?.stop();
+      api.close();
+      mClean();
+    }
+  }, 30_000);
+});
