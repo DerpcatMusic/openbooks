@@ -138,12 +138,14 @@ export function mercuryJson(file: File): { rows: StatementRow[]; checks: Stateme
       ...(meta.hasGeneratedReceipt === true ? ["generated_receipt=true"] : []),
       ...(meta.compliantWithReceiptPolicy === false ? ["receipt_policy=missing"] : []),
     ].filter(Boolean);
+    const catData = (t.categoryData ?? null) as Json | null;
+    const customCat = typeof catData?.name === "string" ? catData.name.trim() : "";
     const r: StatementRow = {
       date: head(t.postedAt || need(t, "createdAt"), 10),
       amount: need(t, "amount") as number,
       desc: s("counterpartyName") || s("bankDescription"),
       memo: memoParts.join(" "),
-      mcat: s("mercuryCategory"),
+      mcat: customCat || s("mercuryCategory"),
       kind: need(t, "kind") as string,
       currency: "USD", // Mercury accounts are dollar accounts; ingest drops it on dollar books
       source: "mercury",

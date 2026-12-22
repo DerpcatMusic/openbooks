@@ -4,7 +4,7 @@
   // secret, autocomplete off, never pre-filled, and cleared right after the request. A locked vault answers 423: the unlock
   // prompt (lib/vault) opens and the request is resent.
   import { S, ent, load, setMeta, toast, saveDoc, upload, doc } from "#lib/stores/books.svelte.ts";
-  import { api, type Connection } from "#lib/api.ts";
+  import { api, ApiError, type Connection, type MercuryCategoriesResponse } from "#lib/api.ts";
   import { t, locale, bidi } from "#lib/i18n.svelte.ts";
   import { V, ask, refresh } from "#lib/vault/vault.svelte.ts";
   import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Icon, Input, PageHeader, Search, Segmented, Select } from "#lib/ui/index.ts";
@@ -225,6 +225,78 @@
     } catch {}
   }
 
+  // ---------- Mercury two-way category sync ----------
+  let catOpen = $state(false);
+  let catLoading = $state(false);
+  let catBusy = $state(false);
+  let catData = $state<MercuryCategoriesResponse | null>(null);
+  let catErr = $state("");
+  let catNeedsWrite = $state(false);
+  let catLocked = $state(false);
+  let catCreateMissing = $state(true);
+
+  async function openMercuryCats() {
+    catOpen = true;
+    catData = null;
+    catErr = "";
+    catNeedsWrite = false;
+    catLocked = false;
+    catLoading = true;
+    try {
+      const data = await api.mercuryCategories(S.e);
+      catData = data;
+      catLocked = data.vaultLocked;
+    } catch (x) {
+      catErr = String((x as Error).message || x);
+    } finally {
+      catLoading = false;
+    }
+  }
+
+  async function runMercuryCatSync(direction: "push" | "pull") {
+    if (catBusy) return;
+    catBusy = true;
+    catErr = "";
+    catNeedsWrite = false;
+    try {
+      const res = await api.syncMercuryCategories(S.e, {
+        direction,
+        ...(direction === "push" ? { createMissing: catCreateMissing } : {}),
+      });
+      const failCount = res.failed?.length ?? 0;
+      if (direction === "push") {
+        toast(
+          t("connections.mercuryCatsPushDone", {
+            updated: res.updated ?? 0,
+            created: res.created?.length ?? 0,
+          }) + (failCount ? ` ${t("connections.mercuryCatsPartialFail", { n: failCount })}` : ""),
+        );
+      } else {
+        toast(
+          t("connections.mercuryCatsPullDone", {
+            applied: res.applied ?? 0,
+            skipped: res.skippedClosed ?? 0,
+          }) + (failCount ? ` ${t("connections.mercuryCatsPartialFail", { n: failCount })}` : ""),
+        );
+      }
+      await load();
+      catData = await api.mercuryCategories(S.e);
+      catLocked = catData.vaultLocked;
+    } catch (x) {
+      if (x instanceof ApiError && x.status === 403 && x.data?.needsWriteToken) {
+        catNeedsWrite = true;
+        catErr = t("connections.mercuryCatsReadOnly");
+      } else if (x instanceof ApiError && x.status === 423) {
+        catLocked = true;
+        catErr = t("connections.mercuryCatsLocked");
+      } else {
+        catErr = String((x as Error).message || x);
+      }
+    } finally {
+      catBusy = false;
+    }
+  }
+
   // ---------- confirm dialogs (disconnect, replace or delete a mapping) ----------
   let ask_ = $state<{ title: string; ok: string; danger?: boolean; run: () => unknown } | null>(null);
   let confirmOpen = $state(false);
@@ -341,6 +413,7 @@
         <div class="flex flex-wrap items-center gap-2">
           {#if c.connected}
             <Button icon="download" onclick={() => sync(c.provider)} disabled={S.busy}>{S.busy ? t("connections.syncing") : t("connections.syncNow")}</Button>
+            {#if c.type === "mercury"}<Button variant="ghost" icon="tag" onclick={() => void openMercuryCats()} disabled={S.busy}>{t("connections.syncCategories")}</Button>{/if}
             <Button variant="ghost" icon="lock" onclick={() => openReveal(c)} disabled={S.busy}>{t("connections.viewKey")}</Button>
             {#if PROVIDERS[c.type]}<Button variant="ghost" onclick={() => editKey(c)} disabled={S.busy}>{t("connections.editKey")}</Button>{/if}
           {/if}
@@ -700,6 +773,91 @@
       {#if revealTarget && PROVIDERS[revealTarget.type]}<Button variant="ghost" onclick={() => editKey(revealTarget!)}>{t("connections.editKey")}</Button>{/if}
       <Button variant="primary" onclick={() => (revealOpen = false)}>{t("common.close")}</Button>
     {/if}
+  {/snippet}
+</Dialog>
+
+<Dialog bind:open={catOpen} title={t("connections.mercuryCatsTitle")} description={t("connections.mercuryCatsDesc")} size="md">
+  {#if catLoading}
+    <p class="py-4 text-[13px] text-sub">{t("connections.mercuryCatsLoading")}</p>
+  {:else if catData}
+    <div class="space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[13px]">
+        <span class="text-ink-2">{t("connections.mercuryCatsCount", { n: catData.categories.length })}</span>
+        <Badge size="sm" tone={catData.live ? "good" : "warn"}>
+          {t(catData.live ? "connections.mercuryCatsLive" : "connections.mercuryCatsCached")}
+        </Badge>
+      </div>
+
+      {#if catLocked}
+        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-warn/25 bg-warn/8 px-3 py-2.5 text-[13px] text-ink-2" role="alert">
+          <Icon name="lock" size={14} class="shrink-0 text-warn" />
+          <span class="min-w-0 flex-1">{t("connections.mercuryCatsLocked")}</span>
+          <Button size="sm" variant="primary" onclick={async () => { if (await ask()) await openMercuryCats(); }}>{t("vault.unlock")}</Button>
+        </div>
+      {/if}
+
+      {#if catNeedsWrite}
+        <div class="flex flex-col gap-2 rounded-lg border border-warn/30 bg-warn/8 px-3 py-2.5 text-[13px] text-ink-2" role="alert">
+          <div class="flex items-start gap-2">
+            <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-warn" />
+            <span class="min-w-0 flex-1">{t("connections.mercuryCatsReadOnly")}</span>
+          </div>
+          <a
+            href="https://app.mercury.com/settings/tokens"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="self-start text-[12px] font-medium text-accent underline underline-offset-2"
+          >{t("connections.mercuryCatsTokenLink")}</a>
+        </div>
+      {:else if catErr}
+        <p class="rounded-lg border border-bad/20 bg-bad/6 px-3 py-2 text-[13px] text-bad" role="alert">{catErr}</p>
+      {/if}
+
+      {#if catData.liveError && !catNeedsWrite && !catLocked}
+        <p class="text-[12px] text-sub" dir="auto">{catData.liveError}</p>
+      {/if}
+
+      <div class="grid gap-3 sm:grid-cols-2">
+        <div class="rounded-lg border border-line bg-bg px-3.5 py-3">
+          <div class="text-[12px] font-medium text-sub">{t("connections.mercuryCatsPushTitle")}</div>
+          <div class="mt-1 text-[13px] text-ink">
+            {t("connections.mercuryCatsPushSummary", {
+              update: catData.pushPlan.toUpdate.length,
+              create: catData.pushPlan.toCreate.length,
+              same: catData.pushPlan.unchanged,
+            })}
+          </div>
+        </div>
+        <div class="rounded-lg border border-line bg-bg px-3.5 py-3">
+          <div class="text-[12px] font-medium text-sub">{t("connections.mercuryCatsPullTitle")}</div>
+          <div class="mt-1 text-[13px] text-ink">
+            {t("connections.mercuryCatsPullSummary", { count: catData.pullPlan.length })}
+          </div>
+        </div>
+      </div>
+
+      <Checkbox
+        label={t("connections.mercuryCatsCreateMissing")}
+        description={t("connections.mercuryCatsCreateMissingDesc")}
+        bind:checked={catCreateMissing}
+        disabled={catBusy}
+      />
+    </div>
+  {:else if catErr}
+    <p class="py-2 text-[13px] text-bad" role="alert">{catErr}</p>
+  {/if}
+  {#snippet actions()}
+    <Button variant="ghost" onclick={() => (catOpen = false)}>{t("common.close")}</Button>
+    <Button
+      onclick={() => void runMercuryCatSync("pull")}
+      disabled={catLoading || catBusy || !catData || catData.pullPlan.length === 0}
+    >{t("connections.mercuryCatsPull")}</Button>
+    <Button
+      variant="primary"
+      loading={catBusy}
+      disabled={catLoading || catBusy || !catData || catLocked || catData.pushPlan.toUpdate.length === 0}
+      onclick={() => void runMercuryCatSync("push")}
+    >{t("connections.mercuryCatsPush")}</Button>
   {/snippet}
 </Dialog>
 

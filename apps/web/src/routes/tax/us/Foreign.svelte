@@ -7,6 +7,7 @@
     buildForm7004Extension,
     ccorpObligations,
     corpTax,
+    defaultEquity5472Treatment,
     defaultReferenceId,
     evaluate1040NrTrigger,
     form5472Set,
@@ -171,7 +172,7 @@
         desc: x.memo ? `${x.desc} · ${x.memo}` : x.desc,
         amount: x.amount,
         ...(group(x.category) === "equity" ? {} : { related: true }),
-        treatment: fdoc.treatments?.[x.id],
+        treatment: fdoc.treatments?.[x.id] ?? (group(x.category) === "equity" ? defaultEquity5472Treatment(x) : undefined),
         partyId: fdoc.parties?.[x.id],
       })),
       ...(fdoc.events?.[String(y)] ?? []).filter((ev) => !ev.date || ev.date.startsWith(`${y}-`)).map((ev, i) => ({ ...ev, _key: `m:${ev.id ?? i}`, _manual: true })),
@@ -242,7 +243,7 @@
     fillErr = null;
     try {
       const irs = await import("./pdf.ts");
-      const d = corp ? corpInput(y) : irsInput(y);
+      const d = corp ? corpInput(y) : irsData;
       const name = (p.legalName ?? "LLC").replace(/\W+/g, "-");
       if (kind === "packet") irs.download(await irs.filingPacket(d), `${name}-${y}-${corp ? "1120-5472" : "5472-1120"}-packet.pdf`);
       else if (kind === "5472") irs.download(await irs.fill5472({ ...d, de: !corp }), `${name}-${y}-f5472.pdf`);

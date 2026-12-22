@@ -298,4 +298,96 @@ describe("IRS 26 CFR § 1.6038A-3(c) Recordkeeping Safe-Harbor Compiler (sec6038
     expect(csv).toContain("ob_token,mercury_trace_id,wise_transfer_id,wise_fx_rate,wise_fee_usd,il_txn_id,il_landed_ils,receipt_sha256,receipt_status");
     expect(csv).toContain('"OB-2026-77","TRACE1234567890","TRANSFER-999","3.65","5.50","il-in-1","3630.00","real-5472-sha","completed"');
   });
+
+  test("nets personal credit card refunds against distributions by default and honors explicit treatment overrides", () => {
+    const ledgerTxns: Txn[] = [
+      {
+        id: "isr-1",
+        date: "2026-10-02",
+        amount: -500.64,
+        currency: "USD",
+        desc: "Israir Flight and Tour",
+        account: "Mercury Credit",
+        kind: "creditCardTransaction",
+        category: "equity:owner",
+        why: "manual",
+        source: "mercury",
+        file: "m.json",
+        page: 1,
+      },
+      {
+        id: "isr-refund",
+        date: "2026-10-13",
+        amount: 219.81,
+        currency: "USD",
+        desc: "Israir Flight and Tour",
+        account: "Mercury Credit",
+        kind: "creditCardCredit",
+        category: "equity:owner",
+        why: "manual",
+        source: "mercury",
+        file: "m.json",
+        page: 2,
+      },
+      {
+        id: "isr-2",
+        date: "2026-10-15",
+        amount: -191.62,
+        currency: "USD",
+        desc: "Israir Flight and Tour",
+        account: "Mercury Credit",
+        kind: "creditCardTransaction",
+        category: "equity:owner",
+        why: "manual",
+        source: "mercury",
+        file: "m.json",
+        page: 3,
+      },
+      {
+        id: "cap-1",
+        date: "2026-03-05",
+        amount: 188.84,
+        currency: "USD",
+        desc: "Owner capital deposit",
+        account: "Mercury Checking ••3295",
+        category: "equity:owner",
+        why: "manual",
+        source: "mercury",
+        file: "m.json",
+        page: 4,
+      },
+    ];
+    const pack = buildSec6038ASafeHarborPack({
+      taxYear: 2026,
+      profile: {
+        legalName: "Dolmen Gate Media LLC",
+        ein: "98-1234567",
+        state: "WY",
+        formed: "2026-03-11",
+        ownerTin: "322554411",
+        hasSignedOperatingAgreement: true,
+      },
+      ledgerTxns,
+    });
+    expect(pack.relatedPartyTotals.totalContributionsUsd).toBe(188.84);
+    expect(pack.relatedPartyTotals.totalDistributionsUsd).toBe(472.45);
+    expect(pack.carveOutTrap.aggregateRelatedPartyPaymentsUsd).toBe(661.29);
+
+    // Explicit override to "contribution" wins over the card-refund default
+    const overridden = buildSec6038ASafeHarborPack({
+      taxYear: 2026,
+      profile: {
+        legalName: "Dolmen Gate Media LLC",
+        ein: "98-1234567",
+        state: "WY",
+        formed: "2026-03-11",
+        ownerTin: "322554411",
+        hasSignedOperatingAgreement: true,
+      },
+      ledgerTxns,
+      treatments: { "isr-refund": "contribution" },
+    });
+    expect(overridden.relatedPartyTotals.totalContributionsUsd).toBe(408.65);
+    expect(overridden.relatedPartyTotals.totalDistributionsUsd).toBe(692.26);
+  });
 });

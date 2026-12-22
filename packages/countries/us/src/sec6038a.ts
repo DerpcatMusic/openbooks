@@ -11,6 +11,7 @@ import type { Txn } from "@openbooks/schema";
 import { round2 } from "./compliance.ts";
 import type { IpLicenseArrangement5472, NonmonetaryTxn5472, UsProfile } from "./forms.ts";
 import {
+  defaultEquity5472Treatment,
   defaultReferenceId,
   isValidReferenceId,
   PART_IV_MAP,
@@ -176,6 +177,8 @@ export interface Sec6038ASafeHarborInput {
   readonly filingReceipts?: readonly Sec6038AFilingReceiptRef[];
   /** Reportable owner & related-party transactions (Part IV & Part V: contributions, distributions, formation costs, reimbursements, services, royalties). */
   readonly relatedPartyTxns?: readonly IrsTxn[];
+  /** Optional manual Form 5472 treatment overrides keyed by ledger transaction `id` (mirrors `form5472.treatments`). */
+  readonly treatments?: Readonly<Record<string, Part5472Treatment>>;
   /** Additional related parties beyond the 100% foreign owner, if any. */
   readonly relatedParties?: readonly RelatedParty5472[];
   /** Part VI nonmonetary / less-than-full-consideration transactions. */
@@ -378,7 +381,7 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
       date: t.date,
       desc: t.desc,
       amount: t.amount,
-      treatment: t.amount >= 0 ? ("contribution" as const) : ("distribution" as const),
+      treatment: input.treatments?.[t.id] ?? defaultEquity5472Treatment(t) ?? (t.amount >= 0 ? ("contribution" as const) : ("distribution" as const)),
       currency: t.currency ?? "USD",
       evidence: t.file || t.source,
     }));
@@ -398,8 +401,8 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
   const nonmonetaryList = input.nonmonetaryTxns ?? profile.nonmonetaryTransactions ?? [];
   const ipArr = input.ipLicenseArrangement ?? profile.ipLicenseArrangement;
 
-  let totalContrib = 0;
-  let totalDist = 0;
+  let rawContrib = 0;
+  let rawDist = 0;
   let totalFormReimb = 0;
   let totalPart4Recv = 0;
   let totalPart4Paid = 0;
@@ -424,8 +427,8 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
       else totalPart4Paid = round2(totalPart4Paid + absAmt);
     } else {
       placement = `Form 5472 Part V Attachment (${tr})`;
-      if (tr === "contribution") totalContrib = round2(totalContrib + absAmt);
-      else if (tr === "distribution") totalDist = round2(totalDist + absAmt);
+      if (tr === "contribution") rawContrib = round2(rawContrib + amt);
+      else if (tr === "distribution") rawDist = round2(rawDist - amt);
       else totalFormReimb = round2(totalFormReimb + absAmt);
     }
 
@@ -514,6 +517,8 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
     });
   }
 
+  const totalContrib = Math.max(0, round2(rawContrib));
+  const totalDist = Math.max(0, round2(rawDist));
   const aggregateRelatedUsd = round2(totalContrib + totalDist + totalFormReimb + totalPart4Recv + totalPart4Paid);
   const carveOutTrap = evaluateSec6038ACarveOutTrap({
     isForeignOwnedDisregardedEntity: true,

@@ -1,6 +1,6 @@
 // Bun.serve on 127.0.0.1: books.py's HTTP API with the same paths, JSON and status codes, plus /api/events (SSE) and /api/vault/*.
 // /mcp is MCP Streamable HTTP over the tool registry; /api/ai* is the in-app AI (packages/tools), /api/tools* the ⌘K bar's tools.
-import { existsSync, mkdirSync, readdirSync, realpathSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { basename, join, normalize, resolve, sep } from "node:path";
 import {
   accrualRows,
@@ -20,17 +20,26 @@ import {
   type PayrollRun,
 } from "@openbooks/core";
 import type { CustomerDoc, InvoiceDoc } from "@openbooks/country-il";
-import type { IrsTxn, NonmonetaryTxn5472, RelatedParty5472 } from "@openbooks/country-us";
+import type { IrsTxn, NonmonetaryTxn5472, Part5472Treatment, RelatedParty5472 } from "@openbooks/country-us";
 import {
+  buildMercuryCategoryPlan,
   ConnectionStore,
   csvPreview,
   ebStateEntity,
+  executeMercuryCategoryPush,
+  fetchMercuryCategories,
   handle,
+  MercuryCategoryError,
   parseAssetImport,
+  parseKeepFloats,
+  parseMercuryDumpTransactions,
   pdftotext,
+  planMercuryCategoryPull,
   read,
   status as connectorStatus,
   sync as syncConnector,
+  type MercuryCategory,
+  type MercuryJson,
 } from "@openbooks/importers";
 import {
   isRuleInput,
@@ -208,6 +217,123 @@ export async function startServer(o: ServerOptions) {
       }),
     );
   const entityAssets = async (e: string) => docArray<AssetAccount>(await books((bs) => bs.doc(e, "assets", [])));
+
+  /** Reads the entity's Mercury inbox JSON dump(s) preserving integer/float metadata for exact `uid()` matching. */
+  const resolveMercurySyncData = (dir: string) => {
+    const inbox = join(dir, "inbox");
+    const files: { file: string; path: string; mtimeMs: number }[] = [];
+    if (existsSync(inbox)) {
+      for (const f of readdirSync(inbox)) {
+        if (!/^mercury.*\.json$/i.test(f) || f.startsWith(".")) continue;
+        const p = join(inbox, f);
+        try {
+          const st = statSync(p);
+          if (st.isFile()) files.push({ file: f, path: p, mtimeMs: st.mtimeMs });
+        } catch {
+          // ignore unreadable entry
+        }
+      }
+    }
+    // Prefer mercury-sync.json, then newest mtimeMs
+    files.sort((a, b) => {
+      if (a.file === "mercury-sync.json" && b.file !== "mercury-sync.json") return -1;
+      if (b.file === "mercury-sync.json" && a.file !== "mercury-sync.json") return 1;
+      return b.mtimeMs - a.mtimeMs;
+    });
+    const txById = new Map<string, MercuryJson>();
+    const catById = new Map<string, MercuryCategory>();
+    for (const entry of files) {
+      try {
+        const dump = parseMercuryDumpTransactions(readFileSync(entry.path, "utf8"));
+        for (const t of dump.transactions) {
+          const id = typeof t.id === "string" ? t.id : "";
+          if (id && !txById.has(id)) txById.set(id, t);
+        }
+        for (const c of dump.categories) {
+          if (!catById.has(c.id)) catById.set(c.id, c);
+        }
+      } catch {
+        // skip unreadable JSON file
+      }
+    }
+    return {
+      files: files.map((f) => f.path),
+      transactions: [...txById.values()],
+      categories: [...catById.values()],
+    };
+  };
+
+  /** Patch cached Mercury live sync JSON files (`*-sync.json`) preserving float literals so `uid()` never mutates on next ingest. */
+  const patchMercuryInboxCache = (
+    filePaths: readonly string[],
+    allCategories: readonly MercuryCategory[],
+    updates: ReadonlyMap<string, { categoryId: string | null; categoryName: string; note?: string }>,
+  ) => {
+    for (const p of filePaths) {
+      if (!basename(p).toLowerCase().endsWith("-sync.json")) continue;
+      try {
+        const raw = parseKeepFloats(readFileSync(p, "utf8"));
+        if (!Array.isArray(raw.transactions)) continue;
+        let touched = false;
+        const txns = (raw.transactions as Record<string, unknown>[]).map((t) => {
+          const id = typeof t.id === "string" ? t.id : "";
+          const upd = updates.get(id);
+          if (!upd) return t;
+          touched = true;
+          return {
+            ...t,
+            categoryData: upd.categoryId ? { id: upd.categoryId, name: upd.categoryName } : t.categoryData,
+            ...(upd.note !== undefined ? { note: upd.note } : {}),
+          };
+        });
+        const mergedCats = new Map<string, MercuryCategory>();
+        if (Array.isArray(raw.categories)) {
+          for (const c of raw.categories as MercuryCategory[]) if (c?.id && c?.name) mergedCats.set(c.id, c);
+        }
+        for (const c of allCategories) if (c?.id && c?.name) mergedCats.set(c.id, c);
+        if (!touched && mergedCats.size === (Array.isArray(raw.categories) ? raw.categories.length : 0)) continue;
+        const next = { ...raw, categories: [...mergedCats.values()], transactions: txns };
+        const tmp = join(join(p, ".."), `.${basename(p)}.tmp`);
+        writeFileSync(tmp, JSON.stringify(next, null, 1));
+        renameSync(tmp, p);
+      } catch {
+        // non-fatal cache update
+      }
+    }
+  };
+
+  /** Resolve Mercury API token for an entity without ever logging or returning it in HTTP payloads. */
+  const resolveMercuryToken = async (e: string): Promise<{ connected: boolean; vaultLocked: boolean; provider: string | null; token: string | null }> => {
+    const rows = await run(ConnectionStore.use((s) => s.rows(e)));
+    const keys = Object.keys(rows)
+      .filter((k) => k === "mercury" || k.startsWith("mercury:"))
+      .sort((a, b) => (a === "mercury" ? -1 : b === "mercury" ? 1 : a.localeCompare(b)));
+    const key = keys[0];
+    if (!key) return { connected: false, vaultLocked: false, provider: null, token: null };
+    const row = rows[key]!;
+    const revealed = await vault((v) =>
+      v.reveal(e, key, row as Record<string, unknown>).pipe(
+        Effect.map((opened) => ({ locked: false as const, opened })),
+        Effect.catchTag("VaultLocked", () => Effect.succeed({ locked: true as const, opened: null })),
+        Effect.catchTag("Tampered", () => Effect.succeed({ locked: false as const, opened: null })),
+      ),
+    );
+    if (revealed.locked) return { connected: true, vaultLocked: true, provider: key, token: null };
+    const sec = isObj(revealed.opened?.secret) ? revealed.opened.secret : {};
+    const token = typeof sec.token === "string" && sec.token.trim() ? sec.token.trim() : null;
+    return { connected: Boolean(token), vaultLocked: false, provider: key, token };
+  };
+
+  const cleanCategoryMapping = (raw: unknown): Record<string, string> => {
+    const out: Record<string, string> = {};
+    if (!isObj(raw)) return out;
+    for (const [k, v] of Object.entries(raw)) {
+      const account = k.trim();
+      const name = typeof v === "string" ? v.trim() : "";
+      if (account && name) out[account] = name;
+    }
+    return out;
+  };
   const convertFromUsd = async (amountUsd: number, toCurrency: string, date: string): Promise<number | null> => {
     if (toCurrency === "USD") return amountUsd;
     const table = await run(
@@ -435,6 +561,50 @@ export async function startServer(o: ServerOptions) {
     if (path === "/api/ledger/health") return json(await books((b) => b.v2Health()));
     if (path.startsWith("/api/fax/")) return faxApi(path, q, {}, true);
     if (path === "/api/assets") return json({ assets: await entityAssets(await entity(q.get("e"))) });
+    if (path === "/api/mercury/categories") {
+      const e = await entity(q.get("e")),
+        dir = join(home, e);
+      const [st, rawMapping, auth] = await Promise.all([
+        books((bs) => bs.state(e)),
+        books((bs) => bs.doc<Record<string, string>>(e, "mercury-categories", {})),
+        resolveMercuryToken(e),
+      ]);
+      const mapping = cleanCategoryMapping(rawMapping);
+      const dump = resolveMercurySyncData(dir);
+      let categories = dump.categories;
+      let live = false;
+      let liveError: string | null = null;
+      if (auth.token) {
+        try {
+          categories = await fetchMercuryCategories(auth.token);
+          live = true;
+        } catch (err) {
+          liveError = err instanceof Error ? err.message : "Can't reach Mercury";
+        }
+      }
+      const pushPlan = buildMercuryCategoryPlan({
+        txns: st.txns,
+        mercuryTransactions: dump.transactions,
+        categories,
+        customMapping: mapping,
+      });
+      const pullPlan = planMercuryCategoryPull({
+        txns: st.txns,
+        mercuryTransactions: dump.transactions,
+        categories,
+        customMapping: mapping,
+      });
+      return json({
+        connected: auth.connected,
+        live,
+        vaultLocked: auth.vaultLocked,
+        ...(liveError ? { liveError } : {}),
+        categories,
+        mapping,
+        pushPlan,
+        pullPlan,
+      });
+    }
     if (path === "/api/ai/config") return json(publicAi(await run(loadAi)));
     if (path === "/api/tools") return json({ tools: paletteTools() });
     if (path === "/api/networth") {
@@ -514,6 +684,7 @@ export async function startServer(o: ServerOptions) {
             manualEvents: docArray<IrsTxn>(f5472.manualEvents),
             relatedParties: docArray<RelatedParty5472>(f5472.relatedParties),
             nonmonetaryTransactions: docArray<NonmonetaryTxn5472>(f5472.nonmonetaryTransactions),
+            ...(isObj(f5472.treatments) ? { treatments: f5472.treatments as Record<string, Part5472Treatment> } : {}),
           },
           filingReceipts: docArray<FilingReceipt>(item.st.docs?.filing_receipts),
         };
@@ -832,6 +1003,112 @@ export async function startServer(o: ServerOptions) {
         const r = await runSync(e, path, b, trimmedStr(b.provider));
         if (r && "error" in r) return json(r, 400);
         break;
+      }
+      case "/api/mercury/categories/sync": {
+        const direction = b.direction;
+        if (direction !== "push" && direction !== "pull") return json({ error: "direction must be push or pull" }, 400);
+        const dryRun = b.dryRun === true;
+        const overwrite = b.overwrite === true;
+        const createMissing = b.createMissing !== false;
+        const syncNotes = b.syncNotes === true;
+
+        let mapping = cleanCategoryMapping(await books((bs) => bs.doc<Record<string, string>>(e, "mercury-categories", {})));
+        if (isObj(b.mapping)) {
+          mapping = cleanCategoryMapping(b.mapping);
+          if (!dryRun) await books((bs) => bs.putDoc(e, "mercury-categories", mapping));
+        }
+
+        const auth = await resolveMercuryToken(e);
+
+        if (direction === "pull") {
+          const dump = resolveMercurySyncData(dir);
+          const st = await books((bs) => bs.state(e));
+          let categories = dump.categories;
+          if (auth.token) {
+            try {
+              categories = await fetchMercuryCategories(auth.token);
+            } catch {
+              // fall back to cached inbox categories when offline or missing categories scope
+            }
+          }
+          const pullPlan = planMercuryCategoryPull({
+            txns: st.txns,
+            mercuryTransactions: dump.transactions,
+            categories,
+            customMapping: mapping,
+            overwrite,
+          });
+          if (dryRun) {
+            return json({ direction, dryRun: true, pullPlan, applied: 0, skippedClosed: 0, failed: [] });
+          }
+          let applied = 0;
+          let skippedClosed = 0;
+          const failed: { txnId: string; error: string }[] = [];
+          for (const item of pullPlan) {
+            const res = await books((bs) =>
+              bs.classify(e, [item.txnId], item.targetAccount).pipe(
+                Effect.map(() => ({ ok: true as const })),
+                Effect.catchTag("ClosedPeriod", () => Effect.succeed({ ok: false as const, closed: true as const })),
+                Effect.catch((err) => Effect.succeed({ ok: false as const, closed: false as const, error: String(err) })),
+              ),
+            );
+            if (res.ok) applied++;
+            else if (res.closed) skippedClosed++;
+            else failed.push({ txnId: item.txnId, error: res.error });
+          }
+          return json({ direction, dryRun: false, pullPlan, applied, skippedClosed, failed });
+        }
+
+        if (auth.vaultLocked) return json({ error: "unlock OpenBooks in the app first", vaultLocked: true }, 423);
+        if (!auth.connected || !auth.token) return json({ error: "Mercury isn't connected" }, 400);
+
+        return syncLock.runSerialized(e, auth.provider ?? "mercury", async () => {
+          const dump = resolveMercurySyncData(dir);
+          const st = await books((bs) => bs.state(e));
+          let categories: MercuryCategory[];
+          try {
+            categories = await fetchMercuryCategories(auth.token!);
+          } catch (err) {
+            if (err instanceof MercuryCategoryError) {
+              if (err.needsWriteToken || err.status === 403) return json({ error: err.message, needsWriteToken: true }, 403);
+              const status = err.status && err.status >= 400 && err.status < 600 ? err.status : 502;
+              return json({ error: err.message }, status);
+            }
+            return json({ error: err instanceof Error ? err.message : "Can't reach Mercury" }, 502);
+          }
+
+          const pushPlan = buildMercuryCategoryPlan({
+            txns: st.txns,
+            mercuryTransactions: dump.transactions,
+            categories,
+            customMapping: mapping,
+            syncNotes,
+          });
+          if (dryRun) {
+            return json({ direction, dryRun: true, pushPlan, created: [], updated: 0, skipped: 0, failed: [] });
+          }
+          try {
+            const { resolvedByMercuryId, ...result } = await executeMercuryCategoryPush({
+              token: auth.token!,
+              plan: pushPlan,
+              createMissing,
+              syncNotes,
+            });
+            if (result.created.length > 0 || result.updated > 0) {
+              const allCats = [...categories, ...result.created];
+              const updates = new Map(Object.entries(resolvedByMercuryId));
+              patchMercuryInboxCache(dump.files, allCats, updates);
+              await publish({ entity: e, topics: ["docs"] });
+            }
+            return json({ direction, dryRun: false, pushPlan, ...result });
+          } catch (err) {
+            if (err instanceof MercuryCategoryError && err.needsWriteToken) {
+              return json({ error: err.message, needsWriteToken: true }, 403);
+            }
+            const status = err instanceof MercuryCategoryError && err.status && err.status >= 400 && err.status < 600 ? err.status : 502;
+            return json({ error: err instanceof Error ? err.message : "Mercury category sync failed" }, status);
+          }
+        });
       }
       default:
         return json({ error: "not found" }, 404);

@@ -8,6 +8,7 @@ const m = vi.hoisted(() => {
   return {
     onezeroPdf: r("onezeroPdf"),
     onezeroJson: r("onezeroJson"),
+    onezeroCsv: vi.fn((_f: ReadFile, _c?: unknown): ReadResult | null => null),
     scraperJson: r("scraperJson"),
     mercuryJson: r("mercuryJson"),
     mercuryCsv: r("mercuryCsv"),
@@ -16,7 +17,7 @@ const m = vi.hoisted(() => {
     csvDecode: vi.fn((b: Uint8Array) => new TextDecoder().decode(b).replace(/^﻿/, "")),
   };
 });
-vi.mock("./readers/onezero.ts", () => ({ onezeroPdf: m.onezeroPdf, onezeroJson: m.onezeroJson }));
+vi.mock("./readers/onezero.ts", () => ({ onezeroPdf: m.onezeroPdf, onezeroJson: m.onezeroJson, onezeroCsv: m.onezeroCsv }));
 vi.mock("./readers/scraper.ts", () => ({ scraperJson: m.scraperJson }));
 vi.mock("./readers/mercury.ts", () => ({ mercuryJson: m.mercuryJson, mercuryCsv: m.mercuryCsv }));
 vi.mock("./readers/bit.ts", () => ({ bitCsv: m.bitCsv }));
@@ -45,8 +46,13 @@ describe("read() dispatch", () => {
     expect(m.mappedCsv.mock.calls[0]?.[0].text).toBe("Date,Amount\nDate (UTC)");
     m.mappedCsv.mockReturnValueOnce({ rows: [], checks: [{ file: "x.csv", label: "mapped", period: ["", ""], parsed: 0, total: 0 }] });
     expect(picked("x.csv", "a;b")).toBe("mapped");
+    expect(m.onezeroCsv).toHaveBeenCalledTimes(1); // only from the unmapped call on line 45, NOT the mapped call above
     expect(m.bitCsv).toHaveBeenCalledTimes(1);
     expect(m.bitCsv.mock.calls[0]?.[1]).toBe(ctx);
+    // When mappedCsv returns null, onezeroCsv gets a chance before bitCsv
+    m.onezeroCsv.mockReturnValueOnce({ rows: [], checks: [{ file: "oz.csv", label: "onezeroCsv", period: ["", ""], parsed: 0, total: 0 }] });
+    expect(picked("onezero-2025.csv", "תאריך,תיאור,סכום\n")).toBe("onezeroCsv");
+    expect(m.mappedCsv).toHaveBeenCalled();
   });
 
   it("throws for what books.py can't read (ingest lists it with ok = 0)", () => {

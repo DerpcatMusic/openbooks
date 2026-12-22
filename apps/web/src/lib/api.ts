@@ -159,9 +159,81 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
+    readonly data?: Record<string, unknown>,
   ) {
     super(message);
   }
+}
+
+export interface MercuryCategoryInfo {
+  id: string;
+  name: string;
+  visibleForCardSpend?: boolean;
+  visibleForOther?: boolean;
+  visibleForReimbursements?: boolean;
+}
+
+export interface MercuryPushPlanPreview {
+  toCreate: string[];
+  toUpdate: {
+    txnId: string;
+    mercuryId: string;
+    date: string;
+    desc: string;
+    amount: number;
+    account: string;
+    openbooksCategory: string;
+    targetCategoryName: string;
+    targetCategoryId: string | null;
+    currentCategoryName: string | null;
+    currentCategoryId: string | null;
+    note?: string;
+  }[];
+  unchanged: number;
+  unmapped: number;
+}
+
+export interface MercuryPullPlanItem {
+  txnId: string;
+  date: string;
+  desc: string;
+  amount: number;
+  mercuryCategory: string;
+  currentAccount: string;
+  targetAccount: string;
+}
+
+export interface MercuryCategoriesResponse {
+  connected: boolean;
+  live: boolean;
+  vaultLocked: boolean;
+  liveError?: string;
+  categories: MercuryCategoryInfo[];
+  mapping: Record<string, string>;
+  pushPlan: MercuryPushPlanPreview;
+  pullPlan: MercuryPullPlanItem[];
+}
+
+export interface MercuryCategorySyncBody {
+  direction: "push" | "pull";
+  dryRun?: boolean;
+  createMissing?: boolean;
+  overwrite?: boolean;
+  syncNotes?: boolean;
+  mapping?: Record<string, string>;
+}
+
+export interface MercuryCategorySyncResponse {
+  direction: "push" | "pull";
+  dryRun: boolean;
+  pushPlan?: MercuryPushPlanPreview;
+  pullPlan?: MercuryPullPlanItem[];
+  created?: MercuryCategoryInfo[];
+  updated?: number;
+  skipped?: number;
+  applied?: number;
+  skippedClosed?: number;
+  failed?: { mercuryId?: string; txnId?: string; error: string }[];
 }
 
 /** `path` with `?e=<entity>` appended (every entity-scoped endpoint takes it). */
@@ -178,7 +250,7 @@ export async function request<T>(path: string, body?: unknown, onResponse?: (r: 
   const r = await fetch(path, init);
   onResponse?.(r);
   const d = await r.json().catch(() => ({ error: r.statusText }));
-  if (!r.ok) throw new ApiError(d?.error || r.statusText, r.status);
+  if (!r.ok) throw new ApiError(d?.error || r.statusText, r.status, d && typeof d === "object" ? (d as Record<string, unknown>) : undefined);
   return d as T;
 }
 
@@ -189,6 +261,11 @@ export const api = {
   /** Passphrase-gated reveal of one saved connection's credentials (never cached in state). */
   revealConnection: (e: string, provider: string, passphrase: string) =>
     request<{ provider: string; credentials: Record<string, string> }>(withEntity("/api/connect/reveal", e), { provider, passphrase }),
+  /** Preview two-way Mercury custom category sync (reads live Mercury categories when unlocked). */
+  mercuryCategories: (e: string) => request<MercuryCategoriesResponse>(withEntity("/api/mercury/categories", e)),
+  /** Execute or dry-run two-way Mercury category sync (push OpenBooks -> Mercury, or pull Mercury -> OpenBooks). */
+  syncMercuryCategories: (e: string, body: MercuryCategorySyncBody) =>
+    request<MercuryCategorySyncResponse>(withEntity("/api/mercury/categories/sync", e), body),
   /** Add a business: { id, name, short, kind, currency, flag }. */
   createEntity: (meta: { id: string } & EntityMeta) => request<State>("/api/entity", meta),
   /** A statement or proof file. to: auto (statements → inbox, else proofs for `year`) | inbox | proofs. */

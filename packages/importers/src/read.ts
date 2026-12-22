@@ -3,7 +3,7 @@ import type { CsvProfile, EntityMeta, StatementCheck, StatementRow } from "@open
 import { bitCsv } from "./readers/bit.ts";
 import { csvDecode, mappedCsv } from "./readers/csv.ts";
 import { mercuryCsv, mercuryJson } from "./readers/mercury.ts";
-import { onezeroJson, onezeroPdf } from "./readers/onezero.ts";
+import { onezeroCsv, onezeroJson, onezeroPdf } from "./readers/onezero.ts";
 import { isPolarCsvHeader, polarCsv, polarJson } from "./readers/polar.ts";
 import { decodeRoyaltyText, detectRoyaltyProvider, royaltyCsv } from "./readers/royalties.ts";
 import { scraperJson } from "./readers/scraper.ts";
@@ -39,7 +39,7 @@ export function read(file: ReadFile, ctx: ReadContext): ReadResult & { uidAmount
 function pick(f: ReadFile, ctx: ReadContext): ReadResult {
   const i = f.name.lastIndexOf(".");
   const s = i > 0 ? f.name.slice(i).toLowerCase() : ""; // Path.suffix: ".bashrc" has none
-  if (s === ".pdf") return onezeroPdf(f);
+  if (s === ".pdf") return onezeroPdf(f, ctx);
   if (s === ".json") {
     const text = utf8.decode(f.bytes);
     const d = parseJson(text);
@@ -64,6 +64,8 @@ function pick(f: ReadFile, ctx: ReadContext): ReadResult {
     if (detectRoyaltyProvider(text) !== null) return royaltyCsv({ ...f, text });
     const m = mappedCsv({ ...f, text }, ctx);
     if (m) return m;
+    const oz = onezeroCsv({ ...f, text }, ctx);
+    if (oz) return oz;
     return bitCsv(f, ctx); // Python's bit() re-reads the file as strict UTF-8 too
   }
   if (s === ".tsv") {
@@ -71,6 +73,8 @@ function pick(f: ReadFile, ctx: ReadContext): ReadResult {
     if (detectRoyaltyProvider(text) !== null) return royaltyCsv({ ...f, text });
     const m = mappedCsv({ ...f, text }, ctx);
     if (m) return m;
+    const oz = onezeroCsv({ ...f, text }, ctx);
+    if (oz) return oz;
   }
   throw new Error("unsupported");
 }

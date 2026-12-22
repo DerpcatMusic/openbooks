@@ -99,6 +99,8 @@ import {
 } from "@openbooks/country-il";
 import {
   buildSec6038ASafeHarborPack,
+  defaultEquity5472Treatment,
+  partV,
   prepare1099s,
   us,
   usDeadlines,
@@ -1453,10 +1455,21 @@ const usTax = (e: Entity, y: number, txns: readonly Txn[]) =>
       treatments?: Record<string, Part5472Treatment>;
     }>(e, "form5472", {});
     const { owner, other, manual } = yield* ownerRows5472(e, y, txns, f5472);
-    const contrib = owner.filter((t) => t.amount > 0),
-      dist = owner.filter((t) => t.amount < 0);
-    const manualIn = manual.filter((m) => m.amount > 0),
-      manualOut = manual.filter((m) => m.amount < 0);
+    const irsTxns: IrsTxn[] = [
+      ...owner.map((t) => {
+        const tr = f5472.treatments?.[t.id] ?? defaultEquity5472Treatment(t);
+        return { id: t.id, date: t.date, desc: t.desc, amount: t.amount, ...(tr ? { treatment: tr } : {}) };
+      }),
+      ...other.map((t) => {
+        const tr = f5472.treatments?.[t.id];
+        return { id: t.id, date: t.date, desc: t.desc, amount: t.amount, related: true, ...(tr ? { treatment: tr } : {}) };
+      }),
+      ...manual,
+    ];
+    const p5 = partV({ transactions: irsTxns });
+    const contribRows = p5.rows.filter((r) => r.treatment === "contribution");
+    const distRows = p5.rows.filter((r) => r.treatment === "distribution");
+    const otherRows = p5.rows.filter((r) => r.treatment !== "contribution" && r.treatment !== "distribution");
     const b = yield* balancesAt(e, `${y}-12-31`);
     const accrual = (yield* docOf<{ basis?: string | null }>(e, "books", {})).basis === "accrual";
     const ar = accrual
@@ -1490,9 +1503,13 @@ const usTax = (e: Entity, y: number, txns: readonly Txn[]) =>
         },
         { form: "State annual report", what: `Depends on the state of formation (${(p.state as string | undefined) || "not set"})` },
       ],
-      ownerContributions: { count: contrib.length + manualIn.length, total: r2(sum(contrib.map((t) => t.amount)) + sum(manualIn.map((m) => m.amount))) },
-      ownerDistributions: { count: dist.length + manualOut.length, total: r2(-sum(dist.map((t) => t.amount)) - sum(manualOut.map((m) => m.amount))) },
-      otherOwnerTransactions: { count: other.length, gross: r2(sum(other.map((t) => Math.abs(t.amount)))), net: r2(sum(other.map((t) => t.amount))) },
+      ownerContributions: { count: contribRows.length, total: r2(p5.contributions) },
+      ownerDistributions: { count: distRows.length, total: r2(p5.distributions) },
+      otherOwnerTransactions: {
+        count: otherRows.length,
+        gross: r2(sum(otherRows.map((t) => Math.abs(t.amount)))),
+        net: r2(sum(otherRows.map((t) => t.amount))),
+      },
       totalAssetsYearEnd: r2(assets),
       missingProfileFields: Object.entries(US_FIELDS)
         .filter(([k]) => !p[k])
@@ -2504,14 +2521,18 @@ const cross_border_tax_audit = readTool(
           if (track === "foreign-owned" || (track === "c-corp" && prof.foreignOwned !== false)) {
             const { owner, other, manual } = yield* ownerRows5472(e, y, txns, f5472Doc);
             const ownerRows: IrsTxn[] = [
-              ...[...owner, ...other].map((t) => ({
-                id: t.id,
-                date: t.date,
-                desc: t.desc,
-                amount: t.amount,
-                related: group(t.category) !== "equity",
-                ...(f5472Doc.treatments?.[t.id] ? { treatment: f5472Doc.treatments[t.id] } : {}),
-              })),
+              ...[...owner, ...other].map((t) => {
+                const eq = group(t.category) === "equity";
+                const tr = f5472Doc.treatments?.[t.id] ?? (eq ? defaultEquity5472Treatment(t) : undefined);
+                return {
+                  id: t.id,
+                  date: t.date,
+                  desc: t.desc,
+                  amount: t.amount,
+                  related: !eq,
+                  ...(tr ? { treatment: tr } : {}),
+                };
+              }),
               ...manual,
             ];
             const issues = validate5472({

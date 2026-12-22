@@ -30,9 +30,11 @@ import {
   EB_CALLBACK,
 } from "./banks.ts";
 import { localDay } from "../readers/scraper.ts";
+import { fetchMercuryCategories, mercuryBase, MercuryCategoryError, type MercuryCategory } from "./mercury-categories.ts";
 import type { ScrapeCmd, ScrapeResult, ScrapedAccount, ScrapedTxn } from "./scrape.ts";
 
 export { polarCheck, polarSync, stripeCheck, stripeSync, wiseCheck, wiseSync } from "./banks.ts";
+export * from "./mercury-categories.ts";
 export type { ScrapeCmd, ScrapeResult } from "./scrape.ts";
 
 /** A failure whose message is safe to show the user (never carries credentials). */
@@ -224,12 +226,10 @@ const readJsonKeepFloats = (file: string) =>
   );
 
 // ---------- Mercury ----------
-// OPENBOOKS_MERCURY_API: tests point it at a local fake; never set it otherwise (the token goes wherever it points)
-const mercuryBase = () => process.env.OPENBOOKS_MERCURY_API ?? "https://api.mercury.com/api/v1";
 export type Json = Record<string, unknown>;
 const J = JSON as unknown as { rawJSON(s: string): unknown; isRawJSON(v: unknown): v is { rawJSON: string } };
 /** JSON.parse that keeps `-20.0` a float literal when re-serialized, as Python's json round trip does: the uid hashes str(amount). */
-const parseKeepFloats = (text: string) =>
+export const parseKeepFloats = (text: string) =>
   JSON.parse(text, (_k, v: unknown, ctx?: { source?: string }) =>
     typeof v === "number" && Number.isInteger(v) && ctx?.source && !/^-?\d+$/.test(ctx.source) ? J.rawJSON(`${v}.0`) : v,
   ) as Json;
@@ -317,9 +317,17 @@ export const mercurySync = (dir: string, token: string, file = "mercury-sync.jso
       for (const t of yield* cursorPages(token, "/transactions", "transactions", { accountId: String(c.id), limit: 1000, start: "2015-01-01" }))
         txns.set(String(t.id), { accountId: c.id, ...t });
     }
+    // Custom categories (403/404): token may lack categories scope; skip gracefully. Transient 429/5xx/network errors fail the sync.
+    const categories = yield* Effect.tryPromise({
+      try: () => fetchMercuryCategories(token),
+      catch: (x) =>
+        x instanceof MercuryCategoryError && (x.status === 403 || x.status === 404)
+          ? { _skip: true as const }
+          : fail(x instanceof Error ? x.message : "Can't reach Mercury"),
+    }).pipe(Effect.catch((e) => ("_skip" in e ? Effect.succeed([] as MercuryCategory[]) : Effect.fail(e))));
     const at = (t: Json) => str(t.postedAt || t.createdAt || "");
     const transactions = [...txns.values()].sort((x, y) => (at(x) < at(y) ? -1 : at(x) > at(y) ? 1 : 0));
-    yield* writeInbox(dir, file, { source: `Mercury API sync ${now().slice(0, 10)}`, exportedAt: now(), accounts, transactions });
+    yield* writeInbox(dir, file, { source: `Mercury API sync ${now().slice(0, 10)}`, exportedAt: now(), accounts, categories, transactions });
     // older exports fully contained in the sync would double their reconciliation rows: archive them
     yield* Effect.promise(async () => {
       const inbox = path.join(dir, "inbox");
