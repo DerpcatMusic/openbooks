@@ -20,7 +20,16 @@ import {
   type Coa,
   type PayrollRun,
 } from "@openbooks/core";
-import { csvPreview, ebStateEntity, handle, parseAssetImport, read, status as connectorStatus, sync as syncConnector } from "@openbooks/importers";
+import {
+  ConnectionStore,
+  csvPreview,
+  ebStateEntity,
+  handle,
+  parseAssetImport,
+  read,
+  status as connectorStatus,
+  sync as syncConnector,
+} from "@openbooks/importers";
 import {
   isRuleInput,
   type AssetAccount,
@@ -807,6 +816,22 @@ export async function startServer(o: ServerOptions) {
         if (r && "error" in r) return json(r, 400);
         await publish({ entity: e, topics: ["secrets", "statements"] });
         break;
+      }
+      case "/api/connect/reveal": {
+        const provider = trimmedStr(b.provider);
+        const passphrase = typeof b.passphrase === "string" ? b.passphrase : "";
+        if (!provider) return json({ error: "provider required" }, 400);
+        if (!passphrase) return json({ error: "passphrase required" }, 400);
+        // Always re-verify the vault passphrase (409 if no vault passphrase is set, 401 if wrong).
+        await vault((v) => v.unlock(passphrase));
+        const rows = await run(ConnectionStore.use((s) => s.rows(e)));
+        const row = Object.hasOwn(rows, provider) ? rows[provider] : undefined;
+        if (!row) return json({ error: "connection not found" }, 404);
+        const opened = await vault((v) => v.reveal(e, provider, row as Record<string, unknown>));
+        const raw = isObj(opened.secret) ? opened.secret : {};
+        const credentials: Record<string, string> = {};
+        for (const [k, v] of Object.entries(raw)) if (typeof v === "string") credentials[k] = v;
+        return json({ provider, credentials }, 200, { "Cache-Control": "no-store" });
       }
       case "/api/sync": {
         const r = await runSync(e, path, b, trimmedStr(b.provider));

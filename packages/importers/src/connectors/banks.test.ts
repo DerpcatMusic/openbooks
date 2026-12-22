@@ -200,10 +200,12 @@ describe("Wise", () => {
       })(c);
     });
     expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-secret-1" } }), s.layer)).toEqual({});
-    expect(rowsOf("wise-sync.json").rows.map((r) => r.link)).toEqual([
+    const parsed = rowsOf("wise-sync.json").rows;
+    expect(parsed.map((r) => r.link)).toEqual([
       { to: { amount: 3610, currency: "ILS" }, ref: "Oct payout", party: "Dolmen One Zero", fee: 4, transferId: "TRANSFER-55" },
       { ref: "DGM 1025", party: "DOLMEN GATE MEDIA LLC" },
     ]);
+    expect(parsed.map((r) => r.memo)).toEqual(["Oct payout", "DGM 1025"]);
   });
 
   it("one account per currency balance; a conversion is out of one balance and into the other; balances reconcile", async () => {
@@ -315,7 +317,7 @@ describe("Wise", () => {
     expect(eurCheck!.balance).toBe(true);
     expect(inbox("wise-sync.json").accounts[0].txns[0].exchangeRate).toBe(3.72);
     expect(inbox("wise-sync.json").accounts[0].txns[2].exchangeRate).toBe(1.08);
-    expect(rows[0]!.memo).toContain("fx=1000_EUR->3720_ILS");
+    expect(rows[0]!.memo).toContain("Wise FLAT wire · fx=1000_EUR->3720_ILS");
     expect(rows[0]!.memo).toContain("rate=3.72");
     expect(rows[2]!.memo).toContain("rate=1.08");
   });

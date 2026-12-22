@@ -155,6 +155,9 @@ describe("vault", () => {
     expect(await conn()).toMatchObject({ connected: true, accounts: ["Checking"] });
     expect((await http(s.port, "GET", "/api/vault")).json()).toEqual({ status: "plaintext" });
     expect((await post("/api/vault/unlock", { passphrase: "x" })).status).toBe(409);
+    // plaintext mode refuses /api/connect/reveal until a vault passphrase protects secrets
+    expect((await post("/api/connect/reveal?e=bank", { provider: "mercury", passphrase: "x" })).status).toBe(409);
+
     expect((await post("/api/vault/setup", {})).status).toBe(400);
     expect((await post("/api/vault/setup", { passphrase: "correct horse" })).json()).toEqual({ status: "unlocked" });
     expect((await post("/api/vault/setup", { passphrase: "again" })).status).toBe(409);
@@ -165,7 +168,20 @@ describe("vault", () => {
       expect(row).not.toContain(TOKEN);
     }
     expect(await conn()).toMatchObject({ connected: true, accounts: ["Checking"] }); // status stays readable
+    // even while unlocked, reveal requires re-entering the vault passphrase; prototype keys return 404
+    expect((await post("/api/connect/reveal?e=bank", { provider: "mercury", passphrase: "wrong" })).status).toBe(401);
+    expect((await post("/api/connect/reveal?e=bank", { provider: "toString", passphrase: "correct horse" })).status).toBe(404);
+    expect((await post("/api/connect/reveal?e=bank", { provider: "mercury" })).status).toBe(400);
+    const revealed = await post("/api/connect/reveal?e=bank", { provider: "mercury", passphrase: "correct horse" });
+    expect(revealed.status).toBe(200);
+    expect(revealed.headers["cache-control"]).toBe("no-store");
+    expect(revealed.json()).toEqual({ provider: "mercury", credentials: { token: TOKEN } });
 
+    expect((await post("/api/vault/lock", {})).json()).toEqual({ status: "locked" });
+    // reveal also unlocks & decrypts when locked if given the right passphrase
+    const unlockedReveal = await post("/api/connect/reveal?e=bank", { provider: "mercury", passphrase: "correct horse" });
+    expect(unlockedReveal.status).toBe(200);
+    expect(unlockedReveal.json()).toEqual({ provider: "mercury", credentials: { token: TOKEN } });
     expect((await post("/api/vault/lock", {})).json()).toEqual({ status: "locked" });
     const locked = await post("/api/sync?e=bank", { provider: "mercury" });
     expect(locked.status).toBe(423);

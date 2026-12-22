@@ -175,6 +175,9 @@ export const api = {
   state: (e: string) => request<State | NoBooks>(withEntity("/api/state", e)),
   /** Any POST /api/<x> that answers with the new State (category, rules, form, profile, meta, doc, year, taxtables, connect, sync, disconnect). */
   post: (path: string, body: unknown, e: string) => request<State>(withEntity(path, e), body),
+  /** Passphrase-gated reveal of one saved connection's credentials (never cached in state). */
+  revealConnection: (e: string, provider: string, passphrase: string) =>
+    request<{ provider: string; credentials: Record<string, string> }>(withEntity("/api/connect/reveal", e), { provider, passphrase }),
   /** Add a business: { id, name, short, kind, currency, flag }. */
   createEntity: (meta: { id: string } & EntityMeta) => request<State>("/api/entity", meta),
   /** A statement or proof file. to: auto (statements → inbox, else proofs for `year`) | inbox | proofs. */

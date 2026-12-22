@@ -125,6 +125,8 @@ export const providerName = (key: string) => {
   return (PROVIDERS[k]?.name ?? k) + (n ? ` (${n})` : "");
 };
 
+export { formatPhoneInput, normalizePhone } from "./phone.ts";
+
 // ---------- CSV from any bank: map columns once, saved as a profile in doc "csv-profiles" ----------
 /** UTF-8 (BOM dropped), else Windows-1255, which older Israeli bank exports use. The server decodes files the same way. */
 export async function readText(file: Blob) {

@@ -235,7 +235,10 @@ describe("One Zero OTP", () => {
       error: "Email, password and phone number are all required",
     });
     expect(await go(connect("t", { provider: "onezero", otpCode: "1" }), ...L)).toEqual({ error: "Start again: enter email, password and phone first" });
-    expect(await go(connect("t", { provider: "onezero", credentials: { email: "a@b.c", password: "pw", phoneNumber: "050-123-4567" } }), ...L)).toEqual({});
+    expect(await go(connect("t", { provider: "onezero", credentials: { email: "a@b.c", password: "pw", phoneNumber: "123" } }), ...L)).toEqual({
+      error: "Enter a valid phone number with country code (e.g. +972 50 123 4567 or 050-123-4567)",
+    });
+    expect(await go(connect("t", { provider: "onezero", credentials: { email: "a@b.c", password: "pw", phoneNumber: "+972 50-123 4567" } }), ...L)).toEqual({});
     expect(f.calls[0]).toEqual({ action: "trigger", companyId: "oneZero", phoneNumber: "+972501234567" });
     expect(s.rows().onezero).toEqual({ pending: { email: "a@b.c", password: "pw", otpContext: "ctx-123" } });
     expect((await go(status("t"), ...L))[0]).toMatchObject({ provider: "onezero", connected: false, pending: true });
