@@ -495,7 +495,18 @@ const wiseActivitiesProfile = (token: string, profileId: string, balances: Json[
         const hasTgt = tgtVal !== null && tgtVal !== 0 && tgtCur !== "XXX";
         const rate = amount(tr.rate);
         const trRef = clean(str(((tr.details ?? null) as Json | null)?.reference || tr.reference).trim(), 200);
-        const isCredit = /<positive>/i.test(rawTitle) || pAmt?.sign === "+" || (pAmt?.sign !== "-" && sAmt?.sign === "+");
+        const isCredit =
+          /<positive>/i.test(rawTitle) ||
+          /<positive>/i.test(str(a.primaryAmount)) ||
+          pAmt?.sign === "+" ||
+          (pAmt?.sign !== "-" && sAmt?.sign === "+") ||
+          (pAmt?.sign !== "-" &&
+            sAmt?.sign !== "-" &&
+            !/<negative>/i.test(rawTitle) &&
+            (WISE_CREDIT_TYPES.has(type) ||
+              type === "INCOMING_TRANSFER" ||
+              /^(added|received|deposit)\b/i.test(descText) ||
+              (tr.sourceAccount == null && !/^sent\b/i.test(descText) && !/^sent money to\b/i.test(title))));
         const bookCur = isCredit && hasTgt ? tgtCur : srcCur;
         const bookVal = isCredit && hasTgt ? Math.abs(tgtVal!) : srcVal;
         const signed = isCredit ? bookVal : -bookVal;

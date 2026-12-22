@@ -60,6 +60,8 @@
   const p6 = $derived(partVI(irsData));
   const formSet = $derived(form5472Set({ ...irsData, de: !corp }));
   const issues = $derived(validate5472({ ...irsData, de: !corp }));
+  const formedYear = $derived(p.formed && /^\d{4}/.test(String(p.formed)) ? Number(String(p.formed).slice(0, 4)) : null);
+  const preFormation = $derived(formedYear !== null && y < formedYear);
   const blank1120 = $derived(blankFor("1120", y, { allowPriorProForma: !corp }));
   const has1120Blank = $derived(!!blank1120);
   const broken = $derived(brokenSplits(yts, splitsDoc()));
@@ -320,23 +322,35 @@
 {/snippet}
 
 <div>
-  <div class="flex flex-wrap items-center gap-3 rounded-2xl border {issues.length ? 'border-warn/35 bg-warn/8' : 'border-accent/25 bg-accent/6'} px-4 py-4 sm:px-5">
-    <span class="grid size-9 shrink-0 place-items-center rounded-full {issues.length ? 'bg-warn/15 text-warn' : 'bg-accent/15 text-accent-ink'}">
-      <Icon name={issues.length ? "alert" : "form"} size={18} />
+  {#if preFormation && formedYear}
+    <div class="mb-4 flex items-start gap-3 rounded-2xl border border-ok/35 bg-ok/8 px-4 py-4 sm:px-5">
+      <span class="grid size-9 shrink-0 place-items-center rounded-full bg-ok/15 text-ok"><Icon name="check" size={18} /></span>
+      <div class="min-w-0 flex-1">
+        <div class="text-[14px] font-medium text-ink">{t("us.5472.preFormationTitle", { y })}</div>
+        <div class="mt-0.5 text-[13px] text-sub">
+          {t("us.5472.preFormationBody", { name: p.legalName || ent().name, formed: mdy(String(p.formed)), y, firstYear: formedYear, dueYear: formedYear + 1 })}
+        </div>
+      </div>
+    </div>
+  {/if}
+  <div class="flex flex-wrap items-center gap-3 rounded-2xl border {issues.length && !preFormation ? 'border-warn/35 bg-warn/8' : 'border-accent/25 bg-accent/6'} px-4 py-4 sm:px-5">
+    <span class="grid size-9 shrink-0 place-items-center rounded-full {issues.length && !preFormation ? 'bg-warn/15 text-warn' : 'bg-accent/15 text-accent-ink'}">
+      <Icon name={issues.length && !preFormation ? "alert" : "form"} size={18} />
     </span>
     <div class="min-w-0 flex-1 basis-56">
       <div class="text-[14px] text-ink">{t("taxUS.autoTitle", { y })}</div>
       <div class="text-[13px] text-sub">
-        {#if issues.length}{t("legal.5472.blocked", { n: issues.length })}
+        {#if preFormation && formedYear}{t("us.5472.preFormationTitle", { y })}
+        {:else if issues.length}{t("legal.5472.blocked", { n: issues.length })}
         {:else if !has1120Blank}{t("legal.5472.no1120Blank", { y })}
         {:else if blank1120?.proFormaPriorYear}{t("us.5472.proFormaBanner", { y, rev: blank1120.pdf.revision })}
         {:else}{t(corp ? "taxUS.cc.autoText" : "taxUS.autoText")}{/if}
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <Button size="sm" onclick={() => fill("1120")} disabled={filling || !has1120Blank || issues.length > 0}>1120</Button>
-      <Button size="sm" onclick={() => fill("5472")} disabled={filling || issues.length > 0}>5472{formSet.length > 1 ? ` (×${formSet.length})` : ""}</Button>
-      <Button size="sm" variant="primary" icon="download" loading={filling} onclick={() => fill("packet")} disabled={filling || !has1120Blank || issues.length > 0}>
+      <Button size="sm" onclick={() => fill("1120")} disabled={preFormation || filling || !has1120Blank || issues.length > 0}>1120</Button>
+      <Button size="sm" onclick={() => fill("5472")} disabled={preFormation || filling || issues.length > 0}>5472{formSet.length > 1 ? ` (×${formSet.length})` : ""}</Button>
+      <Button size="sm" variant="primary" icon="download" loading={filling} onclick={() => fill("packet")} disabled={preFormation || filling || !has1120Blank || issues.length > 0}>
         {filling ? t("taxUS.filling") : t("taxUS.packet")}
       </Button>
     </div>

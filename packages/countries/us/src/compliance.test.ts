@@ -155,9 +155,11 @@ describe("Wyoming Annual Report Formula (W.S. §17-29-209), Anniversary Deadline
     const dissolved = wyomingAnnualReportSchedule("2026-03-11", 2027, { asOfDate: "2027-05-02" });
     expect(dissolved.status).toBe("dissolution_risk");
 
-    // usDeadlines integration: 2026 formation emits no WY report in 2026, emits 2027-03-01 in 2027
-    expect(usDeadlines(2026, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-11" }).some((d) => d.id === "us.wy.annual")).toBe(false);
+    // usDeadlines integration: 2026 formation emits NO 2024/2025 returns or 2026 WY report; emits 2026 Form 5472 + 2027 WY report in 2027
+    expect(usDeadlines(2025, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-11" })).toEqual([]);
+    expect(usDeadlines(2026, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-11" })).toEqual([]);
     const dl2027 = usDeadlines(2027, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-11", wyomingAssetsUsd: 500_000 });
+    expect(dl2027.map((d) => d.id)).toContain("us.5472.2026");
     const wyDl = dl2027.find((d) => d.id === "us.wy.annual");
     expect(wyDl?.date).toBe("2027-03-01");
     expect(wyDl?.title.en).toContain("$100.00");

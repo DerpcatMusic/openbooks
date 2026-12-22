@@ -87,4 +87,7 @@ export default {
   "connections.mercuryCatsTokenLink": "Open Mercury token settings",
   "connections.mercuryCatsLocked": "OpenBooks vault is locked. Unlock it to fetch live categories or push changes to Mercury.",
   "connections.mercuryCatsPartialFail": "{n} items failed to sync.",
+  "us.5472.preFormationTitle": "No U.S. filing required for {y}",
+  "us.5472.preFormationBody":
+    "{name} was formed on {formed}, so it did not exist in {y}. Your initial Form 5472 / pro forma Form 1120 is for {firstYear} (due April 15, {dueYear}).",
 };
