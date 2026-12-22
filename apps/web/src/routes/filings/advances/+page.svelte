@@ -1,7 +1,7 @@
 <script lang="ts">
   // Advance payments: income tax (rate × turnover) and Bituach Leumi (monthly on declared income), linked bank payments, and open balance.
   import { blAdvances, paidTotal, taxAdvances, vatTurnover, withPaid, type AdvanceRow, type IlRates, type PaidAdvance } from "@openbooks/country-il";
-  import { isBiz } from "@openbooks/core";
+  import { isBiz, todayIso as getTodayIso } from "@openbooks/core";
   import { S, bizType, mdy, money, taxTable, toast } from "#lib/stores/books.svelte.ts";
   import { t } from "#lib/i18n.svelte.ts";
   import { Badge, Button, Card, Dialog, EmptyState, Input, Money, PageHeader, Select, Stat, Table, type Column } from "#lib/ui/index.ts";
@@ -10,7 +10,7 @@
   type AdvWithPaid = AdvanceRow & { paid: number; open: number };
   const s = $derived(il());
   const y = $derived(S.year);
-  const todayIso = new Date().toLocaleDateString("sv");
+  const todayIso = getTodayIso();
   const T = $derived(taxTable(y) as unknown as IlRates);
   const sole = $derived((bizType(y) ?? "").startsWith("osek-"));
 

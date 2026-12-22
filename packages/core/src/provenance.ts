@@ -5,22 +5,11 @@
 //   -> US Bank (Mercury Checking ••3295 via 15-digit NACHA traceId / Fedwire IMAD / "POLAR" descriptor)
 //   -> FX Bridge (Wise P.../TRANSFER-... or IBKR Spot USD.ILS)
 //   -> Israeli Bank (One Zero / Hapoalim / Leumi / Mizrahi / Discount via MASAV / OB-... token)
+import { currencyScale } from "./money.ts";
 import type { TransferMatch, TransferRow } from "./transfers.ts";
 import { detectMergedTransfers, evidence, refOf, transferGap, transferJourneys, type TransfersDoc } from "./transfers.ts";
 
-const CURRENCY_DECIMALS: Readonly<Record<string, number>> = {
-  JPY: 0,
-  KRW: 0,
-  VND: 0,
-  CLP: 0,
-  ISK: 0,
-  KWD: 3,
-  BHD: 3,
-  OMR: 3,
-  JOD: 3,
-  TND: 3,
-};
-export const currencyScale = (currency: string): number => 10 ** (CURRENCY_DECIMALS[currency.toUpperCase()] ?? 2);
+export { currencyScale };
 
 export type ProvenanceConfidenceTier = 1 | 2 | 3;
 

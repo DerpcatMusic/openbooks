@@ -19,6 +19,8 @@
     payrollProblem,
     payrollStatus,
     payrollTotals,
+    round2 as r2,
+    todayIso as today,
     REGISTER_FIELDS,
     REGISTER_SUMMED,
     TAXES_ACCOUNT,
@@ -37,8 +39,6 @@
   import { uid } from "../invoices/invoices.ts";
 
   const cur = $derived(ent().currency ?? "ILS");
-  const today = () => new Date().toLocaleDateString("sv");
-  const r2 = (n: number) => Math.round(n * 100) / 100 + 0;
   const runs = $derived(payrollRuns());
   const txns = $derived((S.data?.txns ?? []) as Txn[]);
   const accrual = $derived(basis() === "accrual");

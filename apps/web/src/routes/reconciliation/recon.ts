@@ -4,7 +4,7 @@
 // statement's ending balance less that, and a month is marked reconciled only at a zero difference.
 // A month is auto-reconciled when the books' balance on its last day equals a balance the bank itself reported for that day (the
 // readers' balance checks: total = the bank's balance, period[1] = its date): every transaction in it then counts as cleared.
-import { balances, priorPeriod } from "@openbooks/core";
+import { balances, priorPeriod, round2 } from "@openbooks/core";
 import type { StatementCheck, Txn } from "@openbooks/schema";
 
 export interface Rec {
@@ -19,7 +19,6 @@ export type Recs = Record<string, Record<string, Rec>>;
 
 /** Two amounts that agree to the cent: sums of cents in floats differ by far less than half of one. */
 export const agrees = (a: number, b: number) => Math.abs(a - b) < 0.005;
-const round2 = (n: number) => Math.round(n * 100) / 100 || 0; // || 0: never -0
 /** Last day of "YYYY-MM". */
 export const monthEnd = (ym: string) => `${ym}-${String(new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7), 0)).getUTCDate()).padStart(2, "0")}`;
 

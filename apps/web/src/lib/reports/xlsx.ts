@@ -1,12 +1,11 @@
 // Statements as spreadsheets: the Reports page's lines, ledger and aging as sheets for core's XLSX writer (packages/core xlsx.ts).
 // Money cells are real numbers with a number format (privacy mode is for the screen only, like the CSV export); section heads are bold on a
 // grey band, lines indent, subtotals have a line above and totals a double line below.
-import { xlsx, XLSX_TYPE, type AgingReport, type Cell, type Sheet } from "@openbooks/core";
+import { round2 as r2, xlsx, XLSX_TYPE, type AgingReport, type Cell, type Sheet } from "@openbooks/core";
 import type { Txn } from "@openbooks/schema";
 import type { Line } from "./statements.ts";
 
 type Tr = (key: string) => string;
-const r2 = (n: number) => Math.round(n * 100) / 100 + 0;
 const money = (n: number, extra: Cell["s"] = {}): Cell => ({ v: r2(n), s: { fmt: "money", ...extra } });
 const head = (labels: readonly string[]): Cell[] => labels.map((v, i) => ({ v, s: { bold: true, fill: true, ...(i ? { align: "right" as const } : {}) } }));
 

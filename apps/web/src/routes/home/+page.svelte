@@ -5,7 +5,7 @@
   // 3. Single Primary Monthly Chart: P&L / Cash In-Out / Revenue / Expenses (or Merged Multi-Entity Monthly Flow).
   // 4. Operational Split: Recent Activity + Recurring & Insights (auto-omits empty modules).
   import { untrack } from "svelte";
-  import { baseOf, cashIn, cashOut, group, isCard, isFlow, pl, priorPeriod, TYPES } from "@openbooks/core";
+  import { baseOf, cashIn, cashOut, group, isCard, isFlow, pl, priorPeriod, todayIso as getTodayIso, TYPES } from "@openbooks/core";
   import type { Txn } from "@openbooks/schema";
   import { api, type CombinedFlow, type CombinedFlowTxn, type TransferJourney } from "#lib/api.ts";
   import { BASE, url } from "#lib/nav.ts";
@@ -144,7 +144,7 @@
   const ask = $derived(S.data!.txns.filter((x) => x.category === "ask").length);
   const first = $derived(String(S.data!.profile.owner ?? "").split(" ")[0] || String(S.data!.profile.first ?? ""));
   const hour = new Date().getHours();
-  const todayIso = new Date().toLocaleDateString("sv");
+  const todayIso = getTodayIso();
   const curYear = Number(todayIso.slice(0, 4));
   const thisMonth = todayIso.slice(0, 7);
 

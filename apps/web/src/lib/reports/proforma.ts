@@ -1,7 +1,7 @@
 // First-principles Financial Modeling, Unit Economics / Capital Returns, and Israeli Form 1219 (הצהרת הון)
 // Net-Worth Bridge engine for /reports. Pure TypeScript, zero side effects.
 
-import { pl } from "@openbooks/core";
+import { pl, round2 as r2 } from "@openbooks/core";
 import type { Txn } from "@openbooks/schema";
 
 export type ScenarioPreset = "base" | "bull" | "bear";
@@ -175,8 +175,6 @@ export interface Form1219Result {
   status: "reconciled" | "unexplained_gain" | "unexplained_deficit";
   steps: Form1219BridgeStep[];
 }
-
-const r2 = (n: number) => Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
 
 export function addMonthsYm(startYm: string, offset: number): string {
   const y = Number(startYm.slice(0, 4)) || 2026;

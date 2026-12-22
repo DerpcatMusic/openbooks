@@ -2,7 +2,7 @@
   // Israeli Form 1219 Capital Declaration Reconciliation Bridge (הצהרת הון / השוואת הון).
   // Reconciles Baseline Net Worth (e.g. 2025-03-21) + Cumulative Pre-Tax Profit + Exempt Inflows
   // − Taxes & BTL Paid − Personal Living Expenses against Current Recorded Net Worth across Personal + LLC + Assets.
-  import { group, latestValuation, pl } from "@openbooks/core";
+  import { group, latestValuation, pl, todayIso as getTodayIso } from "@openbooks/core";
   import { paidTotal } from "@openbooks/country-il";
   import type { AssetAccount } from "@openbooks/schema";
   import { request, type NetWorth } from "#lib/api.ts";
@@ -15,7 +15,7 @@
   import { Badge, Button, Card, Icon, Input, Money } from "#lib/ui/index.ts";
   import { computeForm1219Bridge, type Form1219AccountItem, type Form1219Config } from "./proforma.ts";
 
-  const todayIso = new Date().toLocaleDateString("sv");
+  const todayIso = getTodayIso();
   const usdIls = $derived(rateOf("USD", todayIso) ?? 3.65);
 
   const savedCfg = $derived(doc<Partial<Form1219Config>>("form1219", {}));
