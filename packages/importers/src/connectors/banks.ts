@@ -191,7 +191,7 @@ export const simplefinSync = (dir: string, s: Record<string, string>, fileName =
 // ---------- Wise ----------
 const wiseBase = () => (process.env.OPENBOOKS_WISE_API ?? "https://api.wise.com").replace(/\/+$/, "");
 const SCA =
-  "Wise wouldn't release balance statements to a personal API token. Profiles in the UK and the EEA need strong customer authentication for statements, which a personal token can't give. Download a CSV statement from Wise (Account → Statements) and import it with “Import a CSV”.";
+  "Wise wouldn't release balance statements or activities to this personal API token. Wise requires strong customer authentication on balance statements outside the US, Canada, Australia, New Zealand, Singapore and Malaysia (including Israel, the UK and the EEA). Download a CSV statement from Wise (Account → Statements) and import it with “Import a CSV”.";
 const wiseGet = (token: string, p: string, params: Record<string, string> = {}) =>
   Effect.gen(function* () {
     const q = new URLSearchParams(params).toString();
@@ -200,6 +200,30 @@ const wiseGet = (token: string, p: string, params: Record<string, string> = {}) 
   });
 const wiseOk = (r: { status: number; ok: boolean }, p: string) =>
   r.status === 401 ? fail("Wise refused the API token. Check it's an active personal token.") : r.ok ? Effect.void : fail(`Wise API ${r.status} on ${p}`);
+
+const stripWiseTags = (s: string) =>
+  s
+    .replace(/<\/?[a-z]+>/gi, "")
+    .replace(/\s+/g, " ")
+    .trim();
+const parseWiseAmt = (raw: unknown): { value: number; currency: string; sign: "+" | "-" | "" } | null => {
+  const m = /^\s*([+-])?\s*([\d,\s]+(?:\.\d+)?)\s*([A-Z]{3})\b/i.exec(str(raw));
+  if (!m) return null;
+  const v = Number(m[2]!.replace(/[,\s]/g, ""));
+  if (!Number.isFinite(v)) return null;
+  return { value: Math.abs(v), currency: m[3]!.toUpperCase(), sign: (m[1] as "+" | "-" | undefined) ?? "" };
+};
+const WISE_CREDIT_TYPES = new Set([
+  "BALANCE_DEPOSIT",
+  "ACQUIRING_PAYMENT",
+  "BALANCE_CASHBACK",
+  "BALANCE_INTEREST",
+  "CARD_CASHBACK",
+  "EXCESS_REFUND",
+  "FEE_REFUND",
+  "REWARD",
+]);
+const WISE_CONVERSION_TYPES = new Set(["INTERBALANCE", "AUTO_CONVERSION"]);
 
 /** Connect-time check: lists the profiles, so a wrong token is refused before anything is saved. */
 export const wiseCheck = (token: string) => wiseGet(token, "/v2/profiles").pipe(Effect.flatMap((r) => wiseOk(r, "/v2/profiles")));
@@ -293,6 +317,182 @@ const wiseLink = (token: string, t: Json, v: number, siblingFee: number | null, 
     return Object.keys(link).length ? link : undefined;
   });
 
+/**
+ * Fallback for SCA-protected Wise profiles (Israel, UK, EEA, etc.) where `/balance-statements/` returns 403.
+ * Uses Wise's non-SCA `/v1/profiles/{id}/activities` + `/v1/transfers` endpoints alongside `/v4/profiles/{id}/balances`.
+ * Returns `null` if `/activities` itself returns 403.
+ */
+const wiseActivitiesProfile = (token: string, profileId: string, balances: Json[], biz: boolean) =>
+  Effect.gen(function* () {
+    const activities: Json[] = [];
+    const seenCursors = new Set<string>();
+    let cursor = "";
+    for (let page = 0; page < 50; page++) {
+      const params: Record<string, string> = { status: "COMPLETED", size: "100" };
+      if (cursor) params.nextCursor = cursor;
+      const r = yield* wiseGet(token, `/v1/profiles/${profileId}/activities`, params);
+      if (r.status === 403 || r.status === 404) {
+        if (page === 0) return null;
+        break;
+      }
+      yield* wiseOk(r, "/activities");
+      const batch = (Array.isArray(r.json.activities) ? r.json.activities : []) as Json[];
+      activities.push(...batch);
+      const next = str(r.json.cursor).trim();
+      if (!next || !batch.length || seenCursors.has(next)) break;
+      seenCursors.add(next);
+      cursor = next;
+    }
+
+    // Best-effort fetch of profile transfers so TRANSFER activities get exact numeric amounts, target currency, rate, and message reference.
+    const transfersById = new Map<string, Json>();
+    for (let offset = 0, page = 0; page < 20; page++, offset += 100) {
+      const tr = yield* wiseGet(token, "/v1/transfers", { profile: profileId, limit: "100", offset: String(offset) }).pipe(Effect.orElseSucceed(() => null));
+      if (!tr?.ok) break;
+      const list = (Array.isArray(tr.json) ? tr.json : JSON.parse(tr.text || "[]")) as Json[];
+      for (const item of list) {
+        const id = str(item.id).trim();
+        if (id) transfersById.set(id, item);
+      }
+      if (list.length < 100) break;
+    }
+
+    const byCur = new Map<string, Acct>();
+    for (const b of balances) {
+      const c = cur(b.currency);
+      byCur.set(c, { accountNumber: (biz ? "B" : "") + c, balance: amount((b.amount as Json | undefined)?.value), currency: c, txns: [] });
+    }
+    const acctFor = (c: string): Acct => {
+      let a = byCur.get(c);
+      if (!a) {
+        a = { accountNumber: (biz ? "B" : "") + c, balance: null, currency: c, txns: [] };
+        byCur.set(c, a);
+      }
+      return a;
+    };
+
+    activities.sort((x, y) => str(x.createdOn || x.updatedOn).localeCompare(str(y.createdOn || y.updatedOn)));
+    for (const a of activities) {
+      const date = str(a.createdOn || a.updatedOn).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+      const type = str(a.type).toUpperCase();
+      const res = (a.resource ?? null) as Json | null;
+      const resType = str(res?.type).toUpperCase();
+      const resId = str(res?.id).trim();
+      const actId = str(a.id).trim() || `${type}-${resId || date}`;
+      const rawTitle = str(a.title);
+      const title = clean(stripWiseTags(rawTitle) || type || "Wise", 300);
+      const descText = clean(stripWiseTags(str(a.description)), 200);
+      const pAmt = parseWiseAmt(a.primaryAmount);
+      const sAmt = parseWiseAmt(a.secondaryAmount);
+
+      // Currency conversions between two Wise balances: emit both legs into their currency accounts.
+      if (WISE_CONVERSION_TYPES.has(type) && pAmt && sAmt && pAmt.currency !== sAmt.currency) {
+        const fxNote = `fx=${sAmt.value}_${sAmt.currency}->${pAmt.value}_${pAmt.currency}`;
+        const rate = sAmt.value > 0 ? Math.round((pAmt.value / sAmt.value) * 1e6) / 1e6 : null;
+        const memo = [descText && !title.toLowerCase().includes(descText.toLowerCase()) ? descText : "", fxNote, rate ? `rate=${rate}` : ""]
+          .filter(Boolean)
+          .join(" · ");
+        acctFor(sAmt.currency).txns.push({
+          date,
+          chargedAmount: -sAmt.value,
+          chargedCurrency: sAmt.currency,
+          description: title,
+          ...(memo ? { memo } : {}),
+          ...(rate ? { exchangeRate: rate } : {}),
+          identifier: `${actId}#out`,
+          status: "completed",
+          link: { to: { amount: pAmt.value, currency: pAmt.currency } },
+        });
+        acctFor(pAmt.currency).txns.push({
+          date,
+          chargedAmount: pAmt.value,
+          chargedCurrency: pAmt.currency,
+          description: title,
+          ...(memo ? { memo } : {}),
+          ...(rate ? { exchangeRate: rate } : {}),
+          identifier: `${actId}#in`,
+          status: "completed",
+        });
+        continue;
+      }
+
+      const isTransfer = type === "TRANSFER" || resType === "TRANSFER";
+      const tr = isTransfer && resId ? transfersById.get(resId) : undefined;
+      if (tr) {
+        const srcCur = cur(tr.sourceCurrency || pAmt?.currency || "USD");
+        const srcVal = Math.abs(amount(tr.sourceValue) ?? pAmt?.value ?? 0);
+        if (srcVal === 0) continue;
+        const tgtVal = amount(tr.targetValue);
+        const tgtCur = cur(tr.targetCurrency);
+        const rate = amount(tr.rate);
+        const trRef = clean(str(((tr.details ?? null) as Json | null)?.reference || tr.reference).trim(), 200);
+        const isCredit = /<positive>/i.test(rawTitle) || pAmt?.sign === "+";
+        const signed = isCredit ? srcVal : -srcVal;
+        const to = !isCredit && tgtVal !== null && tgtCur !== "XXX" && tgtCur !== srcCur ? { amount: Math.abs(tgtVal), currency: tgtCur } : undefined;
+        const fxParts = [to ? `fx=${srcVal}_${srcCur}->${to.amount}_${to.currency}` : "", rate !== null && rate > 0 && to ? `rate=${rate}` : ""].filter(
+          Boolean,
+        );
+        const memoParts = [
+          trRef && !title.toLowerCase().includes(trRef.toLowerCase()) ? trRef : "",
+          descText && !title.toLowerCase().includes(descText.toLowerCase()) && descText.toLowerCase() !== trRef.toLowerCase() ? descText : "",
+          fxParts.join(" "),
+        ].filter(Boolean);
+        const memo = memoParts.join(" · ");
+        const party = title.replace(/^Sent money to\s+/i, "").trim();
+        const partnerRef = extractPartnerRef(trRef, title);
+        const descriptor = extractDescriptor(trRef, title);
+        const link = {
+          ...(to ? { to } : {}),
+          ...(trRef ? { ref: clean(trRef, 140) } : {}),
+          ...(party ? { party: clean(party, 140) } : {}),
+          ...(resId ? { transferId: `TRANSFER-${resId}` } : {}),
+          ...(partnerRef ? { partnerRef } : {}),
+          ...(descriptor ? { descriptor } : {}),
+        };
+        acctFor(srcCur).txns.push({
+          date,
+          chargedAmount: signed,
+          chargedCurrency: srcCur,
+          description: title,
+          ...(memo ? { memo } : {}),
+          ...(rate !== null && rate > 0 ? { exchangeRate: rate } : {}),
+          identifier: resId ? `TRANSFER-${resId}` : actId,
+          status: "completed",
+          ...(Object.keys(link).length ? { link } : {}),
+        });
+        continue;
+      }
+
+      const amt = pAmt ?? sAmt;
+      if (!amt || amt.value === 0) continue;
+      const isPositive = amt.sign === "+" || /<positive>/i.test(rawTitle) || (!amt.sign && !/<negative>/i.test(rawTitle) && WISE_CREDIT_TYPES.has(type));
+      const signed = isPositive ? amt.value : -amt.value;
+      const fxNote = pAmt && sAmt && pAmt.currency !== sAmt.currency ? `fx=${sAmt.value}_${sAmt.currency}->${pAmt.value}_${pAmt.currency}` : "";
+      const memo = [descText && !title.toLowerCase().includes(descText.toLowerCase()) ? descText : "", fxNote].filter(Boolean).join(" · ");
+      const to = !isPositive && pAmt && sAmt && pAmt.currency !== sAmt.currency ? { amount: sAmt.value, currency: sAmt.currency } : undefined;
+      const partnerRef = extractPartnerRef(descText, title);
+      const descriptor = extractDescriptor(descText, title);
+      const link = {
+        ...(to ? { to } : {}),
+        ...(isTransfer && resId ? { transferId: `TRANSFER-${resId}` } : {}),
+        ...(partnerRef ? { partnerRef } : {}),
+        ...(descriptor ? { descriptor } : {}),
+      };
+      acctFor(amt.currency).txns.push({
+        date,
+        chargedAmount: signed,
+        chargedCurrency: amt.currency,
+        description: title,
+        ...(memo ? { memo } : {}),
+        identifier: actId,
+        status: "completed",
+        ...(Object.keys(link).length ? { link } : {}),
+      });
+    }
+    return [...byCur.values()];
+  });
+
 export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wise-sync.json") =>
   Effect.gen(function* () {
     const budget: WiseBudget = { lookupErrs: 0, etaErrs: 0 };
@@ -301,11 +501,16 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
     yield* wiseOk(pr, "/v2/profiles");
     const profiles = (Array.isArray(pr.json) ? pr.json : JSON.parse(pr.text || "[]")) as Json[];
     const accts: Acct[] = [];
+    let scaBlockedProfiles = 0;
     for (const p of profiles) {
+      const profileId = str(p.id);
       const biz = str(p.type).toUpperCase() === "BUSINESS" && profiles.length > 1; // same currency in both profiles must stay two accounts
-      const br = yield* wiseGet(token, `/v4/profiles/${str(p.id)}/balances`, { types: "STANDARD" });
+      const br = yield* wiseGet(token, `/v4/profiles/${profileId}/balances`, { types: "STANDARD" });
       yield* wiseOk(br, "/balances");
-      for (const b of (JSON.parse(br.text || "[]") as Json[]).filter((x) => x.type === "STANDARD" || x.type === undefined)) {
+      const balances = (JSON.parse(br.text || "[]") as Json[]).filter((x) => x.type === "STANDARD" || x.type === undefined);
+      const profileAccts: Acct[] = [];
+      let profileSca = false;
+      for (const b of balances) {
         const c = cur(b.currency),
           acct: Acct = { accountNumber: (biz ? "B" : "") + c, balance: amount((b.amount as Json | undefined)?.value), currency: c, txns: [] };
         const rawTxs: Json[] = [];
@@ -313,13 +518,16 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
         // balance statements span at most 469 days: walk back in 460-day windows until one is empty (5 at most)
         for (let end = Date.now(), i = 0; i < 5; i++) {
           const start = end - 460 * DAY * 1000;
-          const r = yield* wiseGet(token, `/v1/profiles/${str(p.id)}/balance-statements/${str(b.id)}/statement.json`, {
+          const r = yield* wiseGet(token, `/v1/profiles/${profileId}/balance-statements/${str(b.id)}/statement.json`, {
             currency: c,
             intervalStart: new Date(start).toISOString(),
             intervalEnd: new Date(end).toISOString(),
             type: "FLAT",
           });
-          if (r.status === 403) return yield* fail(SCA);
+          if (r.status === 403) {
+            profileSca = true;
+            break;
+          }
           yield* wiseOk(r, "/statement");
           const txs = (Array.isArray(r.json.transactions) ? r.json.transactions : []) as Json[];
           if (i === 0) {
@@ -342,6 +550,7 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
           if (!txs.length) break;
           end = start - 1;
         }
+        if (profileSca) break;
 
         // Sort oldest-first across all windows (preserving statement order within identical timestamps)
         // so duplicate `referenceNumber` suffixes (`#2`, `#3`) stay stable across future syncs.
@@ -389,9 +598,17 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
             ...(link ? { link } : {}),
           });
         }
-        accts.push(acct);
+        profileAccts.push(acct);
+      }
+      if (profileSca || !balances.length) {
+        const fallback = yield* wiseActivitiesProfile(token, profileId, balances, biz);
+        if (fallback) accts.push(...fallback);
+        else if (profileSca) scaBlockedProfiles++;
+      } else {
+        accts.push(...profileAccts);
       }
     }
+    if (!accts.length && scaBlockedProfiles > 0) return yield* fail(SCA);
     yield* writeInbox(dir, fileName, file("Wise", "wise", accts));
     return labels("Wise", accts);
   });
