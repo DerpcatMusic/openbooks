@@ -1,7 +1,7 @@
 // Read-only public crypto wallet balance & spot price lookups (BTC + ETH).
 // Never accepts or transmits private keys, seed phrases, or user data other than the public address.
 // Server-side fetch only, generic User-Agent, 15s timeout, in-memory TTL cache; failure leaves the last valuation intact and marks it stale.
-import { isValidCryptoAddress, upsertValuation } from "@openbooks/core";
+import { isValidCryptoAddress, round2, upsertValuation } from "@openbooks/core";
 import type { AssetAccount, CryptoChain } from "@openbooks/schema";
 
 const DEFAULT_TIMEOUT_MS = 15_000;
@@ -17,7 +17,6 @@ export const CRYPTO_REQUEST_HEADERS = {
 };
 
 const round8 = (n: number) => Math.round(n * 1e8) / 1e8;
-const round2 = (n: number) => Math.round(n * 100) / 100;
 const isFiniteInt = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && Number.isInteger(v);
 const isFiniteNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 

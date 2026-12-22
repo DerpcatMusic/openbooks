@@ -18,8 +18,10 @@ import {
   mergeAnchors,
   rateOn,
   refOf,
+  round2,
   signedTransferDiff,
   suggestTransfers,
+  todayIso,
   transferAccounts,
   transferCandidates,
   transferGap,
@@ -40,9 +42,8 @@ export class BadPair extends Data.TaggedError("BadInput")<{ message: string }> {
 export type MissingFx = { currency: string; date: string };
 
 const DAY = 86400000;
-export const round2 = (n: number) => Math.round(n * 100) / 100;
+export { round2, todayIso };
 export const shiftIso = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
-export const todayIso = () => new Date().toLocaleDateString("sv");
 export const sortMissing = (m: Map<string, MissingFx>) => [...m.values()].sort((a, b) => a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency));
 export const toTransferRow = (entity: string, t: Txn, base: string): TransferRow => ({
   entity,

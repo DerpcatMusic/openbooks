@@ -28,6 +28,8 @@ export function openDb(home: string): Database {
   db.run("pragma journal_mode=wal");
   db.run("pragma busy_timeout=10000");
   db.run("pragma secure_delete=on"); // freed space is zeroed: no plaintext secret survives a vault seal or a disconnect
+  db.run("pragma foreign_keys=on");
+  db.run("pragma recursive_triggers=on");
   db.run(SCHEMA);
   return db;
 }

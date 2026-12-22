@@ -4,6 +4,7 @@
   // 2. Online Form 150 JSON (`עדכון סכמה טופס 150.json` — ITA Circular 04/2026) + Year-1 Articles/OA check
   // 3. Bituach Leumi Form 672 4x/year quarterly slot status (`Mar 20`, `Jun 20`, `Sep 20`, `Dec 10`) + Box `030` guide
   // 4. 1-Click `/api/zero-cpa-bundle` ZIP Download (6-folder 26 CFR §1.6038A-3(c) IRS defense + OPENFRMT 1.31 + AML/Landlord + Mortgage 1-Pager)
+  import { todayIso as getTodayIso } from "@openbooks/core";
   import { paidTotal, uniformDocs, uniformFiles, type CustomerDoc, type InvoiceDoc } from "@openbooks/country-il";
   import { withEntity } from "#lib/api.ts";
   import { bizFor } from "#lib/crossborder.svelte.ts";
@@ -21,7 +22,7 @@
   const zDoc = $derived(doc<{ used672?: Record<string, number[]> }>("zcpa", {}));
   const usedSlots = $derived(zDoc.used672?.[String(year)] ?? []);
   const usdIls = $derived(rateToday("USD") ?? 3.65);
-  const todayIso = new Date().toLocaleDateString("sv");
+  const todayIso = getTodayIso();
   const ilSet = $derived(il());
 
   const toggleSlot = (slot: number) => {

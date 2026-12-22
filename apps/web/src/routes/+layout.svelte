@@ -9,7 +9,7 @@
   import { page } from "$app/state";
   import { goto, url, appPath } from "#lib/nav.ts";
   import { S, load, live, upload, setEntity, isUS, ent, family, bizLabel, balances } from "#lib/stores/books.svelte.ts";
-  import { isCard } from "@openbooks/core";
+  import { isCard, todayIso as getTodayIso } from "@openbooks/core";
   import { t, I } from "#lib/i18n.svelte.ts";
   import { PV, setPrivate } from "#lib/privacy.svelte.ts";
   import CommandBar from "#lib/ui/CommandBar.svelte";
@@ -139,7 +139,7 @@
       localStorage.setItem("ob-side-accts", acctsOpen ? "1" : "0");
     } catch {}
   };
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getTodayIso();
   const sideAccounts = $derived.by(() => {
     if (!S.data) return [];
     const bal = balances(todayIso);

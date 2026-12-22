@@ -1,4 +1,6 @@
 // Pure view-model for the /home cash reserve ring-fence & statutory compliance radar.
+import { round2 as r2 } from "@openbooks/core";
+
 export type ComplianceStatus = "blocked" | "must_do" | "done";
 export type ComplianceSeverity = "critical" | "warn" | "info" | "good";
 export type ComplianceCategory = "il_vat" | "cross_border" | "il_btl_pension" | "us_5472" | "us_state" | "bookkeeping";
@@ -111,7 +113,6 @@ export interface CockpitModel {
   counts: { blocked: number; mustDo: number; done: number };
 }
 
-const r2 = (n: number) => Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
 const pos = (n: number) => Math.max(0, Number.isFinite(n) ? n : 0);
 const fmtInt = (n: number) => Math.round(n).toLocaleString("en-US");
 const STATUS_RANK: Record<ComplianceStatus, number> = { blocked: 0, must_do: 1, done: 2 };

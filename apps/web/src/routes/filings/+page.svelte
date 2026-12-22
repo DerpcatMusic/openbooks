@@ -1,6 +1,6 @@
 <script lang="ts">
   // Filings hub: deadlines, filed confirmation tracking, generator links, .ics export, Zero-CPA wizard, and IL/US settings.
-  import { icsCalendar, type FilingRow } from "@openbooks/core";
+  import { icsCalendar, todayIso, type FilingRow } from "@openbooks/core";
   import { S, bizType, mdy, setProfile, toast } from "#lib/stores/books.svelte.ts";
   import { lang, t } from "#lib/i18n.svelte.ts";
   import { Badge, Button, Card, Dialog, EmptyState, Input, PageHeader, Segmented, Select, Switch } from "#lib/ui/index.ts";
@@ -8,7 +8,6 @@
   import { entityForm, foreignOwned, numOf, stateName, stateRate, textOf, track } from "#lib/ustax/books.ts";
   import ZeroCpaWizard from "#lib/filings/ZeroCpaWizard.svelte";
 
-  const todayIso = () => new Date().toLocaleDateString("sv");
   const now = new Date();
   let year = $state(now.getFullYear());
   let all = $state(false);

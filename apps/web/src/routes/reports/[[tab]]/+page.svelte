@@ -4,7 +4,7 @@
   // length (at most 5 years); lines drill into the transactions; CSV export and print. The aging tabs have their own as-of date and no period.
   import { page } from "$app/state";
   import { goto } from "#lib/nav.ts";
-  import { agingReport, basisBridge, inPeriod, openAt, outsideNet, pl, priorPeriod, spendVsNormal, withTag } from "@openbooks/core";
+  import { agingReport, basisBridge, inPeriod, openAt, outsideNet, pl, priorPeriod, spendVsNormal, todayIso as getTodayIso, withTag } from "@openbooks/core";
   import { S, ent, isUS, period, periodLabel, monthsIn, balances, catLabel, mon, mdy, tagsDoc, toast } from "#lib/stores/books.svelte.ts";
   import { apSources, arSources, basis, ledgerRows, linkSuggested, prSources, unlinked } from "#lib/stores/basis.svelte.ts";
   import { t, bidi, I } from "#lib/i18n.svelte.ts";
@@ -113,7 +113,7 @@
   );
 
   // AR / AP aging: own as-of date (default today), periods, view, party filter
-  const todayIso = new Date().toLocaleDateString("sv");
+  const todayIso = getTodayIso();
   let agAsOf = $state(todayIso),
     agPeriods = $state<number | string>(3),
     agView = $state("party"),

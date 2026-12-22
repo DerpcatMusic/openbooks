@@ -3,6 +3,7 @@
   // expenses, due dates, problems found, and the PCN874 file to upload. OpenBooks cannot submit for you: the Tax Authority takes the report only
   // from you. Logic: country-il vat.ts / pcn874.ts; inputs: docs "invoices", "customers", the deduction rules (vatPct).
   import { page } from "$app/state";
+  import { todayIso as getTodayIso } from "@openbooks/core";
   import { checkPcn874, inputRows, pcn874, vatPeriods, type VatLine } from "@openbooks/country-il";
   import { S, bizType, mdy, toast } from "#lib/stores/books.svelte.ts";
   import { goto } from "#lib/nav.ts";
@@ -12,7 +13,7 @@
   import { download, il, patchIl, vatBooks, vatCtx, vatFor } from "#lib/filings.svelte.ts";
 
   const s = $derived(il());
-  const todayIso = new Date().toLocaleDateString("sv");
+  const todayIso = getTodayIso();
   const thisYear = new Date().getFullYear();
   const periods = $derived([thisYear - 1, thisYear].flatMap((y) => vatPeriods(y, s.vatFrequency)));
   const ended = $derived(periods.filter((p) => p.to <= todayIso).at(-1) ?? periods[0]!);

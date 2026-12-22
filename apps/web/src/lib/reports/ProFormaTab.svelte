@@ -1,7 +1,7 @@
 <script lang="ts">
   // Interactive 12-Month Rolling Pro-Forma P&L + Spendable Cash Runway + Unit Economics & Capital Return Calculator
   // (ROI, ROIC, Gross & Contribution Margin, Break-Even, MRR/ARR, LTV, CAC, LTV:CAC, Payback, NPV, IRR).
-  import { isCard } from "@openbooks/core";
+  import { isCard, todayIso as getTodayIso } from "@openbooks/core";
   import { rateOf } from "#lib/fx.svelte.ts";
   import { t } from "#lib/i18n.svelte.ts";
   import { scramble } from "#lib/privacy.svelte.ts";
@@ -19,7 +19,7 @@
 
   const cur = $derived(ent().currency ?? "USD");
   const counterCur = $derived(cur === "ILS" ? "USD" : "ILS");
-  const todayIso = new Date().toLocaleDateString("sv");
+  const todayIso = getTodayIso();
   const startYm = $derived(todayIso.slice(0, 7));
   const liveFx = $derived(rateOf("USD", todayIso) ?? 3.65);
 

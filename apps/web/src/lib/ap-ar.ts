@@ -1,5 +1,5 @@
 // Shared pure helpers for accounts payable (bills) and accounts receivable (invoices).
-import { payerOf, similarity, type Payment } from "@openbooks/core";
+import { payerOf, round2 as r2, similarity, todayIso as today, type Payment } from "@openbooks/core";
 import type { Txn } from "@openbooks/schema";
 
 export { similarity };
@@ -7,8 +7,7 @@ export { similarity };
 /** Days a payment may land after the due date and still count as an exact fit. */
 export const GRACE = 14;
 export const TERM_DAYS = [0, 15, 30] as const;
-export const r2 = (n: number) => Math.round(n * 100) / 100;
-export const today = () => new Date().toLocaleDateString("sv"); // local YYYY-MM-DD
+export { r2, today };
 export const addDays = (iso: string, n: number) => {
   const d = new Date(iso + "T12:00");
   d.setDate(d.getDate() + n);
