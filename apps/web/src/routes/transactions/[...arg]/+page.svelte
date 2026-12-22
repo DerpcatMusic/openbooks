@@ -8,9 +8,26 @@
   import { page } from "$app/state";
   import { goto } from "#lib/nav.ts";
   import { tick } from "svelte";
-  import { METHODS, TYPES, activeTags, baseId, group, inPeriod, isCard, methodOf, payerOf, setTag, suggestRule, suggestedIds, tagName } from "@openbooks/core";
+  import {
+    METHODS,
+    TYPES,
+    activeTags,
+    baseId,
+    categorizeQueue,
+    group,
+    inPeriod,
+    isCard,
+    merchantGroups,
+    methodOf,
+    payerOf,
+    setTag,
+    suggestRule,
+    suggestedIds,
+    tagName,
+    todayIso,
+  } from "@openbooks/core";
   import type { TagsDoc, Txn } from "@openbooks/schema";
-  import { S, ent, accounts, catLabel, catGroups, typeLabel, classify, closed, closeDate, toast, suggest, mdy, period, periodLabel, tagsDoc, saveTags, reviewedDoc, setReviewed } from "#lib/stores/books.svelte.ts";
+  import { S, ent, accounts, attachmentsOf, catLabel, catGroups, coa, typeLabel, classify, closed, closeDate, toast, suggest, mdy, period, periodLabel, tagsDoc, saveTags, reviewedDoc, setReviewed } from "#lib/stores/books.svelte.ts";
   import { t, bidi } from "#lib/i18n.svelte.ts";
   import { PageHeader, Tabs, Select, Search, Button, Badge, Menu, Money, Icon, Table, EmptyState, type Column, type SelectGroup } from "#lib/ui/index.ts";
   import { place } from "#lib/ui/position.ts";
@@ -64,6 +81,7 @@
     let i = 0,
       o = 0,
       a = 0,
+      tr = 0,
       b = 0,
       c = 0;
     for (const x of scope) {
@@ -71,14 +89,96 @@
       if (x.amount > 0) i++;
       else if (x.amount < 0) o++;
       if (x.category === "ask") a++;
+      if (group(x.category) === "transfer" || x.why === "auto-transfer") tr++;
     }
-    return { all: scope.length, in: i, out: o, ask: a, bank: b, card: c };
+    return { all: scope.length, in: i, out: o, ask: a, transfers: tr, bank: b, card: c };
   });
   const TABS = $derived([
     { key: "all", label: t("txns.tab.all"), count: counts.all },
-    ...(counts.out ? [{ key: "in", label: t("common.moneyIn") }, { key: "out", label: t("common.moneyOut") }] : []),
     { key: "ask", label: t("txns.tab.ask"), count: counts.ask },
+    ...(counts.out ? [{ key: "in", label: t("common.moneyIn") }, { key: "out", label: t("common.moneyOut") }] : []),
+    ...(counts.transfers ? [{ key: "transfers", label: t("txns.tab.transfers"), count: counts.transfers }] : []),
   ]);
+  // 3-layer Mercury-style categorization queue + normalized merchant clusters for 1-click approve & rule creation
+  const catSuggestions = $derived(counts.ask ? categorizeQueue(scope, all, coa()) : new Map());
+  const merchantClusters = $derived(counts.ask ? merchantGroups(scope) : new Map());
+  const highConfRows = $derived.by(() => {
+    const out: { txn: Txn; account: string; confidence: number }[] = [];
+    for (const x of scope) {
+      if (x.category !== "ask" || closed(x.date)) continue;
+      const s = catSuggestions.get(x.id);
+      if (s && s.confidence >= 85) out.push({ txn: x, account: s.account, confidence: s.confidence });
+    }
+    return out;
+  });
+  let approvingBatch = $state(false);
+  async function approveAllHighConf() {
+    if (!highConfRows.length || approvingBatch) return;
+    approvingBatch = true;
+    try {
+      const byCat = new Map<string, string[]>();
+      for (const r of highConfRows) {
+        const list = byCat.get(r.account) ?? [];
+        list.push(r.txn.id);
+        byCat.set(r.account, list);
+      }
+      for (const [account, ids] of byCat) {
+        await classify(ids, account);
+      }
+      toast(t("txns.smartApprovedAll", { n: highConfRows.length }));
+    } finally {
+      approvingBatch = false;
+    }
+  }
+  async function approveMerchantRule(x: Txn, account: string, rulePattern: string, clusterIds: readonly string[]) {
+    const ids = clusterIds.filter((id) => {
+      const row = scope.find((r) => r.id === id);
+      return row && !closed(row.date);
+    });
+    if (!ids.length) return;
+    await classify(ids, account, rulePattern.trim() || undefined);
+    toast(t("txns.smartRuleSaved", { n: ids.length, cat: bidi(catLabel(account)), pattern: bidi(rulePattern) }));
+  }
+  const suggestForRow = (x: Txn): string[] => {
+    const s = catSuggestions.get(x.id);
+    const base = suggest([x]);
+    if (!s) return base;
+    return [...new Set([s.account, ...s.alternatives, ...base])].slice(0, 6);
+  };
+  // Quick Mercury-style preset date ranges
+  const nowIso = todayIso();
+  const thisMonthYm = nowIso.slice(0, 7);
+  const lastMonthYm = (() => {
+    const d = new Date(`${thisMonthYm}-01T00:00:00Z`);
+    d.setUTCMonth(d.getUTCMonth() - 1);
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+  })();
+  const activePreset = $derived.by(() => {
+    if (month === thisMonthYm) return "thisMonth";
+    if (month === lastMonthYm) return "lastMonth";
+    if (!month && S.period?.from === `${S.year}-01` && S.period?.to === thisMonthYm) return "ytd";
+    if (!month && !S.period) return "year";
+    return "";
+  });
+  function applyPreset(preset: "thisMonth" | "lastMonth" | "ytd" | "year") {
+    if (preset === "thisMonth") {
+      S.year = +thisMonthYm.slice(0, 4);
+      S.period = null;
+      month = thisMonthYm;
+    } else if (preset === "lastMonth") {
+      S.year = +lastMonthYm.slice(0, 4);
+      S.period = null;
+      month = lastMonthYm;
+    } else if (preset === "ytd") {
+      const y = +thisMonthYm.slice(0, 4);
+      S.year = y;
+      S.period = { from: `${y}-01`, to: thisMonthYm };
+      month = "";
+    } else {
+      S.period = null;
+      month = "";
+    }
+  }
   // account kinds: shown only when the books have both bank and card accounts
   const KINDS = $derived(counts.bank && counts.card ? [{ key: "", label: t("gaps2.kind.all") }, { key: "bank", label: t("gaps2.kind.bank"), count: counts.bank }, { key: "card", label: t("gaps2.kind.card"), count: counts.card }] : []);
   // search text per row, built once per state/language rather than per keystroke
@@ -306,6 +406,22 @@
   <div class="flex flex-wrap items-center gap-2 py-3">
     <Search bind:value={q} label={t("common.search")} class="min-w-48 flex-1 sm:max-w-sm" />
     <Select variant="pill" icon="calendar" label={t("txns.filter.month")} value={periodValue} groups={PERIODS} onchange={setPeriod} />
+    <div class="hidden items-center gap-1 rounded-full bg-fill/80 p-0.5 lg:inline-flex" role="group" aria-label={t("txns.presetsLabel")}>
+      {#each [
+        { k: "thisMonth", label: t("txns.preset.thisMonth") },
+        { k: "lastMonth", label: t("txns.preset.lastMonth") },
+        { k: "ytd", label: t("txns.preset.ytd") },
+        { k: "year", label: String(S.year) },
+      ] as const as pr (pr.k)}
+        <button
+          type="button"
+          onclick={() => applyPreset(pr.k)}
+          class="h-7 rounded-full px-2.5 text-[12px] font-medium transition-colors {activePreset === pr.k
+            ? 'bg-panel text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)]'
+            : 'text-sub hover:text-ink'}"
+        >{pr.label}</button>
+      {/each}
+    </div>
     <button
       bind:this={filterBtn}
       type="button"
@@ -403,7 +519,9 @@
   {:else if k === "account"}
     <span dir="auto">{x.account}</span>
   {:else if k === "cat"}
-    <span class="flex items-center gap-1.5">
+    {@const sug = x.category === "ask" ? catSuggestions.get(x.id) : undefined}
+    {@const cluster = sug ? merchantClusters.get(sug.merchantKey) : undefined}
+    <div class="flex flex-wrap items-center gap-1.5">
       <span title={why(x)} class="shrink-0 text-faint"><Icon name={x.why === "manual" ? "user" : x.why === "split" ? "list" : x.why ? "rules" : "alert"} size={13} /></span>
       {#if x.source === "journal"}
         <span class="text-ink-2">{catLabel(x.category)}</span>
@@ -412,12 +530,42 @@
       {:else if closed(x.date)}
         <span class="flex items-center gap-1.5 text-ink-2" title={t("close.locked", { date: mdy(closeDate() ?? "") })}><Icon name="lock" size={13} class="shrink-0 text-faint" />{catLabel(x.category)}</span>
       {:else}
-        <CategorySelect value={x.category} onchange={(c) => apply([x], c)} suggestions={() => suggest([x])} />
+        <CategorySelect value={x.category} onchange={(c) => apply([x], c)} suggestions={() => suggestForRow(x)} />
+        {#if sug}
+          <button
+            type="button"
+            title={t("txns.smartApproveTip", { cat: catLabel(sug.account), pct: sug.confidence })}
+            onclick={(e) => {
+              e.stopPropagation();
+              void apply([x], sug.account);
+            }}
+            class="inline-flex items-center gap-1 rounded-full border border-accent/25 bg-accent/10 px-2 py-0.5 text-[11.5px] font-medium text-accent-ink transition hover:bg-accent/18"
+          >
+            <Icon name="tick" size={11} />
+            <span class="max-w-28 truncate">{catLabel(sug.account)}</span>
+            <span class="num opacity-75">{sug.confidence}%</span>
+          </button>
+          {#if cluster && cluster.count >= 2 && sug.rulePattern}
+            <button
+              type="button"
+              title={t("txns.smartRuleTip", { n: cluster.count, merchant: cluster.display })}
+              onclick={(e) => {
+                e.stopPropagation();
+                void approveMerchantRule(x, sug.account, sug.rulePattern, cluster.ids);
+              }}
+              class="inline-flex items-center gap-1 rounded-full border border-line-strong bg-panel px-2 py-0.5 text-[11px] font-medium text-sub transition hover:border-accent/40 hover:text-ink"
+            >
+              <Icon name="rules" size={10} />
+              <span class="num">{t("txns.smartRuleBtn", { n: cluster.count })}</span>
+            </button>
+          {/if}
+        {/if}
       {/if}
-    </span>
+    </div>
   {:else if k === "desc"}
+    {@const attCount = attachmentsOf(x.id).length}
     <div class="ui-align text-ink [overflow-wrap:anywhere]" dir="auto">
-      {#if marks[baseId(x.id)]}<span title={t("gaps2.reviewed")} class="me-1 inline-block align-middle text-good"><Icon name="check" size={13} /><span class="sr-only">{t("gaps2.reviewed")}</span></span>{/if}{x.memo && x.why === "split" ? `${x.who ?? x.desc} · ${x.memo}` : (x.who ?? x.desc)}
+      {#if marks[baseId(x.id)]}<span title={t("gaps2.reviewed")} class="me-1 inline-block align-middle text-good"><Icon name="check" size={13} /><span class="sr-only">{t("gaps2.reviewed")}</span></span>{/if}{x.memo && x.why === "split" ? `${x.who ?? x.desc} · ${x.memo}` : (x.who ?? x.desc)}{#if attCount}<span title={t("txns.receiptAttached", { n: attCount })} class="ms-1.5 inline-flex items-center gap-0.5 rounded bg-good/12 px-1 py-0.5 align-middle text-[10.5px] font-medium text-good"><Icon name="file" size={10} />{#if attCount > 1}<span class="num">{attCount}</span>{/if}</span>{/if}
     {#if x.tags?.length}<span class="mt-1 flex flex-wrap gap-1 xl:hidden">{#each x.tags as id (id)}{@const g = tagOf(id)}{#if g}<TagChip name={g.name} color={g.color} />{/if}{/each}</span>{/if}
     </div>
   {:else if k === "tags"}
@@ -428,6 +576,23 @@
     <Money value={x.amount} currency={cur} plus class={x.amount > 0 ? "text-good" : "text-ink"} />
   {/if}
 {/snippet}
+
+{#if highConfRows.length}
+  <div class="px-4 pb-3 sm:px-8">
+    <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-accent/25 bg-accent/7 px-4 py-2.5 text-[13.5px]">
+      <span class="grid size-7 shrink-0 place-items-center rounded-full bg-accent/15 text-accent-ink"><Icon name="sparkle" size={14} /></span>
+      <span class="min-w-0 flex-1 text-ink">{t("txns.smartBanner", { n: highConfRows.length })}</span>
+      <div class="flex items-center gap-2">
+        {#if tab !== "ask"}
+          <Button size="sm" variant="ghost" onclick={() => (tab = "ask")}>{t("txns.tab.ask")} ({counts.ask})</Button>
+        {/if}
+        <Button size="sm" variant="primary" icon="tick" loading={approvingBatch} onclick={() => void approveAllHighConf()}>
+          {t("txns.smartApproveAll", { n: highConfRows.length })}
+        </Button>
+      </div>
+    </div>
+  </div>
+{/if}
 
 {#if rows.length}
   <div class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-2 text-[14px] text-sub sm:px-8">

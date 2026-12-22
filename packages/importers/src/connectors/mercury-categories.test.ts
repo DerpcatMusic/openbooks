@@ -12,6 +12,7 @@ import {
   fetchMercuryCategories,
   humanizeAccountCategory,
   planMercuryCategoryPull,
+  setMercuryTransactionCategoriesBulk,
   updateMercuryTransaction,
   type MercuryCategory,
 } from "./mercury-categories.ts";
@@ -303,12 +304,25 @@ describe("buildMercuryCategoryPlan, executeMercuryCategoryPush, planMercuryCateg
     expect(plan.toUpdate[1]?.targetCategoryId).toBe("cat-soft-lower");
 
     const ops: string[] = [];
+    let bulkAssignments: unknown;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (input: string, init: RequestInit) => {
-        ops.push(`${init.method} ${new URL(input).pathname}`);
-        if (init.method === "POST") {
+        const pathname = new URL(input).pathname;
+        ops.push(`${init.method} ${pathname}`);
+        if (pathname === "/api/v1/categories") {
           return new Response(JSON.stringify({ id: "cat-ai-created", name: "AI Models & APIs" }), { status: 200 });
+        }
+        if (pathname === "/api/v1/transactions/set-category") {
+          bulkAssignments = JSON.parse(String(init.body));
+          return new Response(
+            JSON.stringify({
+              changedIds: ["11111111-1111-4111-8111-111111111111", "33333333-3333-4333-8333-333333333333"],
+              unchangedIds: [],
+              skipped: [],
+            }),
+            { status: 200 },
+          );
         }
         return new Response("{}", { status: 200 });
       }),
@@ -325,11 +339,76 @@ describe("buildMercuryCategoryPlan, executeMercuryCategoryPush, planMercuryCateg
         "33333333-3333-4333-8333-333333333333": { categoryId: "cat-soft-lower", categoryName: "software" },
       },
     });
-    expect(ops).toEqual([
-      "POST /api/v1/categories",
-      "PATCH /api/v1/transaction/11111111-1111-4111-8111-111111111111",
-      "PATCH /api/v1/transaction/33333333-3333-4333-8333-333333333333",
-    ]);
+    expect(ops).toEqual(["POST /api/v1/categories", "POST /api/v1/transactions/set-category"]);
+    expect(bulkAssignments).toEqual({
+      assignments: [
+        { transactionId: "11111111-1111-4111-8111-111111111111", categoryId: "cat-ai-created" },
+        { transactionId: "33333333-3333-4333-8333-333333333333", categoryId: "cat-soft-lower" },
+      ],
+    });
+  });
+
+  it("chunks setMercuryTransactionCategoriesBulk at 1000 items and uses PATCH when syncNotes is enabled", async () => {
+    const chunkSizes: number[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string, init: RequestInit) => {
+        const pathname = new URL(input).pathname;
+        const body = JSON.parse(String(init.body)) as { assignments?: { transactionId: string }[]; note?: string };
+        if (pathname === "/api/v1/transactions/set-category") {
+          chunkSizes.push(body.assignments?.length ?? 0);
+          return new Response(
+            JSON.stringify({
+              changedIds: (body.assignments ?? []).map((a) => a.transactionId),
+              unchangedIds: [],
+              skipped: [],
+            }),
+            { status: 200 },
+          );
+        }
+        expect(init.method).toBe("PATCH");
+        expect(body.note).toBe("expense:software");
+        return new Response("{}", { status: 200 });
+      }),
+    );
+
+    const assignments = Array.from({ length: 1002 }, (_, i) => ({ transactionId: `tx-${i}`, categoryId: "cat-1" }));
+    const bulkRes = await setMercuryTransactionCategoriesBulk("tok", assignments);
+    expect(chunkSizes).toEqual([1000, 2]);
+    expect(bulkRes.changedIds).toHaveLength(1002);
+
+    const noteRes = await executeMercuryCategoryPush({
+      token: "tok",
+      createMissing: false,
+      syncNotes: true,
+      plan: {
+        toCreate: [],
+        toUpdate: [
+          {
+            txnId: "n1",
+            mercuryId: "m-note-1",
+            date: "2025-03-01",
+            desc: "Figma",
+            amount: -20,
+            account: "Mercury Credit",
+            openbooksCategory: "expense:software",
+            targetCategoryName: "Software",
+            targetCategoryId: "cat-soft",
+            currentCategoryName: null,
+            currentCategoryId: null,
+            note: "expense:software",
+          },
+        ],
+        unchanged: 0,
+        unmapped: 0,
+      },
+    });
+    expect(noteRes.updated).toBe(1);
+    expect(noteRes.resolvedByMercuryId["m-note-1"]).toEqual({
+      categoryId: "cat-soft",
+      categoryName: "Software",
+      note: "expense:software",
+    });
   });
 
   it("propagates 403 write-scope error immediately from executeMercuryCategoryPush", async () => {
@@ -498,12 +577,13 @@ describe("buildMercuryCategoryPlan, executeMercuryCategoryPush, planMercuryCateg
   it("tracks normalized created category name in resolvedByMercuryId", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: string, init: RequestInit) => {
-        if (init.method === "POST") {
+      vi.fn(async (input: string) => {
+        const pathname = new URL(input).pathname;
+        if (pathname === "/api/v1/categories") {
           return new Response(JSON.stringify({ id: "cat-norm-1", name: "AI Models & API" }), { status: 200 });
         }
-        expect(new URL(input).pathname).toBe("/api/v1/transaction/m-norm");
-        return new Response("{}", { status: 200 });
+        expect(pathname).toBe("/api/v1/transactions/set-category");
+        return new Response(JSON.stringify({ changedIds: ["m-norm"], unchangedIds: [], skipped: [] }), { status: 200 });
       }),
     );
     const res = await executeMercuryCategoryPush({

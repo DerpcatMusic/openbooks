@@ -237,10 +237,10 @@
         : p.state ? t("taxUS.state.other", { state: bidi(p.state) }) : t("taxUS.state.none"),
   );
 
-  // auto-fill: official IRS PDFs loaded on click (pdf-lib is ~1 MB)
+  // auto-fill & live PDF preview: official IRS PDFs loaded on demand (pdf-lib is ~1 MB)
   let filling = $state(false);
   let fillErr = $state<string | null>(null);
-  async function fill(kind: "packet" | "5472" | "1120") {
+  async function fill(kind: "packet" | "5472" | "1120" | "partv") {
     filling = true;
     fillErr = null;
     try {
@@ -249,6 +249,7 @@
       const name = (p.legalName ?? "LLC").replace(/\W+/g, "-");
       if (kind === "packet") irs.download(await irs.filingPacket(d), `${name}-${y}-${corp ? "1120-5472" : "5472-1120"}-packet.pdf`);
       else if (kind === "5472") irs.download(await irs.fill5472({ ...d, de: !corp }), `${name}-${y}-f5472.pdf`);
+      else if (kind === "partv") irs.download(await irs.fillPartVStatementPdf(d), `${name}-${y}-part-v-statement.pdf`);
       else irs.download(await irs.fill1120(d), `${name}-${y}-f1120${corp ? "" : "-pro-forma"}.pdf`);
     } catch (e) {
       const irs = await import("./pdf.ts");
@@ -261,6 +262,120 @@
       filling = false;
     }
   }
+
+  // Locked repeatable business & owner identity: grayed-out read-only by default so you never typo EIN/address/FTIN.
+  let editingIdentity = $state(false);
+  const IDENTITY_SUMMARY: { key: string; labelKey?: string; dir?: "ltr" | "auto" }[] = [
+    { key: "legalName", dir: "auto" },
+    { key: "ein", dir: "ltr" },
+    { key: "state", dir: "auto" },
+    { key: "formed", dir: "ltr" },
+    { key: "address", dir: "ltr" },
+    { key: "cityStateZip", dir: "ltr" },
+    { key: "naics", dir: "ltr" },
+    { key: "business", dir: "auto" },
+    { key: "ownerLegalName", dir: "ltr" },
+    { key: "ownerAddress", dir: "auto" },
+    { key: "ownerTin", dir: "ltr" },
+    { key: "ownerReferenceId", dir: "ltr" },
+  ];
+
+  // Live actual filled IRS PDF preview (Blob URL rendered inside <iframe>, revoked cleanly on refresh/unmount).
+  type PreviewKind = "5472" | "1120" | "partv" | "packet";
+  let previewKind = $state<PreviewKind>("5472");
+  let previewOpen = $state(true);
+  let previewUrl = $state<string | null>(null);
+  let previewBusy = $state(false);
+  let previewErr = $state<string | null>(null);
+  let previewSeq = 0;
+
+  const previewItems = $derived([
+    { key: "5472", label: "Form 5472" },
+    ...(has1120Blank ? [{ key: "1120", label: corp ? "Form 1120" : "Pro-Forma 1120" }] : []),
+    ...(!corp ? [{ key: "partv", label: t("us.5472.previewPartV") }] : []),
+    ...(has1120Blank ? [{ key: "packet", label: t("taxUS.packet") }] : []),
+  ]);
+
+  const previewFingerprint = $derived.by(() =>
+    JSON.stringify({
+      y,
+      corp,
+      kind: previewKind,
+      p4: p4.total,
+      p5: p5.total,
+      p5n: p5.rows.length,
+      p6: p6.active,
+      assets,
+      legalName: p.legalName ?? "",
+      ein: p.ein ?? "",
+      state: p.state ?? "",
+      formed: p.formed ?? "",
+      address: p.address ?? "",
+      cityStateZip: p.cityStateZip ?? "",
+      naics: p.naics ?? "",
+      business: p.business ?? "",
+      owner: p.owner ?? "",
+      ownerLegalName: p.ownerLegalName ?? "",
+      ownerAddress: p.ownerAddress ?? "",
+      ownerTin: p.ownerTin ?? "",
+      ownerReferenceId: p.ownerReferenceId ?? "",
+      ownerUsTin: p.ownerUsTin ?? "",
+      partVII: p.partVII ?? {},
+      ipScope: ipArr.scope ?? "",
+    }),
+  );
+
+  async function renderPreview(kind: PreviewKind) {
+    if (preFormation || issues.length > 0) return;
+    const seq = ++previewSeq;
+    previewBusy = true;
+    previewErr = null;
+    try {
+      const irs = await import("./pdf.ts");
+      const d = corp ? corpInput(y) : irsData;
+      const bytes =
+        kind === "packet"
+          ? await irs.filingPacket(d)
+          : kind === "1120"
+            ? await irs.fill1120(d)
+            : kind === "partv"
+              ? await irs.fillPartVStatementPdf(d)
+              : await irs.fill5472({ ...d, de: !corp });
+      if (seq !== previewSeq) return;
+      const nextUrl = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "application/pdf" }));
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = nextUrl;
+    } catch (e) {
+      if (seq !== previewSeq) return;
+      const irs = await import("./pdf.ts");
+      previewErr = e instanceof irs.UnfilledFields
+        ? t("legal.unfilled", { form: e.form, list: e.fields.join(", ") })
+        : e instanceof irs.NoBlank
+          ? t("legal.noBlank", { form: e.form, y: e.year })
+          : (e as Error).message;
+    } finally {
+      if (seq === previewSeq) previewBusy = false;
+    }
+  }
+
+  $effect(() => {
+    void previewFingerprint;
+    if (!previewOpen || tab !== "file" || preFormation || issues.length > 0) return;
+    if ((previewKind === "1120" || previewKind === "packet") && !has1120Blank) {
+      previewKind = "5472";
+      return;
+    }
+    const timer = setTimeout(() => {
+      void renderPreview(previewKind);
+    }, 150);
+    return () => clearTimeout(timer);
+  });
+
+  $effect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  });
 
   const relTags = $derived(relatedPartyTags(tagsDoc()));
   const addRelatedTag = () => saveTags(ensureRelatedPartyTag(tagsDoc(), t("legal.relatedTag")).doc);
@@ -377,6 +492,101 @@
 
   <div class="mt-4 space-y-4">
     {#if tab === "file"}
+      <!-- Locked repeatable Business & Owner Identity: auto-filled across 5472, Pro-Forma 1120, Part V, 7004 & W-8BEN -->
+      <Card
+        title={t("us.5472.identityTitle")}
+        description={editingIdentity ? t("us.5472.identityEditHint") : t("us.5472.identityLockedHint")}
+      >
+        {#snippet actions()}
+          <Button
+            size="sm"
+            variant={editingIdentity ? "primary" : "ghost"}
+            icon={editingIdentity ? "lock" : "edit"}
+            onclick={() => (editingIdentity = !editingIdentity)}
+          >
+            {editingIdentity ? t("us.5472.identityLock") : t("us.5472.identityEdit")}
+          </Button>
+        {/snippet}
+        {#if !editingIdentity}
+          <dl class="profile grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {#each IDENTITY_SUMMARY as item (item.key)}
+              {@const rawVal = item.key === "ownerLegalName" ? (p.ownerLegalName || p.owner || "") : (p[item.key] ?? "")}
+              <div class="rounded-xl border border-line bg-side/70 px-3 py-2">
+                <dt class="flex items-center justify-between gap-1 text-[11px] font-medium text-sub">
+                  <span>{labelFor(item.key)}</span>
+                  <Icon name="lock" size={10} class="text-faint" />
+                </dt>
+                <dd class="mt-0.5 truncate text-[13px] {rawVal ? 'text-ink-2' : 'italic text-warn'}" dir={item.dir ?? "auto"} title={String(rawVal)}>
+                  {rawVal ? (item.key === "formed" ? mdy(String(rawVal)) : String(rawVal)) : t("us.5472.identityMissing")}
+                </dd>
+              </div>
+            {/each}
+          </dl>
+        {:else}
+          <div class="profile grid gap-3 sm:grid-cols-2">
+            {#each PROFILE_SECTIONS.flatMap((sec) => sec.fields) as [k, type, dir] (k)}
+              <Input
+                label={labelFor(k)}
+                {type}
+                {dir}
+                value={p[k] ?? ""}
+                required={!p[k] && !OPTIONAL.has(k)}
+                hint={HINT_KEYS.has(k) ? t(`legal.hint.${k}`) : undefined}
+                onchange={(e: Event) => setProfile({ [k]: (e.currentTarget as HTMLInputElement).value })} />
+            {/each}
+          </div>
+        {/if}
+      </Card>
+
+      <!-- Live Actual Filled IRS Document Preview -->
+      {#if !preFormation}
+        <Card title={t("us.5472.previewTitle", { y })} description={t("us.5472.previewSub")}>
+          {#snippet actions()}
+            <div class="flex flex-wrap items-center gap-1.5">
+              {#if previewOpen && !issues.length}
+                <Button size="sm" variant="ghost" icon="refresh" loading={previewBusy} onclick={() => void renderPreview(previewKind)}>{t("us.5472.previewRefresh")}</Button>
+                {#if previewUrl}
+                  <Button size="sm" variant="ghost" icon="external" href={previewUrl} target="_blank">{t("us.5472.previewOpenTab")}</Button>
+                {/if}
+                <Button size="sm" icon="download" loading={filling} onclick={() => fill(previewKind)}>{t("common.download")}</Button>
+              {/if}
+              <Button size="sm" variant="ghost" icon={previewOpen ? "chevron-up" : "eye"} onclick={() => (previewOpen = !previewOpen)}>
+                {previewOpen ? t("us.5472.previewHide") : t("us.5472.previewShow")}
+              </Button>
+            </div>
+          {/snippet}
+          {#if previewOpen}
+            <div class="space-y-3">
+              <Segmented value={previewKind} onchange={(k) => (previewKind = k as PreviewKind)} size="sm" label={t("us.5472.previewTitle", { y })} items={previewItems} />
+              {#if issues.length}
+                <div class="rounded-xl border border-warn/30 bg-warn/8 px-3.5 py-3 text-[13px] text-ink">
+                  {t("legal.5472.blocked", { n: issues.length })}
+                </div>
+              {:else if previewErr}
+                <div class="rounded-xl border border-bad/30 bg-bad/8 px-3.5 py-3 text-[13px] text-ink">{previewErr}</div>
+              {:else if previewUrl}
+                <div class="relative overflow-hidden rounded-xl border border-line-strong bg-side">
+                  <iframe
+                    src={`${previewUrl}#view=FitH&toolbar=1`}
+                    title={t("us.5472.previewTitle", { y })}
+                    class="h-[720px] w-full bg-white"
+                  ></iframe>
+                  {#if previewBusy}
+                    <div class="pointer-events-none absolute inset-0 grid place-items-center bg-bg/45 backdrop-blur-[1px]">
+                      <Badge tone="accent">{t("taxUS.filling")}</Badge>
+                    </div>
+                  {/if}
+                </div>
+              {:else}
+                <div class="grid h-64 place-items-center rounded-xl border border-line bg-side/60 text-[13px] text-sub">
+                  {previewBusy ? t("taxUS.filling") : t("us.5472.previewLoading")}
+                </div>
+              {/if}
+            </div>
+          {/if}
+        </Card>
+      {/if}
+
       <Card flush>
         <ol class="divide-y divide-line">
           {#each steps as s, i (i)}
@@ -503,13 +713,23 @@
         </div>
       </Card>
 
-      <Card title={t("taxUS.companyOwner")} description={t("taxUS.savedWith")}>
+      <Card title={t("taxUS.companyOwner")} description={editingIdentity ? t("taxUS.savedWith") : t("us.5472.identityLockedHint")}>
+        {#snippet actions()}
+          <Button
+            size="sm"
+            variant={editingIdentity ? "primary" : "ghost"}
+            icon={editingIdentity ? "lock" : "edit"}
+            onclick={() => (editingIdentity = !editingIdentity)}
+          >
+            {editingIdentity ? t("us.5472.identityLock") : t("us.5472.identityEdit")}
+          </Button>
+        {/snippet}
         <div class="profile space-y-5">
           {#each PROFILE_SECTIONS as sec, i (sec.id)}
             <div class={i > 0 ? "border-t border-line pt-4" : ""}>
               <div class="mb-2.5 flex items-center justify-between gap-2">
                 <h3 class="text-[12px] font-medium tracking-wide text-sub uppercase">{t(sec.titleKey)}</h3>
-                {#if sec.id === "owner" && !p.ownerReferenceId && !p.ownerUsTin}
+                {#if sec.id === "owner" && editingIdentity && !p.ownerReferenceId && !p.ownerUsTin}
                   <Button size="sm" variant="ghost" onclick={assignDefaultRefId}>{t("us.5472.genRefId")}</Button>
                 {/if}
               </div>
@@ -519,6 +739,7 @@
                     label={labelFor(k)}
                     {type}
                     {dir}
+                    disabled={!editingIdentity}
                     value={p[k] ?? ""}
                     required={!p[k] && !OPTIONAL.has(k)}
                     hint={HINT_KEYS.has(k) ? t(`legal.hint.${k}`) : undefined}
