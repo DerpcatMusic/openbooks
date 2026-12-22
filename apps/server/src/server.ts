@@ -1,6 +1,19 @@
 // Bun.serve on 127.0.0.1: books.py's HTTP API with the same paths, JSON and status codes, plus /api/events (SSE) and /api/vault/*.
 // /mcp is MCP Streamable HTTP over the tool registry; /api/ai* is the in-app AI (packages/tools), /api/tools* the ⌘K bar's tools.
-import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join, normalize, resolve, sep } from "node:path";
 import {
   accrualRows,
@@ -29,6 +42,7 @@ import {
   executeMercuryCategoryPush,
   fetchMercuryCategories,
   handle,
+  inboxFile,
   MercuryCategoryError,
   parseAssetImport,
   parseKeepFloats,
@@ -558,6 +572,27 @@ export async function startServer(o: ServerOptions) {
       return json(await run(listLawSources({ primaryOnly: q.get("primary") === "1" || q.get("primary") === "true", ...(jur ? { jurisdiction: jur } : {}) })));
     }
     if (path === "/api/vault") return json({ status: await vault((v) => v.status) });
+    if (path === "/api/connections/all") {
+      const entities = await books((b) => b.entities);
+      const outEntities = entities.map((ent) => ({
+        id: ent.id,
+        name: ent.name,
+        ...(ent.short !== undefined ? { short: ent.short } : {}),
+        ...(ent.flag !== undefined ? { flag: ent.flag } : {}),
+        ...(ent.kind !== undefined ? { kind: ent.kind } : {}),
+        ...(ent.currency !== undefined ? { currency: ent.currency } : {}),
+        ...(ent.types !== undefined ? { types: ent.types } : {}),
+        ...(ent.import !== undefined ? { import: ent.import } : {}),
+      }));
+      const conns = [];
+      for (const ent of entities) {
+        const list = await run(connectorStatus(ent.id));
+        for (const c of list) {
+          conns.push({ ...c, entity: ent.id, entityName: ent.name ?? ent.id, entityFlag: ent.flag ?? "" });
+        }
+      }
+      return json({ entities: outEntities, connections: conns });
+    }
     if (path === "/api/ledger/health") return json(await books((b) => b.v2Health()));
     if (path.startsWith("/api/fax/")) return faxApi(path, q, {}, true);
     if (path === "/api/assets") return json({ assets: await entityAssets(await entity(q.get("e"))) });
@@ -815,6 +850,88 @@ export async function startServer(o: ServerOptions) {
         return json({ error: "bad person" }, 400);
       await books((bs) => bs.putDoc("_app", "person", { residence, facts }));
       return json(await person());
+    }
+    if (path === "/api/connections/move") {
+      const b = body();
+      const from = trimmedStr(b.from);
+      const to = trimmedStr(b.to);
+      const provider = trimmedStr(b.provider);
+      if (!from || !to || !provider) return json({ error: "from, to, and provider are required" }, 400);
+      if (from === to) return json({ error: "source and destination entities must be different" }, 400);
+      if (!/^[a-z0-9-]+$/.test(from) || !/^[a-z0-9-]+$/.test(to)) return json({ error: "invalid entity id" }, 400);
+      const knownIds = new Set((await books((bs) => bs.entities)).map((x) => x.id));
+      if (!knownIds.has(from) || !knownIds.has(to)) return json({ error: "unknown entity" }, 400);
+
+      const moveFile = (src: string, dst: string) => {
+        try {
+          renameSync(src, dst);
+        } catch (err) {
+          if ((err as NodeJS.ErrnoException)?.code !== "EXDEV") throw err;
+          copyFileSync(src, dst);
+          unlinkSync(src);
+        }
+      };
+      const [first, second] = from < to ? [from, to] : [to, from];
+      return syncLock.runSerialized(first, undefined, () =>
+        syncLock.runSerialized(second, undefined, async () => {
+          const fromRows = await run(ConnectionStore.use((s) => s.rows(from)));
+          const fromRow = Object.hasOwn(fromRows, provider) ? fromRows[provider] : undefined;
+          if (!fromRow) return json({ error: "connection not found" }, 400);
+          const toRows = await run(ConnectionStore.use((s) => s.rows(to)));
+          if (Object.hasOwn(toRows, provider)) return json({ error: "destination entity already has that connection" }, 409);
+
+          const resealed = await vault((v) =>
+            Effect.gen(function* () {
+              const revealed = yield* v.reveal(from, provider, fromRow as Record<string, unknown>);
+              return yield* v.conceal(to, provider, revealed);
+            }).pipe(
+              Effect.map((row) => ({ ok: true as const, row })),
+              Effect.catchTag("VaultLocked", () => Effect.succeed({ ok: false as const, status: 423 as const })),
+              Effect.catchTag("Tampered", () => Effect.succeed({ ok: false as const, status: 500 as const })),
+            ),
+          );
+          if (!resealed.ok) {
+            return resealed.status === 423
+              ? json({ error: "vault locked", vaultLocked: true }, 423)
+              : json({ error: "stored credentials could not be decrypted" }, 500);
+          }
+
+          const moved = await run(ConnectionStore.use((s) => s.moveRow(from, to, provider, resealed.row)));
+          if (moved === "missing") return json({ error: "connection not found" }, 400);
+          if (moved === "exists") return json({ error: "destination entity already has that connection" }, 409);
+
+          let movedFile: string | null = null;
+          const rawName = inboxFile(provider);
+          const fileName = basename(rawName);
+          if (fileName && fileName === rawName && fileName !== "." && fileName !== ".." && !fileName.includes("/") && !fileName.includes("\\")) {
+            const fromInbox = resolve(join(home, from, "inbox"));
+            const toInbox = resolve(join(home, to, "inbox"));
+            const src = resolve(join(fromInbox, fileName));
+            const dst = resolve(join(toInbox, fileName));
+            if (src.startsWith(fromInbox + sep) && dst.startsWith(toInbox + sep) && existsSync(src) && lstatSync(src).isFile()) {
+              mkdirSync(toInbox, { recursive: true });
+              if (existsSync(dst)) {
+                const archiveDir = resolve(join(home, to, "archive"));
+                mkdirSync(archiveDir, { recursive: true });
+                const backup = resolve(join(archiveDir, `${Date.now()}-${fileName}`));
+                if (backup.startsWith(archiveDir + sep)) moveFile(dst, backup);
+              }
+              moveFile(src, dst);
+              movedFile = fileName;
+            }
+          }
+
+          await books((bs) =>
+            Effect.gen(function* () {
+              yield* bs.ingest(from);
+              yield* bs.ingest(to);
+            }).pipe(Effect.provideService(Actor, "sync")),
+          );
+          await publish({ entity: from, topics: ["secrets", "statements", "txns"] });
+          await publish({ entity: to, topics: ["secrets", "statements", "txns"] });
+          return json({ ok: true, from, to, provider, movedFile });
+        }),
+      );
     }
     const e = await entity(q.get("e")),
       dir = join(home, e);

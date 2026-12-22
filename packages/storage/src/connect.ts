@@ -43,6 +43,43 @@ export const connectionStoreLayer = (home: string, db: Database) =>
                 .immediate(),
             ),
           ).pipe(Effect.andThen(changes.publish({ entity: e, topics: ["secrets"] }))),
+        moveRow: (from, to, provider, row) =>
+          Actor.use((actor) =>
+            Effect.sync(() =>
+              db
+                .transaction(() => {
+                  const fromRows = db
+                    .query<{ provider: string }, [string]>("select provider from secret where entity = ? order by provider")
+                    .all(from)
+                    .map((r) => r.provider);
+                  if (!fromRows.includes(provider)) return "missing" as const;
+                  const toRows = db
+                    .query<{ provider: string }, [string]>("select provider from secret where entity = ? order by provider")
+                    .all(to)
+                    .map((r) => r.provider);
+                  if (toRows.includes(provider)) return "exists" as const;
+                  db.query("delete from secret where entity = ? and provider = ?").run(from, provider);
+                  db.query("insert into secret values (?, ?, ?)").run(to, provider, JSON.stringify(row));
+                  // audit rows name connection keys only, never secret contents
+                  audit(
+                    db,
+                    { entity: from, actor, kind: "secrets", target: "connections", before: fromRows, after: fromRows.filter((p) => p !== provider) },
+                    true,
+                  );
+                  audit(db, { entity: to, actor, kind: "secrets", target: "connections", before: toRows, after: [...toRows, provider].sort() }, true);
+                  return "ok" as const;
+                })
+                .immediate(),
+            ),
+          ).pipe(
+            Effect.tap((res) =>
+              res === "ok"
+                ? Effect.all([changes.publish({ entity: from, topics: ["secrets"] }), changes.publish({ entity: to, topics: ["secrets"] })], {
+                    discard: true,
+                  })
+                : Effect.void,
+            ),
+          ),
       });
     }),
   );

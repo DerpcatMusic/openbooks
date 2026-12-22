@@ -3,24 +3,65 @@
   // Secrets never reach the browser: the state only says whether a connection works. Login fields are type=password where
   // secret, autocomplete off, never pre-filled, and cleared right after the request. A locked vault answers 423: the unlock
   // prompt (lib/vault) opens and the request is resent.
-  import { S, ent, load, setMeta, toast, saveDoc, upload, doc } from "#lib/stores/books.svelte.ts";
-  import { api, ApiError, type Connection, type MercuryCategoriesResponse } from "#lib/api.ts";
+  import { S, ent, load, toast, saveDoc, upload, doc } from "#lib/stores/books.svelte.ts";
+  import { api, ApiError, type AllConnection, type Connection, type Entity, type MercuryCategoriesResponse } from "#lib/api.ts";
   import { t, locale, bidi } from "#lib/i18n.svelte.ts";
   import { V, ask, refresh } from "#lib/vault/vault.svelte.ts";
   import { Badge, Button, Card, Checkbox, Dialog, EmptyState, Field, Icon, Input, PageHeader, Search, Segmented, Select } from "#lib/ui/index.ts";
   import type { Tone } from "#lib/ui/index.ts";
   import FilePick from "../documents/FilePick.svelte";
   import AssetsSection from "./AssetsSection.svelte";
-  import { PROVIDERS, GROUPS, providerIcon, providerName, providerWhatKey, formatPhoneInput, normalizePhone, readText, guess, toProfile, canSave, type Mapping } from "./providers.ts";
+  import {
+    PROVIDERS,
+    GROUPS,
+    defaultEntityForProvider,
+    providerIcon,
+    providerName,
+    providerWhatKey,
+    formatPhoneInput,
+    normalizePhone,
+    readText,
+    guess,
+    toProfile,
+    canSave,
+    type Mapping,
+  } from "./providers.ts";
   import { onMount } from "svelte";
 
   const STALE_MS = 24 * 60 * 60 * 1000;
   let nowMs = $state(Date.now());
   let openHistory = $state<Record<string, boolean>>({});
   let reconnectKey = $state<string | null>(null);
+  let reconnectEntity = $state<string | null>(null);
+  let assignEntity = $state("");
+  let allSupported = $state(true);
+  let loadedEntities = $state<Entity[]>([]);
+  let loadedConns = $state<AllConnection[]>([]);
+  let moveTarget = $state<Record<string, string>>({});
+  let movingKey = $state<string | null>(null);
+  let allReq = 0;
+
+  const connKey = (c: { entity: string; provider: string }) => `${c.entity}:${c.provider}`;
+
+  async function loadAll() {
+    if (!allSupported) return;
+    const seq = ++allReq;
+    try {
+      const r = await api.allConnections();
+      if (seq !== allReq) return;
+      loadedEntities = r.entities;
+      loadedConns = r.connections;
+    } catch (x) {
+      if (seq !== allReq) return;
+      if (x instanceof ApiError && x.status === 404) {
+        allSupported = false;
+      }
+    }
+  }
 
   onMount(() => {
     void refresh();
+    void loadAll();
     if (location.hash === "#csv") choose("csv"); // the "map columns" link after a CSV wasn't recognised on drop
     // poll-ok: update relative sync timestamps in the UI
     const tick = setInterval(() => (nowMs = Date.now()), 60_000);
@@ -30,13 +71,27 @@
   $effect(() => {
     void S.rev;
     nowMs = Date.now();
+    void loadAll();
   });
 
+  const allEntities = $derived<Entity[]>(allSupported && loadedEntities.length ? loadedEntities : (S.data?.entities ?? []));
+  const entityById = $derived(new Map(allEntities.map((x) => [x.id, x])));
+  const entityLabel = (x: Entity) => `${x.flag ? `${x.flag} ` : ""}${bidi(x.name ?? x.id)}`;
+  const entityOpts = $derived(allEntities.map((x) => ({ value: x.id, label: entityLabel(x) })));
+  const conns = $derived<AllConnection[]>(
+    allSupported && loadedEntities.length
+      ? loadedConns
+      : (S.data?.connections ?? []).map((c) => ({
+          ...c,
+          entity: S.e,
+          entityName: ent().name ?? S.e,
+          entityFlag: ent().flag ?? "",
+        })),
+  );
   const what = (k: string) => {
     const key = providerWhatKey(k);
     return key ? t(key) : "";
   };
-  const conns = $derived(S.data?.connections ?? []);
   const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" }) : t("common.never"));
   const relativeSync = (iso: string | null, now: number) => {
     if (!iso) return t("sync.never");
@@ -71,22 +126,66 @@
   const toggleHistory = (key: string) => (openHistory = { ...openHistory, [key]: !openHistory[key] });
 
   // ---------- requests: each answers with the new state ----------
-  async function post(path: "/api/connect" | "/api/sync" | "/api/disconnect", body: unknown) {
-    const e = S.e;
+  async function post(path: "/api/connect" | "/api/sync" | "/api/disconnect", body: unknown, entityId = S.e) {
     S.busy = true;
     try {
-      const d = await api.post(path, body, e);
-      if (e === S.e) S.data = d;
+      const d = await api.post(path, body, entityId);
+      if (entityId === S.e) S.data = d;
+      await loadAll();
       return true;
     } catch (x) {
       toast(String((x as Error).message || x));
-      await load(); // a failed sync still records lastError server-side
+      await Promise.all([load(), loadAll()]); // a failed sync still records lastError server-side
       return false;
     } finally {
       S.busy = false;
     }
   }
-  const sync = (provider?: string) => post("/api/sync", provider ? { provider } : {});
+  const sync = async (c?: AllConnection) => {
+    if (c) return post("/api/sync", { provider: c.provider }, c.entity);
+    const entities = [...new Set(conns.filter((x) => x.connected).map((x) => x.entity))];
+    for (const e of entities) await post("/api/sync", {}, e);
+  };
+  async function setEntityMeta(entityId: string, patch: Record<string, unknown>) {
+    try {
+      const d = await api.post("/api/meta", patch, entityId);
+      if (entityId === S.e) S.data = d;
+      await loadAll();
+    } catch (x) {
+      toast(String((x as Error).message || x));
+    }
+  }
+  async function moveConn(c: AllConnection) {
+    const k = connKey(c);
+    const to = moveTarget[k] ?? c.entity;
+    if (!to || to === c.entity || movingKey) return;
+    if (V.status === "locked" && !(await ask())) return;
+    movingKey = k;
+    try {
+      const execMove = () => api.moveConnection({ from: c.entity, to, provider: c.provider });
+      try {
+        await execMove();
+      } catch (x) {
+        if (x instanceof ApiError && x.status === 423) {
+          toast(t("connections.moveNeedUnlock"));
+          if (!(await ask())) return;
+          await execMove();
+        } else {
+          throw x;
+        }
+      }
+      const dest = entityById.get(to);
+      toast(t("connections.moved", { name: bidi(providerName(c.provider)), flag: dest?.flag ?? "", entity: bidi(dest?.name ?? to) }));
+      const nextTargets = { ...moveTarget };
+      delete nextTargets[k];
+      moveTarget = nextTargets;
+      await Promise.all([loadAll(), load()]);
+    } catch (x) {
+      toast(String((x as Error).message || x));
+    } finally {
+      movingKey = null;
+    }
+  }
 
   // ---------- picker + login form ----------
   let q = $state(""),
@@ -111,10 +210,14 @@
     }),
   );
   let pane = $state<HTMLElement>();
-  function choose(k: string | null, forReconnect: string | null = null) {
+  function choose(k: string | null, forReconnect: string | null = null, forEntity: string | null = null) {
     reconnectKey = forReconnect;
+    reconnectEntity = forEntity;
     pick = k;
     f = {};
+    assignEntity =
+      forEntity ??
+      (k && k !== "csv" && PROVIDERS[k] ? defaultEntityForProvider(PROVIDERS[k].group, allEntities, S.e) : S.e);
     if (k === "csv") resetCsv();
     // phones (or jumping from a "Needs you" action): bring the form into view
     if (k && (forReconnect || matchMedia("(max-width: 767px)").matches)) requestAnimationFrame(() => pane?.scrollIntoView({ block: "start", behavior: "smooth" }));
@@ -125,22 +228,25 @@
     const credentials = { ...f };
     f = {}; // secrets don't linger in memory or on screen
     const target = reconnectKey && reconnectKey.split(":")[0] === pick ? reconnectKey : pick;
+    const targetEntity = reconnectEntity ?? (assignEntity || S.e);
     const body = target === reconnectKey ? { provider: target, reconnect: true, credentials, origin: location.origin } : { provider: pick, credentials, origin: location.origin };
-    if (await post("/api/connect", body)) {
+    if (await post("/api/connect", body, targetEntity)) {
       pick = null;
       reconnectKey = null;
+      reconnectEntity = null;
     }
   }
-  const reconnect = (key: string) => post("/api/connect", { provider: key, reconnect: true, origin: location.origin });
-  function actOnNeedsYou(c: Connection) {
-    if (PROVIDERS[c.type]?.oauthReconnect) return void reconnect(c.provider);
-    if (PROVIDERS[c.type]) choose(c.type, c.provider);
+  const reconnect = (c: AllConnection) => post("/api/connect", { provider: c.provider, reconnect: true, origin: location.origin }, c.entity);
+  function actOnNeedsYou(c: AllConnection) {
+    if (PROVIDERS[c.type]?.oauthReconnect) return void reconnect(c);
+    if (PROVIDERS[c.type]) choose(c.type, c.provider, c.entity);
   }
-  async function submitOtp(e: SubmitEvent, key: string) {
+  async function submitOtp(e: SubmitEvent, c: AllConnection) {
     e.preventDefault();
-    const otpCode = (otp[key] ?? "").trim();
-    otp[key] = "";
-    if (otpCode) await post("/api/connect", { provider: key, otpCode });
+    const k = connKey(c);
+    const otpCode = (otp[k] ?? "").trim();
+    otp[k] = "";
+    if (otpCode) await post("/api/connect", { provider: c.provider, otpCode }, c.entity);
   }
 
   // ---------- Plaid Link: Plaid's script, loaded on first use. The bank login happens in Plaid's window; we get only the public token ----------
@@ -154,12 +260,12 @@
       s.onerror = () => ((plaidJs = undefined), bad(new Error(t("connections.plaidLoadFailed"))));
       document.head.append(s);
     }));
-  async function openLink(key: string, token: string) {
+  async function openLink(c: AllConnection, token: string) {
     try {
       await loadPlaid();
       (window as unknown as PlaidWindow).Plaid!.create({
         token,
-        onSuccess: (publicToken) => void post("/api/connect", { provider: key, publicToken }),
+        onSuccess: (publicToken) => void post("/api/connect", { provider: c.provider, publicToken }, c.entity),
         onExit: (err) => err?.display_message && toast(err.display_message),
       }).open();
     } catch (x) {
@@ -168,7 +274,7 @@
   }
 
   // ---------- passphrase-gated reveal & in-place key edit ----------
-  let revealTarget = $state<Connection | null>(null),
+  let revealTarget = $state<AllConnection | null>(null),
     revealOpen = $state(false),
     revealPass = $state(""),
     revealErr = $state(""),
@@ -186,19 +292,20 @@
   $effect(() => {
     if (!revealOpen) clearReveal();
   });
-  function openReveal(c: Connection) {
+  function openReveal(c: AllConnection) {
     clearReveal();
     revealTarget = c;
     revealOpen = true;
     void refresh();
   }
-  function editKey(c: Connection) {
+  function editKey(c: AllConnection) {
     revealOpen = false;
-    if (PROVIDERS[c.type]) choose(c.type, c.provider);
+    if (PROVIDERS[c.type]) choose(c.type, c.provider, c.entity);
   }
   async function submitReveal(e: SubmitEvent) {
     e.preventDefault();
     if (!revealTarget || !revealPass || revealBusy) return;
+    const targetEntity = revealTarget.entity;
     const provider = revealTarget.provider;
     const seq = ++revealSeq;
     const pass = revealPass;
@@ -206,8 +313,8 @@
     revealErr = "";
     revealBusy = true;
     try {
-      const r = await api.revealConnection(S.e, provider, pass);
-      if (seq !== revealSeq || !revealOpen || revealTarget?.provider !== provider) return;
+      const r = await api.revealConnection(targetEntity, provider, pass);
+      if (seq !== revealSeq || !revealOpen || revealTarget?.entity !== targetEntity || revealTarget?.provider !== provider) return;
       revealed = r.credentials;
       void refresh();
     } catch (x) {
@@ -227,6 +334,7 @@
 
   // ---------- Mercury two-way category sync ----------
   let catOpen = $state(false);
+  let catEntity = $state("");
   let catLoading = $state(false);
   let catBusy = $state(false);
   let catData = $state<MercuryCategoriesResponse | null>(null);
@@ -235,7 +343,8 @@
   let catLocked = $state(false);
   let catCreateMissing = $state(true);
 
-  async function openMercuryCats() {
+  async function openMercuryCats(entityId = S.e) {
+    catEntity = entityId;
     catOpen = true;
     catData = null;
     catErr = "";
@@ -243,7 +352,7 @@
     catLocked = false;
     catLoading = true;
     try {
-      const data = await api.mercuryCategories(S.e);
+      const data = await api.mercuryCategories(entityId);
       catData = data;
       catLocked = data.vaultLocked;
     } catch (x) {
@@ -255,11 +364,12 @@
 
   async function runMercuryCatSync(direction: "push" | "pull") {
     if (catBusy) return;
+    const targetEntity = catEntity || S.e;
     catBusy = true;
     catErr = "";
     catNeedsWrite = false;
     try {
-      const res = await api.syncMercuryCategories(S.e, {
+      const res = await api.syncMercuryCategories(targetEntity, {
         direction,
         ...(direction === "push" ? { createMissing: catCreateMissing } : {}),
       });
@@ -279,8 +389,8 @@
           }) + (failCount ? ` ${t("connections.mercuryCatsPartialFail", { n: failCount })}` : ""),
         );
       }
-      await load();
-      catData = await api.mercuryCategories(S.e);
+      await Promise.all([load(), loadAll()]);
+      catData = await api.mercuryCategories(targetEntity);
       catLocked = catData.vaultLocked;
     } catch (x) {
       if (x instanceof ApiError && x.status === 403 && x.data?.needsWriteToken) {
@@ -301,8 +411,13 @@
   let ask_ = $state<{ title: string; ok: string; danger?: boolean; run: () => unknown } | null>(null);
   let confirmOpen = $state(false);
   const confirm = (a: NonNullable<typeof ask_>) => ((ask_ = a), (confirmOpen = true));
-  const disconnect = (key: string, connected: boolean) =>
-    confirm({ title: t("connections.confirmDisconnect", { name: bidi(providerName(key)) }), ok: connected ? t("connections.disconnect") : t("connections.cancelPending"), danger: true, run: () => post("/api/disconnect", { provider: key }) });
+  const disconnect = (c: AllConnection) =>
+    confirm({
+      title: t("connections.confirmDisconnect", { name: bidi(providerName(c.provider)) }),
+      ok: c.connected ? t("connections.disconnect") : t("connections.cancelPending"),
+      danger: true,
+      run: () => post("/api/disconnect", { provider: c.provider }, c.entity),
+    });
 
   // ---------- CSV from any bank ----------
   type Csv = { file: File; text: string; rows: string[][]; lines: number; delimiter: string };
@@ -377,9 +492,11 @@
   const listBtn = "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[14px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
 </script>
 
-<PageHeader title={t("connections.title")} sub={t("connections.sub", { flag: ent().flag ?? "", name: bidi(ent().name ?? "") })}>
+<PageHeader
+  title={t("connections.title")}
+  sub={allEntities.length > 1 ? t("connections.subAll") : t("connections.sub", { flag: ent().flag ?? "", name: bidi(ent().name ?? "") })}>
   {#snippet actions()}
-    {#if conns.some((c) => c.connected)}<Button variant="primary" icon="download" onclick={() => sync()} disabled={S.busy}>{S.busy ? t("connections.syncing") : t("connections.syncAll")}</Button>{/if}
+    {#if conns.some((c) => c.connected)}<Button variant="primary" icon="download" onclick={() => void sync()} disabled={S.busy}>{S.busy ? t("connections.syncing") : t("connections.syncAll")}</Button>{/if}
   {/snippet}
 </PageHeader>
 
@@ -393,16 +510,19 @@
     </div>
   {/if}
 
-  {#each conns as c (c.provider)}
+  {#each conns as c (connKey(c))}
+    {@const ck = connKey(c)}
     {@const [label, tone] = pill(c, nowMs)}
     {@const stale = isStale(c, nowMs)}
     {@const history = c.history ?? []}
+    {@const targetEnt = moveTarget[ck] ?? c.entity}
     <Card flush>
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
         <span class="grid size-9 shrink-0 place-items-center rounded-full bg-fill text-sub"><Icon name={providerIcon(c.type)} size={17} /></span>
         <div class="min-w-0 flex-1 basis-48">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-[15px] text-ink" dir="auto">{providerName(c.provider)}</span>
+            <Badge size="sm" tone="neutral">{c.entityFlag ? `${c.entityFlag} ` : ""}{c.entityName}</Badge>
             <Badge size="sm" {tone}>{label}</Badge>
             {#if c.connected}
               <span class={["text-[12px] num", stale ? "text-warn" : "text-sub"]} title={when(c.lastSync)}>{relativeSync(c.lastSync, nowMs)}</span>
@@ -412,12 +532,12 @@
         </div>
         <div class="flex flex-wrap items-center gap-2">
           {#if c.connected}
-            <Button icon="download" onclick={() => sync(c.provider)} disabled={S.busy}>{S.busy ? t("connections.syncing") : t("connections.syncNow")}</Button>
-            {#if c.type === "mercury"}<Button variant="ghost" icon="tag" onclick={() => void openMercuryCats()} disabled={S.busy}>{t("connections.syncCategories")}</Button>{/if}
-            <Button variant="ghost" icon="lock" onclick={() => openReveal(c)} disabled={S.busy}>{t("connections.viewKey")}</Button>
-            {#if PROVIDERS[c.type]}<Button variant="ghost" onclick={() => editKey(c)} disabled={S.busy}>{t("connections.editKey")}</Button>{/if}
+            <Button icon="download" onclick={() => void sync(c)} disabled={S.busy || movingKey === ck}>{S.busy ? t("connections.syncing") : t("connections.syncNow")}</Button>
+            {#if c.type === "mercury"}<Button variant="ghost" icon="tag" onclick={() => void openMercuryCats(c.entity)} disabled={S.busy || movingKey === ck}>{t("connections.syncCategories")}</Button>{/if}
+            <Button variant="ghost" icon="lock" onclick={() => openReveal(c)} disabled={S.busy || movingKey === ck}>{t("connections.viewKey")}</Button>
+            {#if PROVIDERS[c.type]}<Button variant="ghost" onclick={() => editKey(c)} disabled={S.busy || movingKey === ck}>{t("connections.editKey")}</Button>{/if}
           {/if}
-          <Button variant="ghost" onclick={() => disconnect(c.provider, c.connected)}>{c.connected ? t("connections.disconnect") : t("common.cancel")}</Button>
+          <Button variant="ghost" onclick={() => disconnect(c)} disabled={movingKey === ck}>{c.connected ? t("connections.disconnect") : t("common.cancel")}</Button>
         </div>
       </div>
 
@@ -443,14 +563,14 @@
       {:else if c.pending && c.linkToken}
         <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-4 sm:px-5">
           <p class="min-w-0 flex-1 basis-64 text-[13px] text-sub">{t("connections.plaidLink")}</p>
-          <Button variant="primary" icon="bank" disabled={S.busy} onclick={() => openLink(c.provider, c.linkToken!)}>{t("connections.plaidOpen")}</Button>
+          <Button variant="primary" icon="bank" disabled={S.busy} onclick={() => openLink(c, c.linkToken!)}>{t("connections.plaidOpen")}</Button>
         </div>
       {:else if c.pending}
-        <form class="space-y-3 border-t border-line px-4 py-4 sm:px-5" onsubmit={(e) => submitOtp(e, c.provider)}>
+        <form class="space-y-3 border-t border-line px-4 py-4 sm:px-5" onsubmit={(e) => submitOtp(e, c)}>
           <p class="text-[13px] text-sub">{t("connections.otpHint")}</p>
           <div class="flex flex-wrap items-end gap-3">
-            <Input label={t("connections.smsCode")} numeric inputmode="numeric" autocomplete="one-time-code" class="w-40" bind:value={otp[c.provider]} />
-            <Button type="submit" variant="primary" loading={S.busy} disabled={S.busy || !otp[c.provider]?.trim()}>{S.busy ? t("connections.verifying") : t("connections.verify")}</Button>
+            <Input label={t("connections.smsCode")} numeric inputmode="numeric" autocomplete="one-time-code" class="w-40" bind:value={otp[ck]} />
+            <Button type="submit" variant="primary" loading={S.busy} disabled={S.busy || !otp[ck]?.trim()}>{S.busy ? t("connections.verifying") : t("connections.verify")}</Button>
           </div>
         </form>
       {:else if c.connected}
@@ -473,35 +593,57 @@
               <dd class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-ink-2 num">
                 {when(c.expiresAt)}
                 <Badge size="sm" tone={left !== null && left <= 0 ? "bad" : left !== null && left <= 14 ? "warn" : "neutral"}>{left !== null && left <= 0 ? t("banks.expired") : t("banks.daysLeft", { n: left ?? 0 })}</Badge>
-                <Button size="sm" onclick={() => reconnect(c.provider)} disabled={S.busy}>{t("banks.reconnect")}</Button>
+                <Button size="sm" onclick={() => reconnect(c)} disabled={S.busy}>{t("banks.reconnect")}</Button>
+              </dd>
+            </div>
+          {/if}
+          {#if allEntities.length > 1 && allSupported}
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+              <dt class="w-40 shrink-0 text-sub">{t("connections.assignedEntity")}</dt>
+              <dd class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <Select
+                  label={t("connections.assignedEntity")}
+                  variant="pill"
+                  class="min-w-[200px]"
+                  value={targetEnt}
+                  onchange={(v) => (moveTarget = { ...moveTarget, [ck]: v })}
+                  options={entityOpts}
+                  disabled={movingKey === ck || S.busy} />
+                <Button
+                  size="sm"
+                  loading={movingKey === ck}
+                  disabled={movingKey !== null || S.busy || targetEnt === c.entity}
+                  onclick={() => void moveConn(c)}>
+                  {movingKey === ck ? t("connections.moving") : t("connections.move")}
+                </Button>
               </dd>
             </div>
           {/if}
           <div class="flex flex-wrap gap-x-4 px-4 py-3 sm:px-5"><dt class="w-40 shrink-0 text-sub">{t("connections.accounts")}</dt><dd class="min-w-0 text-ink-2 [overflow-wrap:anywhere]" dir="auto">{c.accounts.length ? c.accounts.join(" · ") : "—"}</dd></div>
-          <div class="flex flex-wrap gap-x-4 px-4 py-3 sm:px-5"><dt class="w-40 shrink-0 text-sub">{t("connections.writes")}</dt><dd class="min-w-0 font-mono text-[13px] text-ink-2 [overflow-wrap:anywhere]" dir="ltr">inbox/{c.file}</dd></div>
+          <div class="flex flex-wrap gap-x-4 px-4 py-3 sm:px-5"><dt class="w-40 shrink-0 text-sub">{t("connections.writes")}</dt><dd class="min-w-0 font-mono text-[13px] text-ink-2 [overflow-wrap:anywhere]" dir="ltr">{c.entity}/inbox/{c.file}</dd></div>
           {#if c.type === "onezero"}
             <div class="px-4 py-3 sm:px-5">
               <Checkbox
                 label={t("connections.onezero.importAll")}
                 description={t("connections.onezero.importAllHint")}
-                checked={(ent() as { import?: string }).import === "all"}
-                onchange={(on) => void setMeta({ import: on ? "all" : "" } as Record<string, unknown>)} />
+                checked={(entityById.get(c.entity) as { import?: string } | undefined)?.import === "all"}
+                onchange={(on) => void setEntityMeta(c.entity, { import: on ? "all" : "" })} />
             </div>
           {/if}
           {#if history.length}
             <div>
               <button
                 type="button"
-                aria-expanded={!!openHistory[c.provider]}
-                onclick={() => toggleHistory(c.provider)}
+                aria-expanded={!!openHistory[ck]}
+                onclick={() => toggleHistory(ck)}
                 class="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-start text-[13px] text-sub transition-colors hover:bg-hover outline-none focus-visible:ring-2 focus-visible:ring-accent/50 sm:px-5">
                 <span class="flex items-center gap-2">
                   <span>{t("sync.history")}</span>
                   <span class="text-[12px] text-faint num">({t("sync.historyCount", { n: history.length })})</span>
                 </span>
-                <Icon name={openHistory[c.provider] ? "chevron-up" : "chevron-down"} size={14} class="shrink-0" />
+                <Icon name={openHistory[ck] ? "chevron-up" : "chevron-down"} size={14} class="shrink-0" />
               </button>
-              {#if openHistory[c.provider]}
+              {#if openHistory[ck]}
                 <ul class="divide-y divide-line border-t border-line bg-fill/40 text-[13px]">
                   {#each history as run, idx (`${run.startedAt}-${idx}`)}
                     <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2 sm:px-5">
@@ -566,6 +708,14 @@
               <p class="text-[13px] text-sub">{t(P.hintKey ?? "connections.scraperHint", { name: P.name })}</p>
             {/if}
             <p class="text-[13px] text-sub">{what(pick)}</p>
+            {#if allEntities.length > 1}
+              <Select
+                label={t("connections.assignToEntity")}
+                bind:value={assignEntity}
+                options={entityOpts}
+                disabled={!!reconnectEntity}
+                hint={reconnectEntity ? undefined : t("connections.smartDefaultHint")} />
+            {/if}
             <div class="grid gap-3 sm:grid-cols-2">
               {#each P.fields as x (x.key)}
                 {#if x.kind === "select"}
@@ -611,6 +761,9 @@
             <div>
               <div class="text-[15px] text-ink">{t("connections.csvTitle")}</div>
               <p class="mt-1 text-[13px] text-sub">{t("connections.csvIntro")}</p>
+              {#if allEntities.length > 1}
+                <p class="mt-1 text-[12px] text-sub">{t("connections.csvEntityNote", { flag: ent().flag ?? "", name: bidi(ent().name ?? S.e) })}</p>
+              {/if}
             </div>
             <FilePick label={csv ? csv.file.name : t("connections.chooseCsv")} accept=".csv,.txt,text/csv" onpick={pickFile} />
             {#if csvErr}<p class="text-[13px] text-bad" dir="auto" role="alert">{csvErr}</p>{/if}
@@ -792,7 +945,7 @@
         <div class="flex flex-wrap items-center gap-2 rounded-lg border border-warn/25 bg-warn/8 px-3 py-2.5 text-[13px] text-ink-2" role="alert">
           <Icon name="lock" size={14} class="shrink-0 text-warn" />
           <span class="min-w-0 flex-1">{t("connections.mercuryCatsLocked")}</span>
-          <Button size="sm" variant="primary" onclick={async () => { if (await ask()) await openMercuryCats(); }}>{t("vault.unlock")}</Button>
+          <Button size="sm" variant="primary" onclick={async () => { if (await ask()) await openMercuryCats(catEntity || S.e); }}>{t("vault.unlock")}</Button>
         </div>
       {/if}
 

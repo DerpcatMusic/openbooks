@@ -106,6 +106,8 @@ export class ConnectionStore extends Context.Service<
     readonly rows: (entity: string) => Effect.Effect<Record<string, Conn>>;
     /** Replaces every row of the entity in one transaction (books.py put_secrets). */
     readonly putRows: (entity: string, rows: Record<string, Conn>) => Effect.Effect<void>;
+    /** Moves one row from `from` to `to` atomically. */
+    readonly moveRow: (from: string, to: string, provider: string, row: Conn) => Effect.Effect<"ok" | "missing" | "exists">;
   }
 >()("openbooks/ConnectionStore") {}
 /** The part of storage's Vault connectors use: wire the real one with `Layer.effect(ConnectionVault, Effect.gen(function* () { return yield* Vault }))`. */

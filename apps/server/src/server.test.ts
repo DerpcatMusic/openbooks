@@ -1,6 +1,6 @@
 // The TS server over HTTP (a Bun subprocess on a temp copy of examples/demo): what books.py doesn't have or parity can't compare.
 import { execSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer, request, type Server } from "node:http";
 import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
@@ -455,6 +455,149 @@ describe("mercury category sync API", () => {
       ms?.stop();
       api.close();
       mClean();
+    }
+  }, 30_000);
+});
+
+describe("unified connections & move API", () => {
+  test("lists all connections without secrets, guards locked vault with 423, re-seals under destination AAD, and moves inbox sync JSON + txns", async () => {
+    const SECRET_TOKEN = "tok-move-secret-777";
+    const [uHome, uClean] = demoHome();
+    let us: Running | undefined;
+    try {
+      mkdirSync(join(uHome, "ent-il", "data"), { recursive: true });
+      mkdirSync(join(uHome, "ent-il", "inbox"), { recursive: true });
+      mkdirSync(join(uHome, "ent-us", "inbox"), { recursive: true });
+      writeFileSync(
+        join(uHome, "ent-il", "entity.json"),
+        JSON.stringify({ name: "Osek Zair", short: "IL", flag: "🇮🇱", kind: "il-osek-zair", currency: "ILS" }),
+      );
+      writeFileSync(
+        join(uHome, "ent-us", "entity.json"),
+        JSON.stringify({ name: "Dolmen Gate Media", short: "US", flag: "🇺🇸", kind: "us-llc", currency: "USD" }),
+      );
+      writeFileSync(
+        join(uHome, "ent-il", "data", "connections.json"),
+        JSON.stringify({ mercury: { secret: { token: SECRET_TOKEN }, lastSync: null, accounts: ["Mercury Checking"] } }),
+      );
+      const syncPayload = JSON.stringify({
+        accounts: [{ id: "acc-move-1", name: "Mercury Checking", currentBalance: 500 }],
+        transactions: [
+          {
+            id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            accountId: "acc-move-1",
+            amount: 500,
+            kind: "externalTransfer",
+            createdAt: "2026-04-01T00:00:00Z",
+            postedAt: "2026-04-01T10:00:00Z",
+            status: "sent",
+            counterpartyName: "Client Payment MoveTest",
+          },
+        ],
+      });
+      const srcFile = join(uHome, "ent-il", "inbox", "mercury-sync.json");
+      const dstFile = join(uHome, "ent-us", "inbox", "mercury-sync.json");
+      writeFileSync(srcFile, syncPayload);
+      // Seed an existing target file to verify archive backup behavior on collision
+      writeFileSync(dstFile, JSON.stringify({ accounts: [], transactions: [] }));
+
+      us = await startTs(uHome);
+      const up = (path: string, body: unknown) => http(us!.port, "POST", path, body);
+
+      // Initial ingest so txns exist on ent-il
+      const ilBefore = (await http(us.port, "GET", "/api/state?e=ent-il")).json() as { txns: { desc: string }[] };
+      expect(ilBefore.txns.some((t) => t.desc === "Client Payment MoveTest")).toBe(true);
+
+      // GET /api/connections/all lists connections across all entities without leaking any secret
+      const allRes = await http(us.port, "GET", "/api/connections/all");
+      expect(allRes.status).toBe(200);
+      expect(allRes.body.toString()).not.toContain(SECRET_TOKEN);
+      const all = allRes.json() as {
+        entities: { id: string; name: string; flag?: string; currency?: string }[];
+        connections: { entity: string; entityName: string; entityFlag: string; provider: string; connected: boolean }[];
+      };
+      expect(all.entities.some((x) => x.id === "ent-il" && x.name === "Osek Zair")).toBe(true);
+      expect(all.entities.some((x) => x.id === "ent-us" && x.name === "Dolmen Gate Media")).toBe(true);
+      const movedEntry = all.connections.find((c) => c.provider === "mercury" && c.entity === "ent-il");
+      expect(movedEntry).toMatchObject({
+        entity: "ent-il",
+        entityName: "Osek Zair",
+        entityFlag: "🇮🇱",
+        provider: "mercury",
+        connected: true,
+      });
+
+      // Validation errors
+      expect((await up("/api/connections/move", { from: "ent-il", to: "ent-il", provider: "mercury" })).status).toBe(400);
+      expect((await up("/api/connections/move", { from: "ent-il", to: "nope", provider: "mercury" })).status).toBe(400);
+      expect((await up("/api/connections/move", { from: "ent-il", to: "ent-us", provider: "stripe" })).status).toBe(400);
+
+      // Enable vault and lock -> move returns 423 and leaves row & file untouched
+      expect((await up("/api/vault/setup", { passphrase: "move vault pass" })).status).toBe(200);
+      expect((await up("/api/vault/lock", {})).status).toBe(200);
+      const lockedMove = await up("/api/connections/move", { from: "ent-il", to: "ent-us", provider: "mercury" });
+      expect(lockedMove.status).toBe(423);
+      expect(lockedMove.json()).toMatchObject({ vaultLocked: true });
+      expect(existsSync(srcFile)).toBe(true);
+
+      // Unlock and move -> re-seals under ent-us AAD, archives old dst, moves file, updates txns
+      expect((await up("/api/vault/unlock", { passphrase: "move vault pass" })).status).toBe(200);
+      const moveRes = await up("/api/connections/move", { from: "ent-il", to: "ent-us", provider: "mercury" });
+      expect(moveRes.status).toBe(200);
+      expect(moveRes.json()).toEqual({ ok: true, from: "ent-il", to: "ent-us", provider: "mercury", movedFile: "mercury-sync.json" });
+
+      // Raw DB row is gone from ent-il and sealed (no plaintext token) on ent-us
+      if (hasSqlite3) {
+        const fromRow = execSync(`sqlite3 "${join(uHome, "books.db")}" "select value from secret where entity = 'ent-il' and provider = 'mercury'"`)
+          .toString()
+          .trim();
+        const toRow = execSync(`sqlite3 "${join(uHome, "books.db")}" "select value from secret where entity = 'ent-us' and provider = 'mercury'"`)
+          .toString()
+          .trim();
+        expect(fromRow).toBe("");
+        expect(toRow).toContain('"sealed"');
+        expect(toRow).not.toContain(SECRET_TOKEN);
+      }
+
+      // Reveal under ent-us decrypts exact original credentials (proves AAD was re-sealed for ent-us!)
+      const revealed = await up("/api/connect/reveal?e=ent-us", { provider: "mercury", passphrase: "move vault pass" });
+      expect(revealed.status).toBe(200);
+      expect(revealed.json()).toEqual({ provider: "mercury", credentials: { token: SECRET_TOKEN } });
+      expect((await up("/api/connect/reveal?e=ent-il", { provider: "mercury", passphrase: "move vault pass" })).status).toBe(404);
+
+      // Moving when destination already has provider returns 409 (after seeding conflict on ent-il)
+      expect((await up("/api/connections/move", { from: "ent-us", to: "ent-il", provider: "mercury" })).status).toBe(200);
+      expect((await up("/api/connections/move", { from: "ent-il", to: "ent-us", provider: "mercury" })).status).toBe(200);
+
+      // Verify file moved and prior dst backed up to archive/
+      expect(existsSync(srcFile)).toBe(false);
+      expect(existsSync(dstFile)).toBe(true);
+      const archiveFiles = readdirSync(join(uHome, "ent-us", "archive"));
+      expect(archiveFiles.some((f) => f.endsWith("-mercury-sync.json"))).toBe(true);
+
+      // Verify txns moved out of ent-il and into ent-us
+      const ilAfter = (await http(us.port, "GET", "/api/state?e=ent-il")).json() as { txns: { desc: string }[] };
+      const usAfter = (await http(us.port, "GET", "/api/state?e=ent-us")).json() as { txns: { desc: string }[] };
+      expect(ilAfter.txns.some((t) => t.desc === "Client Payment MoveTest")).toBe(false);
+      expect(usAfter.txns.some((t) => t.desc === "Client Payment MoveTest")).toBe(true);
+
+      // Unified list now shows mercury under ent-us
+      const allAfter = (await http(us.port, "GET", "/api/connections/all")).json() as {
+        connections: { entity: string; entityName: string; provider: string }[];
+      };
+      expect(allAfter.connections.find((c) => c.provider === "mercury")).toMatchObject({ entity: "ent-us", entityName: "Dolmen Gate Media" });
+
+      // Test 409 conflict when both entities have mercury
+      if (hasSqlite3) {
+        execSync(
+          `sqlite3 "${join(uHome, "books.db")}" "insert into secret values ('ent-il', 'mercury', '{\\"secret\\":{\\"token\\":\\"other\\"},\\"accounts\\":[]}')"`,
+        );
+        const conflict = await up("/api/connections/move", { from: "ent-il", to: "ent-us", provider: "mercury" });
+        expect(conflict.status).toBe(409);
+      }
+    } finally {
+      us?.stop();
+      uClean();
     }
   }, 30_000);
 });
