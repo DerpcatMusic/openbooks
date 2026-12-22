@@ -520,6 +520,17 @@ describe("Wise", () => {
               status: "COMPLETED",
               createdOn: "2026-10-07T10:00:00Z",
             },
+            // 7. Inbound ACH balance deposit (no '+' sign or <positive> tag on title) -> must book POSITIVE +412 USD
+            {
+              id: "act-dep-780",
+              type: "BALANCE_DEPOSIT",
+              resource: { type: "TRANSFER", id: "780" },
+              title: "DOLMEN GATE MEDI",
+              description: "Added",
+              primaryAmount: "412.00 USD",
+              status: "COMPLETED",
+              createdOn: "2026-10-08T10:00:00Z",
+            },
           ],
         };
       }
@@ -545,6 +556,7 @@ describe("Wise", () => {
             rate: 3.6,
             details: { reference: "WISE-IL-779" },
           },
+          { id: 780, sourceCurrency: "USD", sourceValue: 412, targetCurrency: "USD", targetValue: 412, rate: 1, details: { reference: "PAYMENT" } },
         ];
       }
       if (p === "/v3/profiles/7/quotes/q-778") {
@@ -584,6 +596,8 @@ describe("Wise", () => {
     const algRow = rows.find((r) => r.desc === "Sent money to One Zero Alg")!;
     expect(algRow.link?.fee).toBe(5.56);
     expect(algRow.memo).toContain("fee=5.56_USD");
+    const depRow = rows.find((r) => r.desc === "DOLMEN GATE MEDI")!;
+    expect([depRow.account, depRow.amount]).toEqual(["Wise ••USD", 412]);
     const out777 = inbox("wise-sync.json")
       .accounts.flatMap((a: { txns: { identifier: string; chargedAmount: number }[] }) => a.txns)
       .filter((t: { description?: string }) => t.description === "Sent money to Vendor" || t.description === "Fee refund");

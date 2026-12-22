@@ -86,4 +86,7 @@ export default {
   "connections.mercuryCatsTokenLink": "פתיחת הגדרות האסימונים ב-Mercury",
   "connections.mercuryCatsLocked": "הכספת של OpenBooks נעולה. פתחו אותה כדי למשוך קטגוריות חיות או לדחוף שינויים ל-Mercury.",
   "connections.mercuryCatsPartialFail": "{n} פריטים נכשלו בסנכרון.",
+  "us.5472.preFormationTitle": "אין חובת הגשה בארה״ב לשנת {y}",
+  "us.5472.preFormationBody":
+    "{name} הוקמה בתאריך {formed}, ולכן לא הייתה קיימת בשנת {y}. שנת המס הראשונה להגשת טופס 5472 ו-1120 פרופורמה היא {firstYear} (עד 15 באפריל {dueYear}).",
 };
