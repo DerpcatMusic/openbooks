@@ -29,6 +29,7 @@ import {
   wiseSync,
   EB_CALLBACK,
 } from "./banks.ts";
+import { localDay } from "../readers/scraper.ts";
 import type { ScrapeCmd, ScrapeResult, ScrapedAccount, ScrapedTxn } from "./scrape.ts";
 
 export { polarCheck, polarSync, stripeCheck, stripeSync, wiseCheck, wiseSync } from "./banks.ts";
@@ -216,6 +217,11 @@ export const readJson = (file: string) =>
     (t) => JSON.parse(t) as Record<string, unknown>,
     () => null,
   );
+const readJsonKeepFloats = (file: string) =>
+  fs.readFile(file, "utf8").then(
+    (t) => parseKeepFloats(t),
+    () => null,
+  );
 
 // ---------- Mercury ----------
 // OPENBOOKS_MERCURY_API: tests point it at a local fake; never set it otherwise (the token goes wherever it points)
@@ -242,6 +248,7 @@ export const mercury = (token: string, p: string, params: Record<string, string 
       const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
       const r = await fetch(`${mercuryBase()}${p}${q ? `?${q}` : ""}`, {
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        redirect: "error",
         signal: AbortSignal.timeout(60_000),
       });
       if (!r.ok) throw new HttpStatus(r.status);
@@ -292,10 +299,10 @@ export const mercurySync = (dir: string, token: string, file = "mercury-sync.jso
         if (ts.length < 500) break;
       }
     }
-    // no credit product (or endpoint not available for this token): skip
+    // No credit product (403/404): skip; transient 429/5xx/network errors must fail the sync so they retry cleanly.
     const credit = yield* mercury(token, "/credit").pipe(
       Effect.map((d) => (d.accounts as Json[] | undefined) ?? []),
-      Effect.catchTag("ConnectorError", () => Effect.succeed([] as Json[])),
+      Effect.catchTag("ConnectorError", (e) => (/\b(403|404)\b/.test(e.message) ? Effect.succeed([] as Json[]) : Effect.fail(e))),
     );
     for (const [i, c] of credit.filter((x) => x.status !== "deleted" && x.status !== "archived").entries()) {
       // ponytail: Mercury reports what you owe as a positive number; card rows sum negative, so the books' balance is -owed
@@ -394,25 +401,45 @@ export const plaidSync = (dir: string, s: Record<string, string>, file = "plaid-
   });
 
 // ---------- Israeli banks and cards ----------
-/** Scrape one company and write inbox/<file>. Banks only show about a year, so older rows of the previous sync are kept. */
+const scrapedSig = (acctNum: string, t: ScrapedTxn) => {
+  const inst = (t.installments && typeof t.installments === "object" ? (t.installments as { number?: unknown }) : null)?.number ?? null;
+  return JSON.stringify([acctNum, localDay(t.date ?? ""), t.chargedAmount ?? null, t.description ?? null, t.identifier ?? null, inst]);
+};
+
+/** Preserve completed rows from the previous sync older than the per-account cutoff and absent from the fresh scrape. */
+const mergeOlderScraped = (prev: Json | null, accts: ScrapedAccount[], cutOf: (acctNum: string, freshTxns: ScrapedTxn[]) => string) => {
+  const old = Array.isArray(prev?.accounts) ? (prev.accounts as ScrapedAccount[]) : [];
+  const freshByAcct = new Map<string, { sigs: Set<string>; cut: string }>();
+  for (const a of accts) {
+    const id = str(a.accountNumber);
+    const txns = a.txns ?? [];
+    freshByAcct.set(id, { sigs: new Set(txns.map((t) => scrapedSig(id, t))), cut: cutOf(id, txns) });
+  }
+  for (const oa of old) {
+    const id = str(oa.accountNumber);
+    const entry = freshByAcct.get(id);
+    const cut = entry?.cut ?? cutOf(id, []);
+    const fresh = entry?.sigs;
+    const keep = (oa.txns ?? []).filter((t) => {
+      const d = localDay(t.date ?? "");
+      return (!cut || d < cut) && t.status !== "pending" && !fresh?.has(scrapedSig(id, t));
+    });
+    if (!keep.length) continue;
+    const na = accts.find((a) => str(a.accountNumber) === id);
+    if (na) na.txns = [...keep, ...(na.txns ?? [])];
+    else accts.push({ ...oa, txns: keep });
+  }
+};
+
+/** Scrape one company and write inbox/<file>. Banks only show about a year, so older rows of the previous sync are kept per account. */
 export const scraperSync = (dir: string, company: string, creds: Record<string, string>, file: string) =>
   Effect.gen(function* () {
     const d = new Date();
     const start = isoDay(new Date(d.getFullYear(), d.getMonth(), d.getDate() - 365));
     const r = yield* scrape({ action: "scrape", companyId: company, credentials: creds, startDate: start });
     const accts: ScrapedAccount[] = r.accounts ?? [];
-    const prev = yield* Effect.promise(() => readJson(path.join(dir, "inbox", file)));
-    const old = Array.isArray(prev?.accounts) ? (prev.accounts as ScrapedAccount[]) : [];
-    const sig = (t: ScrapedTxn) => JSON.stringify([String(t.date ?? "").slice(0, 10), t.chargedAmount ?? null, t.description ?? null, t.identifier ?? null]);
-    const fresh = new Set(accts.flatMap((a) => (a.txns ?? []).map(sig)));
-    for (const oa of old) {
-      // before the new window, completed, and not seen again: history the bank no longer shows
-      const keep = (oa.txns ?? []).filter((t) => String(t.date ?? "").slice(0, 10) < start && t.status !== "pending" && !fresh.has(sig(t)));
-      if (!keep.length) continue;
-      const na = accts.find((a) => a.accountNumber === oa.accountNumber);
-      if (na) na.txns = [...keep, ...(na.txns ?? [])];
-      else accts.push({ ...oa, txns: keep });
-    }
+    const prev = yield* Effect.promise(() => readJsonKeepFloats(path.join(dir, "inbox", file)));
+    mergeOlderScraped(prev, accts, () => start);
     const name = r.name || company;
     const withCurrency = accts.map((a) => ({ currency: "ILS", ...a })); // the library reports shekels unless an account says otherwise
     yield* writeInbox(dir, file, { source: "scraper", companyId: company, name, syncedAt: now(), startDate: start, accounts: withCurrency });
@@ -424,26 +451,15 @@ export const onezeroSync = (dir: string, s: Record<string, string>, file = "onez
     const credentials = { email: s.email!, password: s.password!, otpLongTermToken: s.otpLongTermToken! };
     const r = yield* scrape({ action: "scrape", companyId: "oneZero", credentials }); // library caps history at one year
     const accts = (r.accounts ?? []) as ScrapedAccount[];
-    // Preserve transactions older than the scraper's rolling window from previous syncs so >1yr history never vanishes.
-    const prev = yield* Effect.promise(() => readJson(path.join(dir, "inbox", file)));
-    const old = Array.isArray(prev?.accounts) ? (prev.accounts as ScrapedAccount[]) : [];
-    const sig = (t: ScrapedTxn) => JSON.stringify([String(t.date ?? "").slice(0, 10), t.chargedAmount ?? null, t.description ?? null, t.identifier ?? null]);
-    const freshDates = accts
-      .flatMap((a) => (a.txns ?? []).map((t) => String(t.date ?? "").slice(0, 10)))
-      .filter(Boolean)
-      .sort();
-    const cut = freshDates[0] ?? "";
-    const fresh = new Set(accts.flatMap((a) => (a.txns ?? []).map(sig)));
-    for (const oa of old) {
-      const keep = (oa.txns ?? []).filter((t) => {
-        const d = String(t.date ?? "").slice(0, 10);
-        return (!cut || d < cut) && t.status !== "pending" && !fresh.has(sig(t));
-      });
-      if (!keep.length) continue;
-      const na = accts.find((a) => a.accountNumber === oa.accountNumber);
-      if (na) na.txns = [...keep, ...(na.txns ?? [])];
-      else accts.push({ ...oa, txns: keep });
-    }
+    // Preserve transactions older than each account's rolling window from previous syncs, keeping float literals intact.
+    const prev = yield* Effect.promise(() => readJsonKeepFloats(path.join(dir, "inbox", file)));
+    mergeOlderScraped(prev, accts, (_id, txns) => {
+      const ds = txns
+        .map((t) => localDay(t.date ?? ""))
+        .filter(Boolean)
+        .sort();
+      return ds[0] ?? "";
+    });
     yield* writeInbox(dir, file, { source: "onezero", syncedAt: now(), accounts: accts });
     return accts.map((a) => `One Zero ••${last4(a.accountNumber)}`);
   });
@@ -477,7 +493,13 @@ export function classifyNeedsYou(message: string, providerType: string): NeedsYo
   ) {
     return { reason: "otp", action: providerType === "onezero" ? "reconnect" : "code" };
   }
-  if (m.includes("account is blocked") || m.includes("locked the login") || m.includes("account_blocked")) {
+  if (
+    m.includes("account is blocked") ||
+    m.includes("locked the login") ||
+    m.includes("account_blocked") ||
+    m.includes("cloudflare") ||
+    m.includes("returned an html")
+  ) {
     return { reason: "blocked", action: "reconnect" };
   }
   if (
@@ -621,216 +643,251 @@ export type Body = Record<string, unknown>;
 type Result = { error: string } | Record<string, never>;
 const err = (error: string): Result => ({ error });
 
-/** Sync one connection (exact key) or, without one, every connected one. Errors of several are joined with "; ". */
-export const sync = (e: string, provider = "", opts?: { auto?: boolean }) =>
-  Effect.gen(function* () {
-    const p = provider.trim();
-    if (p && !KEY.test(p)) return err("Unknown provider");
-    const conns = yield* load(e);
-    if (p && !conns[p]?.secret) return err(`${p} isn't connected`);
-    const keys = p ? [p] : Object.keys(conns).filter((k) => conns[k]!.secret);
-    const errs: string[] = [];
-    for (const k of keys) {
-      const x = yield* syncOne(e, conns, k, opts?.auto === true);
-      if (x) errs.push(x);
-    }
-    return errs.length ? err(errs.join("; ")) : ({} as Result);
+/** In-process per-entity mutex serializing connector load/save mutations across server routes, autosync, and MCP `bank_sync`. */
+const entityLocks = new Map<string, Promise<unknown>>();
+const withEntityLock = <A, E, R>(e: string, eff: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+  Effect.suspend(() => {
+    const prev = entityLocks.get(e) ?? Promise.resolve();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const tail = prev.then(() => gate);
+    entityLocks.set(e, tail);
+    return Effect.promise(() => prev).pipe(
+      Effect.andThen(eff),
+      Effect.ensuring(
+        Effect.sync(() => {
+          release();
+          if (entityLocks.get(e) === tail) entityLocks.delete(e);
+        }),
+      ),
+    );
   });
 
+/** Sync one connection (exact key) or, without one, every connected one. Errors of several are joined with "; ". */
+export const sync = (e: string, provider = "", opts?: { auto?: boolean }) =>
+  withEntityLock(
+    e,
+    Effect.gen(function* () {
+      const p = provider.trim();
+      if (p && !KEY.test(p)) return err("Unknown provider");
+      const conns = yield* load(e);
+      if (p && !conns[p]?.secret) return err(`${p} isn't connected`);
+      const keys = p ? [p] : Object.keys(conns).filter((k) => conns[k]!.secret);
+      const errs: string[] = [];
+      for (const k of keys) {
+        const x = yield* syncOne(e, conns, k, opts?.auto === true);
+        if (x) errs.push(x);
+      }
+      return errs.length ? err(errs.join("; ")) : ({} as Result);
+    }),
+  );
+
 export const disconnect = (e: string, provider: string) =>
-  Effect.gen(function* () {
-    const p = provider.trim();
-    if (p && !KEY.test(p)) return err("Unknown provider");
-    const conns = yield* load(e);
-    if (!(p in conns)) return err(`${p} isn't connected`);
-    delete conns[p];
-    yield* save(e, conns);
-    return {} as Result;
-  });
+  withEntityLock(
+    e,
+    Effect.gen(function* () {
+      const p = provider.trim();
+      if (p && !KEY.test(p)) return err("Unknown provider");
+      const conns = yield* load(e);
+      if (!(p in conns)) return err(`${p} isn't connected`);
+      delete conns[p];
+      yield* save(e, conns);
+      return {} as Result;
+    }),
+  );
 
 /** body: {provider: "<provider>" or "<provider>:<n>", credentials: {...}, otpCode?}. Connecting a provider that is already
  * connected adds "<provider>:2", "<provider>:3", ...; nothing is saved for a bank whose login didn't work. */
 export const connect = (e: string, body: Body) =>
-  Effect.gen(function* () {
-    const store = yield* ConnectionStore;
-    let p = str(body.provider || "").trim();
-    if (p && !KEY.test(p)) return err("Unknown provider");
-    if (!p) return err("Pick a bank");
-    const conns = yield* load(e);
-    // already connected: this is another login at the same bank (an OTP answer is for the pending key itself)
-    if (!p.includes(":") && conns[p]?.secret && !body.otpCode && !body.reconnect) {
-      for (let n = 2; n < 1000; n++)
-        if (!(`${p}:${n}` in conns)) {
-          p = `${p}:${n}`;
-          break;
-        }
-    }
-    const t = kind(p);
-    const cr = (body.credentials && typeof body.credentials === "object" ? body.credentials : {}) as Body;
-    const field = (k: string) => str(cr[k] || body[k] || "").trim(); // top-level fields: what older callers send
-    if (t === "mercury") {
-      const token = field("token");
-      if (!token) return err("Paste the API token");
-      yield* mercury(token, "/accounts", { limit: 1 }); // validates before saving
-      conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
-    } else if (t === "stripe") {
-      const token = field("stripeKey") || field("apiKey") || field("token");
-      if (!token) return err("Paste the Stripe restricted API key");
-      yield* stripeCheck(token);
-      conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
-    } else if (t === "polar") {
-      const token = field("polarToken") || field("token") || field("apiKey");
-      if (!token) return err("Paste the Polar API token");
-      yield* polarCheck(token);
-      conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
-    } else if (t === "simplefin") {
-      const token = field("setupToken");
-      if (!token) return err("Paste the setup token");
-      const accessUrl = yield* simplefinClaim(token); // claims the one-time token: nothing is saved unless that works
-      conns[p] = { ...conns[p], secret: { accessUrl }, lastError: null, needsYou: null };
-    } else if (t === "wise") {
-      const token = field("wiseToken") || field("token");
-      if (!token) return err("Paste the API token");
-      yield* wiseCheck(token);
-      conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
-    } else if (t === "enablebanking") {
-      // step 1: the app's credentials pick a bank and start the authorization; the browser follows authUrl, the callback route finishes
-      const old = conns[p]?.secret;
-      const supplied = { appId: field("appId"), privateKey: field("privateKey"), country: field("country"), bank: field("bank") };
-      const f =
-        body.reconnect && old && !supplied.appId && !supplied.privateKey
-          ? { appId: old.appId ?? "", privateKey: old.privateKey ?? "", country: old.country ?? "", bank: old.bank ?? "" }
-          : supplied;
-      if (!f.appId || !f.privateKey || !/^[A-Za-z]{2}$/.test(f.country) || !f.bank)
-        return err("App id, private key, a two-letter country and the bank's name are all required");
-      const redirect = ebRedirect(str(body.origin));
-      if (!redirect) return err("Open OpenBooks at http://127.0.0.1 or http://localhost to connect Enable Banking");
-      const state = ebState(e, p);
-      const a = yield* ebStart(f, redirect, state);
-      conns[p] = {
-        ...conns[p],
-        pending: { ...f, state, bank: a.bank, country: a.country, validUntil: a.validUntil },
-        authUrl: a.url,
-        lastError: null,
-        needsYou: null,
-      };
+  withEntityLock(
+    e,
+    Effect.gen(function* () {
+      const store = yield* ConnectionStore;
+      let p = str(body.provider || "").trim();
+      if (p && !KEY.test(p)) return err("Unknown provider");
+      if (!p) return err("Pick a bank");
+      const conns = yield* load(e);
+      // already connected: this is another login at the same bank (an OTP answer is for the pending key itself)
+      if (!p.includes(":") && conns[p]?.secret && !body.otpCode && !body.reconnect) {
+        for (let n = 2; n < 1000; n++)
+          if (!(`${p}:${n}` in conns)) {
+            p = `${p}:${n}`;
+            break;
+          }
+      }
+      const t = kind(p);
+      const cr = (body.credentials && typeof body.credentials === "object" ? body.credentials : {}) as Body;
+      const field = (k: string) => str(cr[k] || body[k] || "").trim(); // top-level fields: what older callers send
+      if (t === "mercury") {
+        const token = field("token");
+        if (!token) return err("Paste the API token");
+        yield* mercury(token, "/accounts", { limit: 1 }); // validates before saving
+        conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
+      } else if (t === "stripe") {
+        const token = field("stripeKey") || field("apiKey") || field("token");
+        if (!token) return err("Paste the Stripe restricted API key");
+        yield* stripeCheck(token);
+        conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
+      } else if (t === "polar") {
+        const token = field("polarToken") || field("token") || field("apiKey");
+        if (!token) return err("Paste the Polar API token");
+        yield* polarCheck(token);
+        conns[p] = { ...conns[p], secret: { token }, lastError: null, needsYou: null };
+      } else if (t === "simplefin") {
+        const token = field("setupToken");
+        if (!token) return err("Paste the setup token");
+        const accessUrl = yield* simplefinClaim(token); // claims the one-time token: nothing is saved unless that works
+        conns[p] = { ...conns[p], secret: { accessUrl }, lastError: null, needsYou: null };
+      } else if (t === "wise") {
+        const token = field("wiseToken") || field("token");
+        const privateKey = field("privateKey");
+        if (!token) return err("Paste the API token");
+        yield* wiseCheck(token, privateKey || undefined);
+        conns[p] = { ...conns[p], secret: { token, ...(privateKey ? { privateKey } : {}) }, lastError: null, needsYou: null };
+      } else if (t === "enablebanking") {
+        // step 1: the app's credentials pick a bank and start the authorization; the browser follows authUrl, the callback route finishes
+        const old = conns[p]?.secret;
+        const supplied = { appId: field("appId"), privateKey: field("privateKey"), country: field("country"), bank: field("bank") };
+        const f =
+          body.reconnect && old && !supplied.appId && !supplied.privateKey
+            ? { appId: old.appId ?? "", privateKey: old.privateKey ?? "", country: old.country ?? "", bank: old.bank ?? "" }
+            : supplied;
+        if (!f.appId || !f.privateKey || !/^[A-Za-z]{2}$/.test(f.country) || !f.bank)
+          return err("App id, private key, a two-letter country and the bank's name are all required");
+        const redirect = ebRedirect(str(body.origin));
+        if (!redirect) return err("Open OpenBooks at http://127.0.0.1 or http://localhost to connect Enable Banking");
+        const state = ebState(e, p);
+        const a = yield* ebStart(f, redirect, state);
+        conns[p] = {
+          ...conns[p],
+          pending: { ...f, state, bank: a.bank, country: a.country, validUntil: a.validUntil },
+          authUrl: a.url,
+          lastError: null,
+          needsYou: null,
+        };
+        yield* save(e, conns);
+        return {} as Result;
+      } else if (t === "onezero" && body.otpCode) {
+        // One Zero step 2
+        const pend = conns[p]?.pending;
+        if (!pend) return err("Start again: enter email, password and phone first");
+        const r = yield* scrape({ action: "verify", companyId: "oneZero", otpContext: pend.otpContext, otpCode: str(body.otpCode).trim() });
+        const c = conns[p]!;
+        delete c.pending;
+        Object.assign(c, {
+          secret: { email: pend.email!, password: pend.password!, otpLongTermToken: r.otpLongTermToken ?? "" },
+          lastError: null,
+          needsYou: null,
+        });
+      } else if (t === "onezero") {
+        // One Zero step 1: sends the SMS
+        const f = { email: field("email"), password: field("password"), phoneNumber: field("phoneNumber") };
+        if (!f.email || !f.password || !f.phoneNumber) return err("Email, password and phone number are all required");
+        let phone = f.phoneNumber.replace(/[\s().\-\u200e\u200f\u202a-\u202e]/g, "");
+        if (phone.startsWith("00")) phone = `+${phone.slice(2)}`;
+        else if (phone.startsWith("0")) phone = `+972${phone.slice(1)}`;
+        else if (/^972\d{8,9}$/.test(phone)) phone = `+${phone}`;
+        if (!/^\+\d{10,15}$/.test(phone)) return err("Enter a valid phone number with country code (e.g. +972 50 123 4567 or 050-123-4567)");
+        f.phoneNumber = phone;
+        const r = yield* scrape({ action: "trigger", companyId: "oneZero", phoneNumber: f.phoneNumber });
+        conns[p] = { ...conns[p], pending: { email: f.email, password: f.password, otpContext: r.otpContext ?? "" } };
+        yield* save(e, conns);
+        return {} as Result;
+      } else if (t === "plaid" && body.publicToken) {
+        // Plaid step 2: the public token from Link becomes the access token; the keys leave pending for the secret
+        const k = conns[p]?.pending;
+        if (!k?.clientId || !k.secret || !k.env) return err("Start again: enter the Plaid keys first");
+        const d = yield* plaid({ clientId: k.clientId, secret: k.secret, env: k.env }, "/item/public_token/exchange", { public_token: str(body.publicToken) });
+        const c = conns[p]!;
+        delete c.pending;
+        delete c.linkToken;
+        Object.assign(c, { secret: { clientId: k.clientId, secret: k.secret, env: k.env, accessToken: str(d.access_token) }, lastError: null, needsYou: null });
+      } else if (t === "plaid") {
+        // Plaid step 1: the keys buy a Link token the browser opens Plaid Link with; the keys wait as pending
+        const f = { clientId: field("clientId"), secret: field("secret"), env: field("env") };
+        if (!f.clientId || !f.secret) return err("Client ID and secret are required");
+        if (!PLAID_ENVS.has(f.env)) return err("Environment must be sandbox or production");
+        const d = yield* plaid(f, "/link/token/create", {
+          user: { client_user_id: "openbooks" },
+          client_name: "OpenBooks",
+          products: ["transactions"],
+          country_codes: ["US", "CA", "GB", "IE", "FR", "ES", "NL", "DE"],
+          language: "en",
+          transactions: { days_requested: 730 },
+        });
+        conns[p] = { ...conns[p], pending: f, linkToken: str(d.link_token) };
+        yield* save(e, conns);
+        return {} as Result;
+      } else {
+        // any israeli-bank-scrapers company: log in and sync first; nothing is saved unless that works
+        const creds: Record<string, string> = {};
+        for (const [k, v] of Object.entries(cr)) if ((typeof v === "string" || Number.isInteger(v)) && String(v).trim()) creds[k] = String(v).trim();
+        const dir = store.dir(e);
+        const file = inboxFile(p);
+        const startedAt = now();
+        const before = yield* Effect.promise(() => countInboxRows(dir, file));
+        const accounts = yield* scraperSync(dir, t, creds, file);
+        const after = yield* Effect.promise(() => countInboxRows(dir, file));
+        const endedAt = now();
+        const prevHist = Array.isArray(conns[p]?.history) ? conns[p]!.history! : [];
+        conns[p] = {
+          ...conns[p],
+          secret: creds,
+          accounts,
+          lastSync: endedAt,
+          lastError: null,
+          needsYou: null,
+          history: [{ startedAt, endedAt, ok: true, rowsAdded: Math.max(0, after - before) }, ...prevHist].slice(0, MAX_HISTORY),
+        };
+        yield* save(e, conns);
+        return {} as Result;
+      }
       yield* save(e, conns);
-      return {} as Result;
-    } else if (t === "onezero" && body.otpCode) {
-      // One Zero step 2
-      const pend = conns[p]?.pending;
-      if (!pend) return err("Start again: enter email, password and phone first");
-      const r = yield* scrape({ action: "verify", companyId: "oneZero", otpContext: pend.otpContext, otpCode: str(body.otpCode).trim() });
-      const c = conns[p]!;
-      delete c.pending;
-      Object.assign(c, {
-        secret: { email: pend.email!, password: pend.password!, otpLongTermToken: r.otpLongTermToken ?? "" },
-        lastError: null,
-        needsYou: null,
-      });
-    } else if (t === "onezero") {
-      // One Zero step 1: sends the SMS
-      const f = { email: field("email"), password: field("password"), phoneNumber: field("phoneNumber") };
-      if (!f.email || !f.password || !f.phoneNumber) return err("Email, password and phone number are all required");
-      let phone = f.phoneNumber.replace(/[\s().\-\u200e\u200f\u202a-\u202e]/g, "");
-      if (phone.startsWith("00")) phone = `+${phone.slice(2)}`;
-      else if (phone.startsWith("0")) phone = `+972${phone.slice(1)}`;
-      else if (/^972\d{8,9}$/.test(phone)) phone = `+${phone}`;
-      if (!/^\+\d{10,15}$/.test(phone)) return err("Enter a valid phone number with country code (e.g. +972 50 123 4567 or 050-123-4567)");
-      f.phoneNumber = phone;
-      const r = yield* scrape({ action: "trigger", companyId: "oneZero", phoneNumber: f.phoneNumber });
-      conns[p] = { ...conns[p], pending: { email: f.email, password: f.password, otpContext: r.otpContext ?? "" } };
-      yield* save(e, conns);
-      return {} as Result;
-    } else if (t === "plaid" && body.publicToken) {
-      // Plaid step 2: the public token from Link becomes the access token; the keys leave pending for the secret
-      const k = conns[p]?.pending;
-      if (!k?.clientId || !k.secret || !k.env) return err("Start again: enter the Plaid keys first");
-      const d = yield* plaid({ clientId: k.clientId, secret: k.secret, env: k.env }, "/item/public_token/exchange", { public_token: str(body.publicToken) });
-      const c = conns[p]!;
-      delete c.pending;
-      delete c.linkToken;
-      Object.assign(c, { secret: { clientId: k.clientId, secret: k.secret, env: k.env, accessToken: str(d.access_token) }, lastError: null, needsYou: null });
-    } else if (t === "plaid") {
-      // Plaid step 1: the keys buy a Link token the browser opens Plaid Link with; the keys wait as pending
-      const f = { clientId: field("clientId"), secret: field("secret"), env: field("env") };
-      if (!f.clientId || !f.secret) return err("Client ID and secret are required");
-      if (!PLAID_ENVS.has(f.env)) return err("Environment must be sandbox or production");
-      const d = yield* plaid(f, "/link/token/create", {
-        user: { client_user_id: "openbooks" },
-        client_name: "OpenBooks",
-        products: ["transactions"],
-        country_codes: ["US", "CA", "GB", "IE", "FR", "ES", "NL", "DE"],
-        language: "en",
-        transactions: { days_requested: 730 },
-      });
-      conns[p] = { ...conns[p], pending: f, linkToken: str(d.link_token) };
-      yield* save(e, conns);
-      return {} as Result;
-    } else {
-      // any israeli-bank-scrapers company: log in and sync first; nothing is saved unless that works
-      const creds: Record<string, string> = {};
-      for (const [k, v] of Object.entries(cr)) if ((typeof v === "string" || Number.isInteger(v)) && String(v).trim()) creds[k] = String(v).trim();
-      const dir = store.dir(e);
-      const file = inboxFile(p);
-      const startedAt = now();
-      const before = yield* Effect.promise(() => countInboxRows(dir, file));
-      const accounts = yield* scraperSync(dir, t, creds, file);
-      const after = yield* Effect.promise(() => countInboxRows(dir, file));
-      const endedAt = now();
-      const prevHist = Array.isArray(conns[p]?.history) ? conns[p]!.history! : [];
-      conns[p] = {
-        ...conns[p],
-        secret: creds,
-        accounts,
-        lastSync: endedAt,
-        lastError: null,
-        needsYou: null,
-        history: [{ startedAt, endedAt, ok: true, rowsAdded: Math.max(0, after - before) }, ...prevHist].slice(0, MAX_HISTORY),
-      };
-      yield* save(e, conns);
-      return {} as Result;
-    }
-    yield* save(e, conns);
-    const x = yield* syncOne(e, conns, p); // first sync right away
-    return x ? err(x) : ({} as Result);
-  }).pipe(Effect.catchTag("ConnectorError", (x) => Effect.succeed(err(x.message))));
+      const x = yield* syncOne(e, conns, p); // first sync right away
+      return x ? err(x) : ({} as Result);
+    }).pipe(Effect.catchTag("ConnectorError", (x) => Effect.succeed(err(x.message)))),
+  );
 
 /** The bank sends the browser back here with ?code&state (or ?error): the session is created and the first sync runs. */
 export const enableBankingCallback = (e: string, body: Body) =>
-  Effect.gen(function* () {
-    const state = str(body.state);
-    const key = ebStateKey(state);
-    const conns = yield* load(e);
-    const pend = key ? conns[key]?.pending : undefined;
-    if (!key || !pend?.state || !pend.appId || !pend.privateKey || !sameSecret(pend.state, state))
-      return err("This bank authorization isn't one OpenBooks started (or it was already used). Start the connection again.");
-    const c = conns[key]!;
-    delete c.pending;
-    delete c.authUrl;
-    if (!body.code) {
+  withEntityLock(
+    e,
+    Effect.gen(function* () {
+      const state = str(body.state);
+      const key = ebStateKey(state);
+      const conns = yield* load(e);
+      const pend = key ? conns[key]?.pending : undefined;
+      if (!key || !pend?.state || !pend.appId || !pend.privateKey || !sameSecret(pend.state, state))
+        return err("This bank authorization isn't one OpenBooks started (or it was already used). Start the connection again.");
+      const c = conns[key]!;
+      delete c.pending;
+      delete c.authUrl;
+      if (!body.code) {
+        yield* save(e, conns);
+        return err(`The bank authorization didn't complete: ${str(body.error_description || body.error || "no code").slice(0, 200)}`);
+      }
+      const s = yield* ebSession({ appId: pend.appId, privateKey: pend.privateKey }, str(body.code), pend.validUntil ?? "").pipe(
+        Effect.tapError(() => save(e, conns)), // the failed attempt must not keep the pending state
+      );
+      c.secret = {
+        appId: pend.appId,
+        privateKey: pend.privateKey,
+        bank: pend.bank ?? "",
+        country: pend.country ?? "",
+        sessionId: s.sessionId,
+        validUntil: s.validUntil,
+        accountsJson: JSON.stringify(s.accounts),
+      };
+      c.expiresAt = s.validUntil;
+      c.lastError = null;
+      c.needsYou = null;
       yield* save(e, conns);
-      return err(`The bank authorization didn't complete: ${str(body.error_description || body.error || "no code").slice(0, 200)}`);
-    }
-    const s = yield* ebSession({ appId: pend.appId, privateKey: pend.privateKey }, str(body.code), pend.validUntil ?? "").pipe(
-      Effect.tapError(() => save(e, conns)), // the failed attempt must not keep the pending state
-    );
-    c.secret = {
-      appId: pend.appId,
-      privateKey: pend.privateKey,
-      bank: pend.bank ?? "",
-      country: pend.country ?? "",
-      sessionId: s.sessionId,
-      validUntil: s.validUntil,
-      accountsJson: JSON.stringify(s.accounts),
-    };
-    c.expiresAt = s.validUntil;
-    c.lastError = null;
-    c.needsYou = null;
-    yield* save(e, conns);
-    const x = yield* syncOne(e, conns, key);
-    return x ? err(x) : ({} as Result);
-  }).pipe(Effect.catchTag("ConnectorError", (x) => Effect.succeed(err(x.message))));
+      const x = yield* syncOne(e, conns, key);
+      return x ? err(x) : ({} as Result);
+    }).pipe(Effect.catchTag("ConnectorError", (x) => Effect.succeed(err(x.message)))),
+  );
 
 const PATHS: Record<string, (e: string, body: Body) => Effect.Effect<Result, VaultError, ConnectionStore | ConnectionVault | Scraper>> = {
   "/api/connect": connect,

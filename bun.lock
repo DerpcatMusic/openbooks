@@ -96,7 +96,7 @@
         "@openbooks/core": "workspace:*",
         "@openbooks/schema": "workspace:*",
         "effect": "4.0.1",
-        "israeli-bank-scrapers": "^6.12.2",
+        "israeli-bank-scrapers": "^6.13.3",
         "puppeteer": "^24.40.0",
       },
     },
@@ -588,7 +588,7 @@
 
     "isexe": ["isexe@2.0.0", "", {}, "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw=="],
 
-    "israeli-bank-scrapers": ["israeli-bank-scrapers@6.12.2", "", { "dependencies": { "debug": "^4.3.2", "moment": "^2.22.2", "moment-timezone": "^0.5.37", "puppeteer": "^24.40.0" } }, "sha512-/37GD0nOQ2FqNSniOOKWKd92yk02qHZ9OFyjcwn9rBVCILkSE40KeZHxVmHQTOKDqBhpSY8iNx9YVKb+vdEExg=="],
+    "israeli-bank-scrapers": ["israeli-bank-scrapers@6.13.3", "", { "dependencies": { "debug": "^4.3.2", "moment": "^2.31.0", "moment-timezone": "^0.5.37", "puppeteer": "^24.40.0" } }, "sha512-Rbc21pzTimjXKsd+Rriuef151fLz/1Jua6qZ2ksVr8FSn66ATFEJCdM1a35B6qg4siOHMIQL2/srVT8boiC6YQ=="],
 
     "jiti": ["jiti@2.7.0", "", { "bin": { "jiti": "lib/jiti-cli.mjs" } }, "sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ=="],
 
@@ -813,6 +813,8 @@
     "zimmerframe": ["zimmerframe@1.1.5", "", {}, "sha512-msJxIvYDYcoNL+PJsu+7qmpDWsYmAxTY+2TNYXXF0hzBzBk0BMecOqDOG/EckUoKCuKwObfbugIl8QpqHDXeFA=="],
 
     "zod": ["zod@4.6.5", "", {}, "sha512-v5l/aFXZQeai4awLbOpSoHecE9UiMrnfx75tEXLjNonXVARxQ5mOeipTjROUchszUNCqnE+hqAMujRsRHsut2Q=="],
+
+    "@openbooks/server/israeli-bank-scrapers": ["israeli-bank-scrapers@6.12.2", "", { "dependencies": { "debug": "^4.3.2", "moment": "^2.22.2", "moment-timezone": "^0.5.37", "puppeteer": "^24.40.0" } }, "sha512-/37GD0nOQ2FqNSniOOKWKd92yk02qHZ9OFyjcwn9rBVCILkSE40KeZHxVmHQTOKDqBhpSY8iNx9YVKb+vdEExg=="],
 
     "@openbooks/web/typescript": ["typescript@6.0.3", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw=="],
 

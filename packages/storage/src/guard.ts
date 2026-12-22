@@ -99,6 +99,7 @@ export type Change = { rules?: readonly RuleInput[]; overrides?: Record<string, 
 export const journalOf = (b: BooksView) => b.doc<JournalEntry[]>("journal", []).map((je) => ({ ...je, lines: je.lines ?? [] }));
 /** What besides rules/overrides/journal shapes the ledger: splits, the chart (archived accounts) and the entries start date. */
 export const extrasOf = (b: BooksView): LedgerExtras => ({
+  entity: b.entity,
   splits: b.doc<SplitsDoc>("splits", {}),
   coa: b.doc<Coa>("coa", {}),
   from: b.doc<BooksDoc>("books", {}).startDate,

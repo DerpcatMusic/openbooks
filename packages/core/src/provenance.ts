@@ -6,7 +6,21 @@
 //   -> FX Bridge (Wise P.../TRANSFER-... or IBKR Spot USD.ILS)
 //   -> Israeli Bank (One Zero / Hapoalim / Leumi / Mizrahi / Discount via MASAV / OB-... token)
 import type { TransferMatch, TransferRow } from "./transfers.ts";
-import { detectMergedTransfers, evidence, refOf, transferJourneys, type TransfersDoc } from "./transfers.ts";
+import { detectMergedTransfers, evidence, refOf, transferGap, transferJourneys, type TransfersDoc } from "./transfers.ts";
+
+const CURRENCY_DECIMALS: Readonly<Record<string, number>> = {
+  JPY: 0,
+  KRW: 0,
+  VND: 0,
+  CLP: 0,
+  ISK: 0,
+  KWD: 3,
+  BHD: 3,
+  OMR: 3,
+  JOD: 3,
+  TND: 3,
+};
+export const currencyScale = (currency: string): number => 10 ** (CURRENCY_DECIMALS[currency.toUpperCase()] ?? 2);
 
 export type ProvenanceConfidenceTier = 1 | 2 | 3;
 
@@ -56,6 +70,8 @@ export interface ProvenanceJourneySummary {
   landedAmount: number;
   totalImpliedLeakageInDest: number;
   retentionPct: number;
+  /** True when the FX rate for a cross-currency journey was unavailable, so leakage/retention could not be computed. */
+  missingFx?: boolean;
   minTier: ProvenanceConfidenceTier;
   maxTier: ProvenanceConfidenceTier;
   suggestedMemoToken: string;
@@ -131,11 +147,11 @@ function describeTierMatch(m: TransferMatch): { tier: ProvenanceConfidenceTier; 
   }
   if (m.evidence === 2) {
     if (oL?.partnerRef || iL?.partnerRef) return { tier: 2, matchedBy: `partnerRef:${oL?.partnerRef ?? iL?.partnerRef}` };
-    if (oL?.descriptor || iL?.descriptor) return { tier: 2, matchedBy: `descriptor:${oL?.descriptor ?? iL?.descriptor}` };
     if (oL?.ref || iL?.ref) return { tier: 2, matchedBy: `ref:${oL?.ref ?? iL?.ref}` };
     if (oL?.to) return { tier: 2, matchedBy: `exact_converted:${oL.to.amount}_${oL.to.currency}` };
     return { tier: 2, matchedBy: "reference_match" };
   }
+  if (m.evidence === 1 && (oL?.descriptor || iL?.descriptor)) return { tier: 1, matchedBy: `descriptor:${oL?.descriptor ?? iL?.descriptor}` };
   return { tier: 1, matchedBy: m.evidence === 1 ? "counterparty_window" : "amount_date_window" };
 }
 
@@ -175,9 +191,10 @@ export function traceCrossRailProvenance(
       if (!o || !i) continue;
       seenPairs.add(k);
       const conv = o.currency === i.currency ? Math.abs(o.amount) : (opt.convert?.(Math.abs(o.amount), o.currency, i.currency, o.date) ?? null);
-      const fee = conv !== null && conv > i.amount + 0.01 ? Math.round((conv - i.amount) * 100) / 100 : 0;
+      const scale = currencyScale(i.currency);
+      const fee = conv !== null && conv > i.amount + 1 / scale ? Math.round((conv - i.amount) * scale) / scale : 0;
       const diff = conv !== null && i.amount > 0 ? Math.abs(conv - i.amount) / i.amount : 0;
-      const gap = Math.round(Math.abs(Date.parse(`${i.date}T00:00:00Z`) - Date.parse(`${o.date}T00:00:00Z`)) / 86_400_000);
+      const gap = transferGap(o, i);
       confirmedMatches.push({ out: o, in: i, gap, diff, fee, evidence: evidence(o, i) });
     }
   }
@@ -191,9 +208,11 @@ export function traceCrossRailProvenance(
     const last = legs.at(-1)!.in;
     const originAmt = Math.abs(first.amount);
     const landedAmt = last.amount;
-    const expectedInDest = first.currency === last.currency ? originAmt : (opt.convert?.(originAmt, first.currency, last.currency, first.date) ?? landedAmt);
-    const totalLeak = Math.max(0, Math.round((expectedInDest - landedAmt) * 100) / 100);
-    const retentionPct = expectedInDest > 0 ? Math.min(100, Math.round((landedAmt / expectedInDest) * 10_000) / 100) : 100;
+    const expectedInDest = first.currency === last.currency ? originAmt : (opt.convert?.(originAmt, first.currency, last.currency, first.date) ?? null);
+    const missingFx = expectedInDest === null;
+    const destScale = currencyScale(last.currency);
+    const totalLeak = missingFx ? 0 : Math.max(0, Math.round((expectedInDest - landedAmt) * destScale) / destScale);
+    const retentionPct = missingFx ? 0 : expectedInDest > 0 ? Math.min(100, Math.round((landedAmt / expectedInDest) * 10_000) / 100) : 100;
 
     const legSummaries: ProvenanceLegSummary[] = legs.map((m) => {
       const { tier, matchedBy } = describeTierMatch(m);
@@ -222,7 +241,9 @@ export function traceCrossRailProvenance(
       buildProvenanceMemoToken(first.date, `${refOf(first)}->${refOf(last)}`);
 
     const batchItems = opt.batchItemsByPayoutRowRef?.get(refOf(first));
-    const allocations = batchItems?.length ? allocateHamiltonMinorUnits(batchItems, Math.round(landedAmt * 100), Math.round(totalLeak * 100)) : undefined;
+    const allocations = batchItems?.length
+      ? allocateHamiltonMinorUnits(batchItems, Math.round(landedAmt * destScale), Math.round(totalLeak * destScale))
+      : undefined;
 
     return {
       id: `journey-${idx + 1}-${first.id}`,
@@ -236,6 +257,7 @@ export function traceCrossRailProvenance(
       landedAmount: landedAmt,
       totalImpliedLeakageInDest: totalLeak,
       retentionPct,
+      ...(missingFx ? { missingFx: true } : {}),
       minTier,
       maxTier,
       suggestedMemoToken: existingToken,

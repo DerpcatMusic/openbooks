@@ -62,6 +62,8 @@ export interface BankDepositLike {
   id: string;
   date: string;
   amount: number;
+  /** Optional ISO currency code; when present, deposits only match settlements of the same currency. */
+  currency?: string;
   desc: string;
   memo?: string;
 }
@@ -137,7 +139,30 @@ export function settlementSplitLines(s: SettlementRow, cfg: SettlementPayerConfi
   return cleanSplit(lines);
 }
 
-const dayDiff = (a: string, b: string) => Math.abs(Math.round((Date.parse(a) - Date.parse(b)) / 864e5));
+const signedLag = (bankDate: string, settlementDate: string) =>
+  Math.round((Date.parse(`${bankDate}T00:00:00Z`) - Date.parse(`${settlementDate}T00:00:00Z`)) / 864e5);
+const dayDiff = (a: string, b: string) => Math.abs(signedLag(a, b));
+const inLagWindow = (bankDate: string, settlementDate: string, windowDays: number) => {
+  const lag = signedLag(bankDate, settlementDate);
+  return lag >= -1 && lag <= windowDays;
+};
+const sameCurrency = (t: BankDepositLike, s: SettlementRow) => !t.currency || t.currency.toUpperCase() === s.currency.toUpperCase();
+
+/** Earliest ISO date covered by a `rightsPeriod` string ("2026-Q1", "2026-03", "2026", "2026-02-15"), or null if unparseable. */
+function rightsPeriodStartDate(period: string): string | null {
+  const p = period.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(p)) return p;
+  const ym = /^(\d{4})-(\d{2})$/.exec(p);
+  if (ym) {
+    const m = Number(ym[2]);
+    return m >= 1 && m <= 12 ? `${ym[1]}-${ym[2]}-01` : null;
+  }
+  const q = /^(\d{4})-Q([1-4])$/i.exec(p);
+  if (q) return `${q[1]}-${String((Number(q[2]) - 1) * 3 + 1).padStart(2, "0")}-01`;
+  const yr = /^(\d{4})$/.exec(p);
+  if (yr) return `${yr[1]}-01-01`;
+  return null;
+}
 
 const sameSplit = (a: readonly SplitLine[] | undefined, b: readonly SplitLine[]) => {
   if (!a || a.length !== b.length) return false;
@@ -186,7 +211,8 @@ export function reconcileSettlements(
   const prepared = settlements.map((s) => {
     const expectedNet = r2(s.gross - Math.abs(s.fees) - Math.abs(s.refunds) - Math.abs(s.withholding));
     const variance = r2(expectedNet - s.net);
-    const beforeEffectiveDate = !!cfg.effectiveDate && s.date < cfg.effectiveDate;
+    const periodStart = s.rightsPeriod ? rightsPeriodStartDate(s.rightsPeriod) : null;
+    const beforeEffectiveDate = !!cfg.effectiveDate && (s.date < cfg.effectiveDate || (periodStart !== null && periodStart < cfg.effectiveDate));
     const lines = settlementSplitLines(s, cfg);
     const needsSplit = lines.length >= 2 && splitProblem(s.net, lines) === null;
     return { s, variance, beforeEffectiveDate, lines, needsSplit };
@@ -202,7 +228,7 @@ export function reconcileSettlements(
     const priorTxnId = existingTxnByExternalId.get(s.externalId);
     const priorTxn = priorTxnId ? txnById.get(priorTxnId) : undefined;
     if (!priorTxn || usedTxns.has(priorTxn.id)) continue;
-    if (Math.abs(remaining(priorTxn.amount, [{ amount: s.net }])) !== 0) continue;
+    if (!sameCurrency(priorTxn, s) || Math.abs(remaining(priorTxn.amount, [{ amount: s.net }])) !== 0) continue;
 
     usedTxns.add(priorTxn.id);
     const existing = existingSplits?.[priorTxn.id];
@@ -230,7 +256,7 @@ export function reconcileSettlements(
         if (usedTxns.has(t.id)) return false;
         const owner = ownerExternalIdByTxn.get(t.id);
         if (owner && owner !== s.externalId) return false;
-        return Math.abs(remaining(t.amount, [{ amount: s.net }])) === 0 && dayDiff(t.date, s.date) <= windowDays;
+        return sameCurrency(t, s) && Math.abs(remaining(t.amount, [{ amount: s.net }])) === 0 && inLagWindow(t.date, s.date, windowDays);
       })
       .sort((a, b) => {
         const am = `${a.desc} ${a.memo ?? ""}`.toLowerCase().includes(needle) ? 0 : 1;

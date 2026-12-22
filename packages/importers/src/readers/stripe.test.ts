@@ -244,19 +244,26 @@ describe("Stripe Balance Transactions reader (JSON + CSV)", () => {
 
     const matches = suggestTransfers(transferPool, []);
     expect(matches).toHaveLength(2);
-    expect(matches[0]).toMatchObject({
+    // Without a shared traceId/payoutId on the Mercury deposit, exact `link.to` (485.25 USD) scores Tier 2 (not fake self-matched Tier 3).
+    const mercMatch = matches.find((m) => m.in.id === "merc_dep_1");
+    expect(mercMatch).toMatchObject({
       in: { id: "merc_dep_1", amount: 485.25 },
-      evidence: 3,
+      evidence: 2,
       diff: 0,
       fee: 0,
     });
-    // Because `eta: "2026-11-15"` was populated on TransferLink, the 5-day settlement lag has gap === 0!
-    expect(matches[1]).toMatchObject({
+    // Because `eta: "2026-11-15"` and exact `link.to` (1820.50 ILS) were populated on TransferLink, the 5-day settlement lag has gap === 0 and Tier 2!
+    const ozMatch = matches.find((m) => m.in.id === "oz_dep_1");
+    expect(ozMatch).toMatchObject({
       in: { id: "oz_dep_1", amount: 1820.5 },
-      evidence: 3,
+      evidence: 2,
       gap: 0,
       diff: 0,
     });
+    // When the bank deposit DOES carry Stripe's payout ID, cross-leg matching genuinely promotes to Tier 3.
+    const withPayoutId = transferPool.map((x) => (x.id === "merc_dep_1" ? { ...x, memo: "COLUMN NA STRIPE PAYOUT po_mercury_99" } : x));
+    const traceMatches = suggestTransfers(withPayoutId, []);
+    expect(traceMatches.find((m) => m.in.id === "merc_dep_1")).toMatchObject({ evidence: 3, diff: 0, fee: 0 });
   });
 
   it("ingests Stripe Dashboard Balance Transaction CSV exports with identical UIDs to live API sync", () => {

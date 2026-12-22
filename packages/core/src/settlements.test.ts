@@ -117,4 +117,24 @@ describe("settlement-to-payout gross-to-net reconciliation", () => {
     expect(third.items[0]?.status).toBe("unmatched");
     expect(third.splitsPatch).toEqual({});
   });
+
+  it("enforces currency compatibility, directional lag window [s.date - 1, s.date + window], and rightsPeriod vs effectiveDate", () => {
+    const ilsDeposit = { id: "tx-ils", date: "2026-06-16", amount: 870, currency: "ILS", desc: "ASCAP Distribution" };
+    const usdDeposit = { id: "tx-usd", date: "2026-06-16", amount: 870, currency: "USD", desc: "ASCAP Distribution" };
+    const earlyDeposit = { id: "tx-early", date: "2026-06-12", amount: 870, currency: "USD", desc: "ASCAP Distribution" };
+    const skewDeposit = { id: "tx-skew", date: "2026-06-14", amount: 870, currency: "USD", desc: "ASCAP Distribution" };
+
+    // Currency mismatch never matches
+    expect(reconcileSettlements([royalty], [ilsDeposit], {}, cfg).items[0]?.status).toBe("unmatched");
+    // 3 days before settlement date is outside directional lag window [-1, +10]
+    expect(reconcileSettlements([royalty], [earlyDeposit], {}, cfg).items[0]?.status).toBe("unmatched");
+    // 1 day before settlement date is allowed (timezone skew)
+    expect(reconcileSettlements([royalty], [skewDeposit], {}, cfg).items[0]).toMatchObject({ status: "matched", bankTxnId: "tx-skew" });
+    // Exact currency match works; rightsPeriod "2026-Q1" predates effectiveDate "2026-03-01"
+    const q1Res = reconcileSettlements([royalty], [usdDeposit], {}, cfg);
+    expect(q1Res.items[0]).toMatchObject({ status: "matched", bankTxnId: "tx-usd", beforeEffectiveDate: true });
+    // rightsPeriod "2026-Q2" starts after effectiveDate "2026-03-01"
+    const q2Res = reconcileSettlements([{ ...royalty, externalId: "ASCAP-Q2", rightsPeriod: "2026-Q2" }], [usdDeposit], {}, cfg);
+    expect(q2Res.items[0]).toMatchObject({ status: "matched", beforeEffectiveDate: false });
+  });
 });

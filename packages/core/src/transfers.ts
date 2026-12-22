@@ -1,13 +1,9 @@
 // Transfer matching: money that left one of your accounts and arrived in another, in the same books or across them (the LLC paying its
-// owner's Israeli account). Modelled on autolink.ts: score every fitting (out, in) pair, then assign greedily one-to-one, strongest first.
-// Pure and deterministic. The confirmed and rejected pairs live in each entity's doc "transfers"; a rejected pair is never suggested again.
-//
-// A pair fits when: one row is money out and the other money in; they sit in different accounts (never two rows of one account); they are
-// dated within `window` days of each other; and the amounts agree: in one currency within `same` (fees aside, near exact), across currencies
-// within `tolerance` after converting at the rate of the day the money left (a missing rate = no match, never 1:1).
+// owner's Israeli account). Scores every fitting (out, in) pair, then solves exact Min-Cost Max-Cardinality Bipartite Matching (Hungarian
+// algorithm per connected component). Pure and deterministic. Confirmed and rejected pairs live in each entity's doc "transfers".
 import type { EntityMeta, TransferLink } from "@openbooks/schema";
 import { daysBetween } from "./accrual.ts";
-import { group, NOT_FLOW } from "./reports.ts";
+import { group, NOT_FLOW, TYPES } from "./reports.ts";
 
 export interface TransferRow {
   entity: string;
@@ -18,6 +14,7 @@ export interface TransferRow {
   account: string;
   desc: string;
   category: string;
+  source?: string | undefined;
   memo?: string | undefined;
   /** What the bank says about the other side (Mercury, Wise): exact converted amount, reference, counterparty. */
   link?: TransferLink | undefined;
@@ -33,7 +30,7 @@ export interface TransfersDoc {
   rejected?: TransferPair[];
 }
 export interface TransferOptions {
-  /** Days apart the two sides may be. Default 4 (DEFAULT_WINDOW); manual search uses SEARCH_WINDOW. */
+  /** Days past `max(out.date, eta)` the arrival may land. Default 4 (DEFAULT_WINDOW); manual search uses SEARCH_WINDOW. */
   window?: number;
   /** Cross-currency: how far the converted amount may be off, as a fraction. Default 0.03. */
   tolerance?: number;
@@ -42,22 +39,21 @@ export interface TransferOptions {
   /** `amount` in `from` as `to` on `date`; null = no rate. */
   convert?: (amount: number, from: string, to: string, date: string) => number | null;
   /**
-   * Rank every same-currency pair before any cross-currency one. A cross-currency amount difference mixes an FX spread with the
-   * fee, so the closer-looking pair is often the wrong one (Mercury USD → Wise USD → ILS: the direct Mercury → ILS match can look
-   * nearer than the real chain). Off by default, so the one-off transfer dialog keeps its old order.
+   * Rank every same-currency pair before any cross-currency one when strong evidence (< 2) is absent. A cross-currency amount difference
+   * mixes an FX spread with the fee, so the closer-looking pair is often the wrong one (Mercury USD → Wise USD → ILS).
    */
   preferSame?: boolean;
 }
 export interface TransferMatch {
   out: TransferRow;
   in: TransferRow;
-  /** Days between the sides (from the day the bank said it would land, when it said). */
+  /** Days outside the `[out.date, eta]` interval (max 1-day backward timezone skew). */
   gap: number;
   /** How far the amounts differ, as a fraction of the money in. */
   diff: number;
   /** Implied transfer / wire / FX fee in `in.currency` (converted outflow minus received inflow, clamped >= 0). */
   fee: number;
-  /** How the bank's own data backs the pair: 2 = exact converted amount or shared reference, 1 = names the other side, 0 = amounts only. */
+  /** How the bank's own data backs the pair: 3 = clearinghouse trace, 2 = exact converted amount or shared ref, 1 = descriptor/party, 0 = amounts only. */
   evidence: number;
 }
 
@@ -67,25 +63,28 @@ export const refOf = (r: Pick<TransferRow, "entity" | "id">) => `${r.entity}/${r
 const key = (p: TransferPair) => `${p.out}|${p.in}`;
 const shift = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
-/** How far apart the two amounts are (a fraction of the money in) + implied fee, or null when they can't be compared or don't fit. */
-function fit(o: TransferRow, i: TransferRow, opt: TransferOptions): { diff: number; fee: number } | null {
-  const want = i.amount;
-  if (!(want > 0)) return null;
-  // the bank said what arrives on the other side: compare with that, near exact, instead of with our own conversion
-  const told = o.link?.to?.currency === i.currency ? o.link.to.amount : null;
-  const got = told ?? sent(o, i, opt.convert);
-  if (got === null) return null;
-  const diff = Math.abs(got - want) / want;
-  const tol = told !== null || o.currency === i.currency ? (opt.same ?? 0.005) : (opt.tolerance ?? 0.03);
-  if (Math.abs(got - want) <= 0.01 || diff <= tol) {
-    return { diff, fee: impliedFee(o, i, opt.convert) };
-  }
-  return null;
+const validEtaOf = (o: Pick<TransferRow, "date" | "link">): string => {
+  const eta = o.link?.eta;
+  const ok = !!eta && !Number.isNaN(Date.parse(`${eta}T00:00:00Z`)) && new Date(`${eta}T00:00:00Z`).toISOString().startsWith(eta);
+  return ok && eta >= o.date ? eta : o.date;
+};
+
+/** Directional lag of `i` relative to `o`'s `[o.date, eta]` interval (0 inside `[o.date, eta]`). */
+export function transferGap(o: Pick<TransferRow, "date" | "link">, i: Pick<TransferRow, "date">): number {
+  const at = validEtaOf(o);
+  if (i.date < o.date) return daysBetween(i.date, o.date);
+  return i.date <= at ? 0 : daysBetween(at, i.date);
 }
 
 /** The money out of `o`, in `i`'s currency at the rate of the day it left; null = no rate. */
 const sent = (o: TransferRow, i: TransferRow, convert: TransferOptions["convert"]) =>
   o.currency === i.currency ? -o.amount : (convert?.(-o.amount, o.currency, i.currency, o.date) ?? null);
+
+/** Signed FX spread / fee in `i`'s currency: sent (converted on `o.date`) minus received; negative = FX gain. Null if no rate. */
+export function signedTransferDiff(o: TransferRow, i: TransferRow, convert?: TransferOptions["convert"]): number | null {
+  const got = sent(o, i, convert);
+  return got === null ? null : Math.round((got - i.amount) * 100) / 100;
+}
 
 /** What the move cost, in `i`'s currency: sent minus received (wire fee, FX spread against the BoI rate), never below 0. */
 export function impliedFee(o: TransferRow, i: TransferRow, convert?: TransferOptions["convert"]): number {
@@ -93,49 +92,112 @@ export function impliedFee(o: TransferRow, i: TransferRow, convert?: TransferOpt
   return got !== null && got > i.amount + 0.01 ? Math.round((got - i.amount) * 100) / 100 : 0;
 }
 
+/** How far apart the two amounts are (a fraction of the money in) + implied fee, or null when they can't be compared or don't fit. */
+function fit(o: TransferRow, i: TransferRow, opt: TransferOptions): { diff: number; fee: number } | null {
+  const want = i.amount;
+  if (!(want > 0)) return null;
+  const sameCur = o.currency === i.currency;
+  const told = o.link?.to?.currency === i.currency ? o.link.to.amount : null;
+  const got = told ?? sent(o, i, opt.convert);
+  if (got === null) return null;
+  const tol = told !== null || sameCur ? (opt.same ?? 0.005) : (opt.tolerance ?? 0.03);
+  let diff = Math.abs(got - want) / want;
+  let ok = Math.abs(got - want) <= 0.01 || diff <= tol;
+  if (sameCur && o.link?.fee && o.link.fee > 0) {
+    const netGot = Math.abs(o.amount) - Math.abs(o.link.fee);
+    const feeDiff = Math.abs(netGot - want) / want;
+    if (netGot > 0 && (Math.abs(netGot - want) <= 0.01 || feeDiff <= tol)) {
+      if (!ok || feeDiff < diff) diff = feeDiff;
+      ok = true;
+    }
+  }
+  return ok ? { diff, fee: impliedFee(o, i, opt.convert) } : null;
+}
+
 const norm = (x: string | undefined) =>
   (x ?? "")
     .toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim();
-/** The first word of an account name ("Wise USD" → "wise", "One Zero ••1234" → "one"), the bank it belongs to. */
-const bankWord = (account: string) => norm(account).split(" ")[0] ?? "";
+
+const rowHay = (r: Pick<TransferRow, "desc" | "memo">) => ` ${norm(`${r.desc} ${r.memo ?? ""}`)} `;
+
+/** Strictly directional token match: `fromVal` must match `toVal` or the OTHER row's haystack, never its own. */
+const crossMatch = (fromVal: string | undefined, toVal: string | undefined, toHay: string, minLen: number) => {
+  const nf = norm(fromVal);
+  if (nf.length < minLen) return false;
+  return norm(toVal) === nf || toHay.includes(` ${nf} `);
+};
+const pairMatch = (a: string | undefined, b: string | undefined, oHay: string, iHay: string, minLen = 6) =>
+  crossMatch(a, b, iHay, minLen) || crossMatch(b, a, oHay, minLen);
+
+const GENERIC_BANK_WORDS = new Set([
+  "bank",
+  "one",
+  "the",
+  "new",
+  "usd",
+  "ils",
+  "eur",
+  "gbp",
+  "card",
+  "credit",
+  "checking",
+  "savings",
+  "account",
+  "transfer",
+  "corp",
+  "inc",
+  "llc",
+  "ltd",
+]);
+
+/** Whether counterparty text `p` names `account` via a >=4-char meaningful first word or a specific multi-word prefix (e.g. "one zero"). */
+const namesBank = (p: string | undefined, account: string) => {
+  const np = ` ${norm(p)} `;
+  if (np.length <= 2) return false;
+  const words = norm(account).split(" ").filter(Boolean);
+  if (!words.length) return false;
+  const first = words[0]!;
+  if (words.length >= 2 && first.length >= 3 && words[1]!.length >= 3 && !/^\d+$/.test(words[1]!)) {
+    if (np.includes(` ${first} ${words[1]!} `)) return true;
+  }
+  return first.length >= 4 && !GENERIC_BANK_WORDS.has(first) && np.includes(` ${first} `);
+};
+
+const incompatibleCategories = (a: string, b: string) => {
+  const ga = group(a),
+    gb = group(b);
+  if (ga === "ask" || gb === "ask" || NOT_FLOW.has(ga) || NOT_FLOW.has(gb)) return false;
+  const pa = TYPES[ga],
+    pb = TYPES[gb];
+  if (!pa || !pb) return false;
+  return (pa === "revenue" || pa === "other") !== (pb === "revenue" || pb === "other");
+};
+
 /**
- * How strongly the rails' own data ties `o` to `i`:
- *   3 = cryptographic / clearinghouse trace match (`traceId` 15-digit NACHA ACH / Fedwire IMAD, SWIFT `uetr`, `payoutId`, or `transferId`)
- *   2 = exact converted amount, shared `ref` / `partnerRef`, or processor `descriptor` (e.g. Stripe Connect `"POLAR"`) + exact cents
- *   1 = counterparty names the receiving/sending institution
+ * How strongly the rails' own data ties `o` to `i` (strictly cross-row, never self-matching):
+ *   3 = cryptographic / clearinghouse trace match (`uetr`, `traceId`, `payoutId`, or `transferId`)
+ *   2 = exact converted amount (`link.to`) or shared `partnerRef` / `ref`
+ *   1 = platform `descriptor` match or counterparty names the other institution
  *   0 = amount & date window only
  */
 export function evidence(o: TransferRow, i: TransferRow): number {
-  const oHay = ` ${norm(`${o.desc} ${o.memo ?? ""}`)} `;
-  const iHay = ` ${norm(`${i.desc} ${i.memo ?? ""}`)} `;
-  const exactToken = (a: string | undefined, b: string | undefined, minLen = 6) => {
-    const na = norm(a);
-    if (na.length < minLen) return false;
-    return norm(b) === na || iHay.includes(` ${na} `) || oHay.includes(` ${na} `);
-  };
+  const oHay = rowHay(o);
+  const iHay = rowHay(i);
   if (
-    exactToken(o.link?.traceId, i.link?.traceId, 8) ||
-    exactToken(i.link?.traceId, o.link?.traceId, 8) ||
-    exactToken(o.link?.uetr, i.link?.uetr, 16) ||
-    exactToken(o.link?.payoutId, i.link?.payoutId, 6) ||
-    exactToken(o.link?.transferId, i.link?.transferId, 8)
+    pairMatch(o.link?.uetr, i.link?.uetr, oHay, iHay, 16) ||
+    pairMatch(o.link?.traceId, i.link?.traceId, oHay, iHay, 8) ||
+    pairMatch(o.link?.payoutId, i.link?.payoutId, oHay, iHay, 6) ||
+    pairMatch(o.link?.transferId, i.link?.transferId, oHay, iHay, 8)
   ) {
     return 3;
   }
   const to = o.link?.to;
   if (to && to.currency === i.currency && Math.abs(to.amount - i.amount) <= Math.max(0.01, 0.005 * i.amount)) return 2;
-  if (exactToken(o.link?.partnerRef, i.link?.partnerRef, 4) || exactToken(i.link?.partnerRef, o.link?.partnerRef, 4)) return 2;
-  const oDesc = norm(o.link?.descriptor);
-  if (oDesc.length >= 4 && (norm(i.link?.descriptor) === oDesc || iHay.includes(` ${oDesc} `))) return 2;
-  const ref = norm(o.link?.ref);
-  if (ref.length >= 4 && (norm(i.link?.ref) === ref || iHay.includes(` ${ref} `))) return 2;
-  const names = (p: string | undefined, account: string) => {
-    const w = bankWord(account);
-    return w.length >= 3 && ` ${norm(p)} `.includes(` ${w} `);
-  };
-  return names(o.link?.party, i.account) || names(i.link?.party, o.account) ? 1 : 0;
+  if (pairMatch(o.link?.partnerRef, i.link?.partnerRef, oHay, iHay, 4) || pairMatch(o.link?.ref, i.link?.ref, oHay, iHay, 4)) return 2;
+  if (pairMatch(o.link?.descriptor, i.link?.descriptor, oHay, iHay, 4)) return 1;
+  return namesBank(o.link?.party, i.account) || namesBank(i.link?.party, o.account) ? 1 : 0;
 }
 
 /** Rows that can be a side: a stored transaction (no split line, no journal), not in a pair already decided either way. */
@@ -144,7 +206,40 @@ function open(rows: readonly TransferRow[], decided: readonly TransfersDoc[]) {
   return rows.filter((r) => r.amount !== 0 && !r.id.includes("~") && !used.has(refOf(r)));
 }
 
-/** Every fitting (out, in) pair, best first: closest amount, then nearest date, then a side already filed as a movement, then ids. */
+const filedCount = (m: TransferMatch) =>
+  +!(NOT_FLOW.has(group(m.out.category)) || m.out.category === "ask") + +!(NOT_FLOW.has(group(m.in.category)) || m.in.category === "ask");
+
+const etaDistOf = (m: TransferMatch) => Math.abs(daysBetween(validEtaOf(m.out), m.in.date));
+
+/** Lexicographic edge priority tier: strong evidence (3 > 2) > preferSame > weak evidence (1 > 0). */
+const evRank = (m: TransferMatch, opt: TransferOptions) => {
+  const strong = m.evidence >= 3 ? 0 : m.evidence === 2 ? 1 : 2;
+  const cur = opt.preferSame && m.out.currency !== m.in.currency ? 1 : 0;
+  const weak = m.evidence === 1 ? 0 : 1;
+  return (strong * 2 + cur) * 2 + weak; // 0..11
+};
+
+const compareMatch = (a: TransferMatch, b: TransferMatch, opt: TransferOptions) =>
+  evRank(a, opt) - evRank(b, opt) ||
+  Math.round(a.diff * 1e4) - Math.round(b.diff * 1e4) ||
+  a.gap - b.gap ||
+  etaDistOf(a) - etaDistOf(b) ||
+  filedCount(a) - filedCount(b) ||
+  refOf(a.out).localeCompare(refOf(b.out)) ||
+  refOf(a.in).localeCompare(refOf(b.in));
+
+/** Pack match priority into a safe non-negative integer cost (<= 18,432,000). */
+const edgeCost = (m: TransferMatch, opt: TransferOptions) => {
+  const ev = evRank(m, opt); // 0..11
+  const diff = Math.min(999, Math.round(m.diff * 1e4)); // 0..999 (1 bps up to 9.99%)
+  const gap = Math.min(31, m.gap); // 0..31
+  const eta = Math.min(15, etaDistOf(m)); // 0..15
+  const filed = filedCount(m); // 0..2
+  return (((ev * 1000 + diff) * 32 + gap) * 16 + eta) * 3 + filed;
+};
+const MAX_EDGE_COST = 18_432_000;
+
+/** Every fitting (out, in) pair, best first, enforcing directional bounds, Wise exclusion, fee-adjusted fit, and category guard. */
 function pairs(outs: readonly TransferRow[], ins: readonly TransferRow[], decided: readonly TransfersDoc[], opt: TransferOptions) {
   const rejected = new Set(decided.flatMap((d) => (d.rejected ?? []).map(key)));
   const window = opt.window ?? DEFAULT_WINDOW;
@@ -161,52 +256,169 @@ function pairs(outs: readonly TransferRow[], ins: readonly TransferRow[], decide
     return lo;
   };
   for (const o of outs) {
-    // the bank's own estimate of when it lands (a Wise payout, a Mercury wire): measure the gap from that day, not the day it left
-    const eta = o.link?.eta,
-      valid = !!eta && !Number.isNaN(Date.parse(`${eta}T00:00:00Z`)) && new Date(`${eta}T00:00:00Z`).toISOString().startsWith(eta);
-    const at = valid && eta >= o.date ? eta : o.date,
-      last = shift(at, window);
-    for (let k = first(shift(o.date, -window)); k < byDate.length; k++) {
-      const i = byDate[k]!,
-        gap = Math.abs(daysBetween(at, i.date));
+    const at = validEtaOf(o);
+    const earliest = shift(o.date, -1); // max 1-day backward timezone skew
+    const last = shift(at, window);
+    const oHay = rowHay(o);
+    for (let k = first(earliest); k < byDate.length; k++) {
+      const i = byDate[k]!;
       if (i.date > last) break;
       if (o.entity === i.entity && o.account === i.account) continue;
+      const gap = transferGap(o, i);
       if (gap > window || rejected.has(key({ out: refOf(o), in: refOf(i) }))) continue;
+      // Wise emits its own FX conversions; never auto-guess cross-currency Wise-to-Wise pairs on the same entity without a shared transferId or exact link.to.
       const m = fit(o, i, opt);
-      if (m !== null) out.push({ out: o, in: i, gap, diff: m.diff, fee: m.fee, evidence: evidence(o, i) });
+      if (m === null) continue;
+      const ev = evidence(o, i);
+      if (o.source === "scraper:wise" && i.source === "scraper:wise" && o.entity === i.entity && o.currency !== i.currency && ev < 2) {
+        continue;
+      }
+      if (o.currency !== i.currency && ev < 2 && incompatibleCategories(o.category, i.category)) continue;
+      out.push({ out: o, in: i, gap, diff: m.diff, fee: m.fee, evidence: ev });
     }
   }
-  const filed = (m: TransferMatch) =>
-    +!(NOT_FLOW.has(group(m.out.category)) || m.out.category === "ask") + +!(NOT_FLOW.has(group(m.in.category)) || m.in.category === "ask");
-  const tier = (m: TransferMatch) => (opt.preferSame && m.out.currency !== m.in.currency ? 1 : 0);
-  return out.sort(
-    (a, b) =>
-      b.evidence - a.evidence ||
-      tier(a) - tier(b) ||
-      Math.round(a.diff * 1e4) - Math.round(b.diff * 1e4) ||
-      a.gap - b.gap ||
-      filed(a) - filed(b) ||
-      refOf(a.out).localeCompare(refOf(b.out)) ||
-      refOf(a.in).localeCompare(refOf(b.in)),
-  );
+  return out.sort((a, b) => compareMatch(a, b, opt));
 }
 
-/** Likely transfers among `rows` (every entity's), each row in at most one pair; decided rows and rejected pairs left out. */
+/** O(s^3) potential-based Hungarian algorithm on a square `s x s` non-negative cost matrix. Returns matched col per row. */
+function hungarian(costs: readonly number[][]): number[] {
+  const n = costs.length;
+  const u = new Float64Array(n + 1);
+  const v = new Float64Array(n + 1);
+  const p = new Int32Array(n + 1);
+  const way = new Int32Array(n + 1);
+  for (let i = 1; i <= n; i++) {
+    p[0] = i;
+    let j0 = 0;
+    const minv = new Float64Array(n + 1).fill(Infinity);
+    const used = new Uint8Array(n + 1);
+    do {
+      used[j0] = 1;
+      const i0 = p[j0]!;
+      let delta = Infinity;
+      let j1 = 0;
+      const row = costs[i0 - 1]!;
+      for (let j = 1; j <= n; j++) {
+        if (used[j]) continue;
+        const cur = row[j - 1]! - u[i0]! - v[j]!;
+        if (cur < minv[j]!) {
+          minv[j] = cur;
+          way[j] = j0;
+        }
+        if (minv[j]! < delta) {
+          delta = minv[j]!;
+          j1 = j;
+        }
+      }
+      for (let j = 0; j <= n; j++) {
+        if (used[j]) {
+          u[p[j]!] = u[p[j]!]! + delta;
+          v[j] = v[j]! - delta;
+        } else {
+          minv[j] = minv[j]! - delta;
+        }
+      }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do {
+      const j1 = way[j0]!;
+      p[j0] = p[j1]!;
+      j0 = j1;
+    } while (j0 !== 0);
+  }
+  const ans = new Array<number>(n).fill(-1);
+  for (let j = 1; j <= n; j++) if (p[j]! > 0) ans[p[j]! - 1] = j - 1;
+  return ans;
+}
+
+/** Likely transfers among `rows` (every entity's), matched via exact Min-Cost Max-Cardinality Bipartite Matching per component. */
 export function suggestTransfers(rows: readonly TransferRow[], decided: readonly TransfersDoc[], opt: TransferOptions = {}): TransferMatch[] {
   const rs = open(rows, decided);
-  const used = new Set<string>(),
-    out: TransferMatch[] = [];
-  for (const m of pairs(
+  const candidates = pairs(
     rs.filter((r) => r.amount < 0),
     rs.filter((r) => r.amount > 0),
     decided,
     opt,
-  )) {
-    if (used.has(refOf(m.out)) || used.has(refOf(m.in))) continue;
-    used.add(refOf(m.out)).add(refOf(m.in));
-    out.push(m);
+  );
+  if (!candidates.length) return [];
+
+  // Build bipartite adjacency keyed by refOf(out) / refOf(in) and solve each connected component independently.
+  const outEdges = new Map<string, Map<string, TransferMatch>>();
+  const inEdges = new Map<string, Set<string>>();
+  for (const m of candidates) {
+    const oRef = refOf(m.out),
+      iRef = refOf(m.in);
+    let oe = outEdges.get(oRef);
+    if (!oe) outEdges.set(oRef, (oe = new Map()));
+    oe.set(iRef, m);
+    let ie = inEdges.get(iRef);
+    if (!ie) inEdges.set(iRef, (ie = new Set()));
+    ie.add(oRef);
   }
-  return out.sort((a, b) => a.out.date.localeCompare(b.out.date) || refOf(a.out).localeCompare(refOf(b.out)));
+
+  const visitedOut = new Set<string>();
+  const visitedIn = new Set<string>();
+  const result: TransferMatch[] = [];
+
+  for (const startOut of outEdges.keys()) {
+    if (visitedOut.has(startOut)) continue;
+    const compOuts: string[] = [];
+    const compIns: string[] = [];
+    const stack: [boolean, string][] = [[true, startOut]];
+    visitedOut.add(startOut);
+    while (stack.length) {
+      const [isOut, node] = stack.pop()!;
+      if (isOut) {
+        compOuts.push(node);
+        for (const iRef of outEdges.get(node)!.keys()) {
+          if (!visitedIn.has(iRef)) {
+            visitedIn.add(iRef);
+            stack.push([false, iRef]);
+          }
+        }
+      } else {
+        compIns.push(node);
+        for (const oRef of inEdges.get(node)!) {
+          if (!visitedOut.has(oRef)) {
+            visitedOut.add(oRef);
+            stack.push([true, oRef]);
+          }
+        }
+      }
+    }
+
+    if (compOuts.length === 1 && compIns.length === 1) {
+      result.push(outEdges.get(compOuts[0]!)!.get(compIns[0]!)!);
+      continue;
+    }
+
+    compOuts.sort();
+    compIns.sort();
+    const L = compOuts.length;
+    const R = compIns.length;
+    const size = Math.max(L, R);
+    // Guarantee cardinality strictly beats any sum of edge costs while staying safely inside IEEE-754 exact integer range (<= 1e12).
+    const BIG = Math.min(1_000_000_000_000, (Math.min(L, R) + 1) * (MAX_EDGE_COST + 1));
+    const costs: number[][] = Array.from({ length: size }, (_, r) => {
+      if (r >= L) return new Array<number>(size).fill(0);
+      const oe = outEdges.get(compOuts[r]!)!;
+      return Array.from({ length: size }, (_, c) => {
+        if (c >= R) return BIG;
+        const m = oe.get(compIns[c]!);
+        return m ? edgeCost(m, opt) : BIG;
+      });
+    });
+    const assignment = hungarian(costs);
+    for (let r = 0; r < L; r++) {
+      const c = assignment[r]!;
+      if (c >= 0 && c < R) {
+        const m = outEdges.get(compOuts[r]!)!.get(compIns[c]!);
+        if (m) result.push(m);
+      }
+    }
+  }
+
+  return result.sort((a, b) => a.out.date.localeCompare(b.out.date) || refOf(a.out).localeCompare(refOf(b.out)));
 }
 
 /** Manual search: every possible other side of one row within SEARCH_WINDOW days (unless `window` says otherwise), best first. */

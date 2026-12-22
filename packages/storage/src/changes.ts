@@ -34,8 +34,8 @@ export const makeChanges = Effect.gen(function* () {
 
 export const ChangesLive = Layer.effect(Changes, makeChanges);
 
-/** Statement files, as books.py ingest picks them: `.pdf/.csv/.json`, case-insensitive. Dotfiles (`.<name>.tmp`, `.x.swp`) are not. */
-const statementFile = (name: string | null) => name === null || (!name.startsWith(".") && /\.(pdf|csv|json)$/i.test(name));
+/** Statement files, as books.py ingest picks them: `.pdf/.csv/.tsv/.json`, case-insensitive. Dotfiles (`.<name>.tmp`, `.x.swp`) are not. */
+const statementFile = (name: string | null) => name === null || (!name.startsWith(".") && /\.(pdf|csv|tsv|json)$/i.test(name));
 
 /**
  * One tick per burst of relevant changes in `dir` (created if missing). Watching the directory, not the files, is what

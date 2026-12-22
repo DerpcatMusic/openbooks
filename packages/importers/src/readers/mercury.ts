@@ -125,7 +125,7 @@ export function mercuryJson(file: File): { rows: StatementRow[]; checks: Stateme
   const names = new Map(accounts.map((a) => [need(a, "id"), need(a, "name") as string]));
   const rows: StatementRow[] = [];
   txns.forEach((t, i) => {
-    if (["cancelled", "failed", "reversed", "blocked"].includes(t.status as string)) return;
+    if (["pending", "cancelled", "failed", "reversed", "blocked"].includes(t.status as string)) return;
     const s = (k: string) => (t[k] as string | null | undefined) || "";
     const link = mercuryLink(t);
     const meta = extractMercuryMeta(t);
@@ -188,7 +188,7 @@ export function mercuryCsv(file: File): { rows: StatementRow[]; checks: Statemen
     // dict(zip(fieldnames, row)), missing cells = None (restval); later duplicate headers win
     const r = new Map<string, string | null>(names.map((h, i) => [h, cells[i] ?? null]));
     const get = (k: string) => (r.has(k) ? r.get(k)! : "");
-    if (["failed", "cancelled", "reversed", "blocked"].includes(get("Status")!.toLowerCase())) continue;
+    if (["pending", "failed", "cancelled", "reversed", "blocked"].includes(get("Status")!.toLowerCase())) continue;
     if (!r.has("Date (UTC)")) throw new Error("KeyError: 'Date (UTC)'");
     const ds = r.get("Date (UTC)")!; // None (short row) throws, as in Python
     const parts = ds.split(ds.includes("-") ? "-" : "/");
