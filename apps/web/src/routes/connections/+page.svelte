@@ -162,18 +162,7 @@
     if (V.status === "locked" && !(await ask())) return;
     movingKey = k;
     try {
-      const execMove = () => api.moveConnection({ from: c.entity, to, provider: c.provider });
-      try {
-        await execMove();
-      } catch (x) {
-        if (x instanceof ApiError && x.status === 423) {
-          toast(t("connections.moveNeedUnlock"));
-          if (!(await ask())) return;
-          await execMove();
-        } else {
-          throw x;
-        }
-      }
+      await api.moveConnection({ from: c.entity, to, provider: c.provider });
       const dest = entityById.get(to);
       toast(t("connections.moved", { name: bidi(providerName(c.provider)), flag: dest?.flag ?? "", entity: bidi(dest?.name ?? to) }));
       const nextTargets = { ...moveTarget };

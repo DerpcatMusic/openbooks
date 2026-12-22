@@ -35,6 +35,7 @@ import {
 import type { CustomerDoc, InvoiceDoc } from "@openbooks/country-il";
 import type { IrsTxn, NonmonetaryTxn5472, Part5472Treatment, RelatedParty5472 } from "@openbooks/country-us";
 import {
+  archiveSupersededMercurySnapshots,
   buildMercuryCategoryPlan,
   ConnectionStore,
   csvPreview,
@@ -52,6 +53,7 @@ import {
   read,
   status as connectorStatus,
   sync as syncConnector,
+  withEntityLock,
   type MercuryCategory,
   type MercuryJson,
 } from "@openbooks/importers";
@@ -873,64 +875,106 @@ export async function startServer(o: ServerOptions) {
       };
       const [first, second] = from < to ? [from, to] : [to, from];
       return syncLock.runSerialized(first, undefined, () =>
-        syncLock.runSerialized(second, undefined, async () => {
-          const fromRows = await run(ConnectionStore.use((s) => s.rows(from)));
-          const fromRow = Object.hasOwn(fromRows, provider) ? fromRows[provider] : undefined;
-          if (!fromRow) return json({ error: "connection not found" }, 400);
-          const toRows = await run(ConnectionStore.use((s) => s.rows(to)));
-          if (Object.hasOwn(toRows, provider)) return json({ error: "destination entity already has that connection" }, 409);
+        syncLock.runSerialized(second, undefined, () =>
+          run(
+            withEntityLock(
+              first,
+              withEntityLock(
+                second,
+                Effect.promise(async () => {
+                  const fromRows = await run(ConnectionStore.use((s) => s.rows(from)));
+                  const fromRow = Object.hasOwn(fromRows, provider) ? fromRows[provider] : undefined;
+                  if (!fromRow) return json({ error: "connection not found" }, 400);
+                  const toRows = await run(ConnectionStore.use((s) => s.rows(to)));
+                  if (Object.hasOwn(toRows, provider)) return json({ error: "destination entity already has that connection" }, 409);
 
-          const resealed = await vault((v) =>
-            Effect.gen(function* () {
-              const revealed = yield* v.reveal(from, provider, fromRow as Record<string, unknown>);
-              return yield* v.conceal(to, provider, revealed);
-            }).pipe(
-              Effect.map((row) => ({ ok: true as const, row })),
-              Effect.catchTag("VaultLocked", () => Effect.succeed({ ok: false as const, status: 423 as const })),
-              Effect.catchTag("Tampered", () => Effect.succeed({ ok: false as const, status: 500 as const })),
+                  const resealed = await vault((v) =>
+                    Effect.gen(function* () {
+                      const revealed = yield* v.reveal(from, provider, fromRow as Record<string, unknown>);
+                      return yield* v.conceal(to, provider, revealed);
+                    }).pipe(
+                      Effect.map((row) => ({ ok: true as const, row })),
+                      Effect.catchTag("VaultLocked", () => Effect.succeed({ ok: false as const, status: 423 as const })),
+                      Effect.catchTag("Tampered", () => Effect.succeed({ ok: false as const, status: 500 as const })),
+                    ),
+                  );
+                  if (!resealed.ok) {
+                    return resealed.status === 423
+                      ? json({ error: "vault locked", vaultLocked: true }, 423)
+                      : json({ error: "stored credentials could not be decrypted" }, 500);
+                  }
+
+                  const moved = await run(ConnectionStore.use((s) => s.moveRow(from, to, provider, resealed.row)));
+                  if (moved === "missing") return json({ error: "connection not found" }, 400);
+                  if (moved === "exists") return json({ error: "destination entity already has that connection" }, 409);
+
+                  let movedFile: string | null = null;
+                  let movedDst: string | null = null;
+                  const rawName = inboxFile(provider);
+                  const fileName = basename(rawName);
+                  if (fileName && fileName === rawName && fileName !== "." && fileName !== ".." && !fileName.includes("/") && !fileName.includes("\\")) {
+                    const fromInbox = resolve(join(home, from, "inbox"));
+                    const toInbox = resolve(join(home, to, "inbox"));
+                    const src = resolve(join(fromInbox, fileName));
+                    const dst = resolve(join(toInbox, fileName));
+                    if (src.startsWith(fromInbox + sep) && dst.startsWith(toInbox + sep) && existsSync(src) && lstatSync(src).isFile()) {
+                      let backup: string | null = null;
+                      try {
+                        mkdirSync(toInbox, { recursive: true });
+                        if (existsSync(dst)) {
+                          const archiveDir = resolve(join(home, to, "archive"));
+                          mkdirSync(archiveDir, { recursive: true });
+                          const candidate = resolve(join(archiveDir, `${Date.now()}-${fileName}`));
+                          if (candidate.startsWith(archiveDir + sep)) {
+                            moveFile(dst, candidate);
+                            backup = candidate;
+                          }
+                        }
+                        moveFile(src, dst);
+                        movedFile = fileName;
+                        movedDst = dst;
+                      } catch (moveErr) {
+                        if (backup && existsSync(backup) && !existsSync(dst)) {
+                          try {
+                            moveFile(backup, dst);
+                          } catch {
+                            /* best-effort restore */
+                          }
+                        }
+                        try {
+                          await run(ConnectionStore.use((s) => s.moveRow(to, from, provider, fromRow)));
+                        } catch {
+                          /* best-effort DB rollback */
+                        }
+                        return json({ error: `failed to move inbox file: ${String((moveErr as Error)?.message ?? moveErr)}` }, 500);
+                      }
+                    }
+                  }
+
+                  if (movedDst && (provider === "mercury" || provider.startsWith("mercury:"))) {
+                    try {
+                      const dump = JSON.parse(readFileSync(movedDst, "utf8")) as { transactions?: { id?: unknown }[] };
+                      const txnIds = new Set((dump.transactions ?? []).map((t) => (t && t.id != null ? String(t.id) : "")).filter(Boolean));
+                      await archiveSupersededMercurySnapshots(join(home, to), txnIds);
+                    } catch {
+                      /* non-fatal: ingest will still parse moved sync file */
+                    }
+                  }
+
+                  await books((bs) =>
+                    Effect.gen(function* () {
+                      yield* bs.ingest(from);
+                      yield* bs.ingest(to);
+                    }).pipe(Effect.provideService(Actor, "sync")),
+                  );
+                  await publish({ entity: from, topics: ["secrets", "statements", "txns"] });
+                  await publish({ entity: to, topics: ["secrets", "statements", "txns"] });
+                  return json({ ok: true, from, to, provider, movedFile });
+                }),
+              ),
             ),
-          );
-          if (!resealed.ok) {
-            return resealed.status === 423
-              ? json({ error: "vault locked", vaultLocked: true }, 423)
-              : json({ error: "stored credentials could not be decrypted" }, 500);
-          }
-
-          const moved = await run(ConnectionStore.use((s) => s.moveRow(from, to, provider, resealed.row)));
-          if (moved === "missing") return json({ error: "connection not found" }, 400);
-          if (moved === "exists") return json({ error: "destination entity already has that connection" }, 409);
-
-          let movedFile: string | null = null;
-          const rawName = inboxFile(provider);
-          const fileName = basename(rawName);
-          if (fileName && fileName === rawName && fileName !== "." && fileName !== ".." && !fileName.includes("/") && !fileName.includes("\\")) {
-            const fromInbox = resolve(join(home, from, "inbox"));
-            const toInbox = resolve(join(home, to, "inbox"));
-            const src = resolve(join(fromInbox, fileName));
-            const dst = resolve(join(toInbox, fileName));
-            if (src.startsWith(fromInbox + sep) && dst.startsWith(toInbox + sep) && existsSync(src) && lstatSync(src).isFile()) {
-              mkdirSync(toInbox, { recursive: true });
-              if (existsSync(dst)) {
-                const archiveDir = resolve(join(home, to, "archive"));
-                mkdirSync(archiveDir, { recursive: true });
-                const backup = resolve(join(archiveDir, `${Date.now()}-${fileName}`));
-                if (backup.startsWith(archiveDir + sep)) moveFile(dst, backup);
-              }
-              moveFile(src, dst);
-              movedFile = fileName;
-            }
-          }
-
-          await books((bs) =>
-            Effect.gen(function* () {
-              yield* bs.ingest(from);
-              yield* bs.ingest(to);
-            }).pipe(Effect.provideService(Actor, "sync")),
-          );
-          await publish({ entity: from, topics: ["secrets", "statements", "txns"] });
-          await publish({ entity: to, topics: ["secrets", "statements", "txns"] });
-          return json({ ok: true, from, to, provider, movedFile });
-        }),
+          ),
+        ),
       );
     }
     const e = await entity(q.get("e")),

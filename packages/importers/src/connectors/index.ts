@@ -331,21 +331,28 @@ export const mercurySync = (dir: string, token: string, file = "mercury-sync.jso
     const transactions = [...txns.values()].sort((x, y) => (at(x) < at(y) ? -1 : at(x) > at(y) ? 1 : 0));
     yield* writeInbox(dir, file, { source: `Mercury API sync ${now().slice(0, 10)}`, exportedAt: now(), accounts, categories, transactions });
     // older exports fully contained in the sync would double their reconciliation rows: archive them
-    yield* Effect.promise(async () => {
-      const inbox = path.join(dir, "inbox");
-      for (const f of await fs.readdir(inbox)) {
-        if (!/^mercury-.*\.json$/.test(f) || f.endsWith("-sync.json")) continue; // this or another Mercury connection's live sync
-        const old = await readJson(path.join(inbox, f));
-        const ts = old?.transactions;
-        if (!Array.isArray(ts) || !ts.every((t: Json) => t && "id" in t)) continue;
-        if (ts.every((t: Json) => txns.has(String(t.id)))) {
-          await fs.mkdir(path.join(dir, "archive"), { recursive: true });
-          await fs.rename(path.join(inbox, f), path.join(dir, "archive", f));
-        }
-      }
-    });
+    yield* Effect.promise(() => archiveSupersededMercurySnapshots(dir, new Set(txns.keys())));
     return accounts.map((a) => String(a.name));
   });
+
+/** Archive non-sync `mercury-*.json` snapshots whose transactions are fully contained in `txnIds`. */
+export async function archiveSupersededMercurySnapshots(dir: string, txnIds: ReadonlySet<string>): Promise<string[]> {
+  if (txnIds.size === 0) return [];
+  const inbox = path.join(dir, "inbox");
+  const archived: string[] = [];
+  for (const f of await fs.readdir(inbox).catch(() => [] as string[])) {
+    if (!/^mercury-.*\.json$/.test(f) || f.endsWith("-sync.json")) continue; // this or another Mercury connection's live sync
+    const old = await readJson(path.join(inbox, f));
+    const ts = old?.transactions;
+    if (!Array.isArray(ts) || !ts.every((t: Json) => t && "id" in t)) continue;
+    if (ts.every((t: Json) => txnIds.has(String(t.id)))) {
+      await fs.mkdir(path.join(dir, "archive"), { recursive: true });
+      await fs.rename(path.join(inbox, f), path.join(dir, "archive", f));
+      archived.push(f);
+    }
+  }
+  return archived;
+}
 
 // ---------- Plaid (US/CA/EU banks and cards, with the user's own Plaid keys) ----------
 // Connect is two steps, like One Zero: keys -> a Link token the browser opens Plaid Link with -> a public token we exchange
@@ -655,7 +662,7 @@ const err = (error: string): Result => ({ error });
 
 /** In-process per-entity mutex serializing connector load/save mutations across server routes, autosync, and MCP `bank_sync`. */
 const entityLocks = new Map<string, Promise<unknown>>();
-const withEntityLock = <A, E, R>(e: string, eff: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
+export const withEntityLock = <A, E, R>(e: string, eff: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
   Effect.suspend(() => {
     const prev = entityLocks.get(e) ?? Promise.resolve();
     let release!: () => void;

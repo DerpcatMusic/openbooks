@@ -497,9 +497,11 @@ describe("unified connections & move API", () => {
       });
       const srcFile = join(uHome, "ent-il", "inbox", "mercury-sync.json");
       const dstFile = join(uHome, "ent-us", "inbox", "mercury-sync.json");
+      const dstSnap = join(uHome, "ent-us", "inbox", "mercury-sync-snapshot.json");
       writeFileSync(srcFile, syncPayload);
-      // Seed an existing target file to verify archive backup behavior on collision
+      // Seed an existing target file and a superseded snapshot to verify archive behavior on move
       writeFileSync(dstFile, JSON.stringify({ accounts: [], transactions: [] }));
+      writeFileSync(dstSnap, syncPayload);
 
       us = await startTs(uHome);
       const up = (path: string, body: unknown) => http(us!.port, "POST", path, body);
@@ -569,11 +571,13 @@ describe("unified connections & move API", () => {
       expect((await up("/api/connections/move", { from: "ent-us", to: "ent-il", provider: "mercury" })).status).toBe(200);
       expect((await up("/api/connections/move", { from: "ent-il", to: "ent-us", provider: "mercury" })).status).toBe(200);
 
-      // Verify file moved and prior dst backed up to archive/
+      // Verify file moved, prior dst backed up, and superseded mercury-sync-snapshot.json archived
       expect(existsSync(srcFile)).toBe(false);
       expect(existsSync(dstFile)).toBe(true);
+      expect(existsSync(dstSnap)).toBe(false);
       const archiveFiles = readdirSync(join(uHome, "ent-us", "archive"));
       expect(archiveFiles.some((f) => f.endsWith("-mercury-sync.json"))).toBe(true);
+      expect(archiveFiles.includes("mercury-sync-snapshot.json")).toBe(true);
 
       // Verify txns moved out of ent-il and into ent-us
       const ilAfter = (await http(us.port, "GET", "/api/state?e=ent-il")).json() as { txns: { desc: string }[] };
