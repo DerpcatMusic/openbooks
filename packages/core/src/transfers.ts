@@ -259,7 +259,6 @@ function pairs(outs: readonly TransferRow[], ins: readonly TransferRow[], decide
     const at = validEtaOf(o);
     const earliest = shift(o.date, -1); // max 1-day backward timezone skew
     const last = shift(at, window);
-    const oHay = rowHay(o);
     for (let k = first(earliest); k < byDate.length; k++) {
       const i = byDate[k]!;
       if (i.date > last) break;
@@ -326,7 +325,7 @@ function hungarian(costs: readonly number[][]): number[] {
       j0 = j1;
     } while (j0 !== 0);
   }
-  const ans = new Array<number>(n).fill(-1);
+  const ans = Array.from({ length: n }, () => -1);
   for (let j = 1; j <= n; j++) if (p[j]! > 0) ans[p[j]! - 1] = j - 1;
   return ans;
 }
@@ -400,7 +399,7 @@ export function suggestTransfers(rows: readonly TransferRow[], decided: readonly
     // Guarantee cardinality strictly beats any sum of edge costs while staying safely inside IEEE-754 exact integer range (<= 1e12).
     const BIG = Math.min(1_000_000_000_000, (Math.min(L, R) + 1) * (MAX_EDGE_COST + 1));
     const costs: number[][] = Array.from({ length: size }, (_, r) => {
-      if (r >= L) return new Array<number>(size).fill(0);
+      if (r >= L) return Array.from({ length: size }, () => 0);
       const oe = outEdges.get(compOuts[r]!)!;
       return Array.from({ length: size }, (_, c) => {
         if (c >= R) return BIG;

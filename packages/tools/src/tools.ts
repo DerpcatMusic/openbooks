@@ -105,6 +105,7 @@ import {
   usReturn,
   usTrack,
   validate5472,
+  type BillLike,
   type IrsTxn,
   type Part5472Treatment,
   type PartVIIAnswers,
@@ -966,7 +967,7 @@ type Bill = {
   vendor?: string | null;
   date?: string;
   due?: string | null;
-  lines?: { amount?: unknown }[];
+  lines?: readonly { amount?: number | string; account?: string }[];
   status?: string;
   payments?: { id: string; txn: string | null; amount: number; date: string }[];
   paidTxn?: string | null;
@@ -975,6 +976,16 @@ type Bill = {
 };
 const billTotal = (b: Bill) => coreBillTotal({ lines: b.lines ?? [] });
 const readBill = (b: Bill) => migrateBill({ ...b, date: b.date ?? "" });
+const toBillLike = (b: Bill): BillLike => {
+  const m = readBill(b);
+  return {
+    id: m.id,
+    vendor: m.vendor ?? null,
+    status: m.status,
+    lines: (m.lines ?? []).map((l) => ({ amount: l.amount ?? 0, account: l.account ?? "" })),
+    payments: m.payments,
+  };
+};
 const billPaid = (b: Bill) => paidOf(readBill(b).payments);
 const list_bills = readTool(
   "list_bills",
@@ -1242,7 +1253,7 @@ const runUsReturn = (e: Entity, y: number, type: string, txns: readonly Txn[], d
     const [taxus, vendors, bills] = [
       (yield* docOf<Record<string, UsInputs>>(e, "taxus", {}))[String(y)] ?? {},
       yield* docOf<Vendor1099[]>(e, "vendors", []),
-      yield* docOf<unknown[]>(e, "bills", []),
+      yield* docOf<Bill[]>(e, "bills", []),
     ];
     return {
       taxus,
@@ -1256,7 +1267,7 @@ const runUsReturn = (e: Entity, y: number, type: string, txns: readonly Txn[], d
         nonDeductible: ded.totals.nonDeductible,
         inputs: taxus,
         vendors,
-        bills: bills.map((b) => migrateBill(b as never)) as never,
+        bills: bills.map(toBillLike),
       }),
     };
   });
@@ -1768,12 +1779,12 @@ const prepare_1099s = readTool(
       const [profile, vendors, bills, ledger] = [
         yield* docOf<Record<string, string | undefined>>(e, "profile", {}),
         yield* docOf<Vendor1099[]>(e, "vendors", []),
-        yield* docOf<unknown[]>(e, "bills", []),
+        yield* docOf<Bill[]>(e, "bills", []),
         yield* yearTxns(e, a.year),
       ];
       const foreign = usTrack(pk.type) === "foreign-owned",
         threshold = (us.table(a.year) as UsTable).nec1099;
-      const rows = foreign ? [] : prepare1099s({ year: a.year, threshold, vendors, bills: bills.map((b) => migrateBill(b as never)) as never, txns: ledger });
+      const rows = foreign ? [] : prepare1099s({ year: a.year, threshold, vendors, bills: bills.map(toBillLike), txns: ledger });
       const payerMissing = [
         !(profile.legalName || profile.taxpayerName) && "name",
         !(profile.ein || profile.ssn) && "tax ID",
@@ -3243,7 +3254,7 @@ export const tools: readonly Tool[] = [
   capital_declaration_summary,
   zero_cpa_portal_playbook,
   trace_payout_lineage,
-  ...filingTools({ entityOf, ledgerOf, docOf, dedCtx, packFor, holdingsOf, home: homeOf, input, label } as never),
+  ...filingTools({ entityOf, ledgerOf, docOf, dedCtx, packFor, holdingsOf, home: homeOf, input, label }),
 ];
 export { UI_URI };
 export const toolByName = (name: string): Tool | undefined => tools.find((t) => t.name === name);

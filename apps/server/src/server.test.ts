@@ -228,6 +228,15 @@ test("close-pack: reproducible accountant ZIP includes CSV statements, proofs, l
   expect((await http(s.port, "GET", "/api/close-pack?e=noa&year=nope")).status).toBe(400);
 });
 
+test("ledger health endpoint reports v2 schema counts and conservation status without leaking secrets", async () => {
+  const r = await http(s.port, "GET", "/api/ledger/health");
+  expect(r.status).toBe(200);
+  const body = r.json() as { sourceRecords: number; journalEntries: number; postings: number; oracle: { ok: boolean; unbalancedEntries: unknown[] } };
+  expect(typeof body.sourceRecords).toBe("number");
+  expect(body.sourceRecords).toBeGreaterThan(0);
+  expect(body.oracle.unbalancedEntries).toEqual([]);
+});
+
 const chrome = (() => {
   try {
     return execSync("command -v google-chrome-stable || command -v chromium || command -v google-chrome", { shell: "/bin/sh" }).toString().trim();

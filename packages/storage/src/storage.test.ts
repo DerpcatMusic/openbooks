@@ -6,7 +6,8 @@ import { Effect, Layer } from "effect";
 import { afterAll, describe, expect, test } from "vite-plus/test";
 import { pyRound, pyStr } from "@openbooks/core";
 import type { StatementCheck, StatementRow } from "@openbooks/schema";
-import { Books, booksLayer, ChangesLive, openDb, type Read } from "./index.ts";
+import { Books, booksLayer, ChangesLive, ingest, openDb, RESERVED, RESERVED_DOC_WRITES, type Read } from "./index.ts";
+import { parseStatements } from "./parse.ts";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const tmps: string[] = [];
@@ -158,7 +159,250 @@ describe("books.db", () => {
       .all()
       .map((r) => r.name);
     expect(names).toEqual(expect.arrayContaining(["doc", "entity", "rule", "secret", "statement", "txn", "txn_date"]));
+    expect(names).toEqual(expect.arrayContaining(["source_record", "txn_aliases", "journal_entry", "posting", "sync_runs", "period_lock", "v2_rule"]));
+    expect(db.query<{ foreign_keys: number }, []>("pragma foreign_keys").get()!.foreign_keys).toBe(1);
+    expect(db.query<{ recursive_triggers: number }, []>("pragma recursive_triggers").get()!.recursive_triggers).toBe(1);
     db.close();
+  });
+
+  test("RESERVED keeps state.docs exclusions while RESERVED_DOC_WRITES also blocks filing receipts", () => {
+    expect([...RESERVED]).toEqual(["form", "profile", "overrides", "rules"]);
+    for (const k of RESERVED) expect(RESERVED_DOC_WRITES.has(k)).toBe(true);
+    expect(RESERVED_DOC_WRITES.has("filing_receipts")).toBe(true);
+    expect(RESERVED_DOC_WRITES.has("filing-receipts")).toBe(true);
+  });
+
+  test("parseStatements parses each PDF at most once even when siblingPdfPeriods is invoked (success and failure)", () => {
+    const readCalls = new Map<string, number>();
+    const getCalls = new Map<string, number>();
+    const files = ["a.json", "b.pdf", "bad.pdf"].map((name) => ({
+      name,
+      get: () => {
+        getCalls.set(name, (getCalls.get(name) ?? 0) + 1);
+        return { name, bytes: new Uint8Array() };
+      },
+    }));
+    const spyRead: Read = (file, ctx) => {
+      readCalls.set(file.name, (readCalls.get(file.name) ?? 0) + 1);
+      if (file.name === "a.json") {
+        const periods = ctx.siblingPdfPeriods();
+        expect(periods).toEqual([["2025-01-01", "2025-01-31"]]);
+        return { rows: [], checks: [], uidAmount: () => "" };
+      }
+      if (file.name === "bad.pdf") throw new Error("unreadable pdf");
+      return {
+        rows: [
+          {
+            date: "2025-01-10",
+            amount: -42.5,
+            desc: "PDF coffee",
+            source: "bank",
+            account: "Checking",
+            file: file.name,
+            page: 1,
+            key: "p1",
+          },
+        ],
+        checks: [{ file: file.name, label: "Checking", period: ["2025-01-01", "2025-01-31"], parsed: -42.5, total: -42.5, balance: true }],
+        uidAmount: (r) => String(r.amount),
+      };
+    };
+    const res = parseStatements(files, (n) => `sig:${n}`, "acme", spyRead, { meta: { name: "Acme", currency: "USD" }, profile: {}, csvProfiles: [] });
+    expect(res.txns).toHaveLength(1);
+    expect(res.stmts.map((s) => [s[1], s[4]])).toEqual([
+      ["a.json", 1],
+      ["b.pdf", 1],
+      ["bad.pdf", 0],
+    ]);
+    expect(readCalls.get("b.pdf")).toBe(1);
+    expect(getCalls.get("b.pdf")).toBe(1);
+    expect(readCalls.get("bad.pdf")).toBe(1);
+    expect(getCalls.get("bad.pdf")).toBe(1);
+  });
+
+  test("ingest updates txn incrementally (preserving unchanged rowids), syncs v2 source_record/txn_aliases/sync_runs, and locks closed rows", () => {
+    const home = mkdtempSync(join(tmpdir(), "ob-inc-ingest-"));
+    tmps.push(home);
+    const inbox = join(home, "co/inbox");
+    mkdirSync(inbox, { recursive: true });
+    const db = openDb(home);
+    db.query("insert into entity values ('co', ?)").run(JSON.stringify({ name: "Co", currency: "USD" }));
+
+    const rowRead: Read = (file) => {
+      const items = JSON.parse(new TextDecoder().decode(file.bytes)) as {
+        id: string;
+        date: string;
+        amount: number;
+        desc: string;
+        currency?: string;
+        externalId?: string;
+      }[];
+      const rows = items.map((x) => ({
+        date: x.date,
+        amount: x.amount,
+        desc: x.desc,
+        source: "bank",
+        account: "Checking",
+        file: file.name,
+        page: 1,
+        key: x.id,
+        ...(x.currency ? { currency: x.currency } : {}),
+        ...(x.externalId ? { externalId: x.externalId } : {}),
+      })) as unknown as StatementRow[];
+      return { rows, checks: [], uidAmount: () => "" };
+    };
+    const ctx = { meta: { name: "Co", currency: "USD" }, profile: {}, csvProfiles: [] };
+
+    writeFileSync(
+      join(inbox, "a.json"),
+      JSON.stringify([
+        { id: "r1", date: "2025-01-10", amount: -50, desc: "Closed row", externalId: "ext-r1" },
+        { id: "r2", date: "2025-02-10", amount: -25, desc: "Keep me" },
+        { id: "r3", date: "2025-02-11", amount: -10, desc: "Remove me" },
+      ]),
+    );
+    expect(ingest(db, inbox, "co", rowRead, ctx)).toBe(true);
+
+    const rowidsBefore = new Map(
+      db
+        .query<{ rowid: number; desc: string }, []>("select rowid, desc from txn where entity = 'co'")
+        .all()
+        .map((r) => [r.desc, r.rowid]),
+    );
+    expect(db.query<{ n: number }, []>("select count(*) as n from source_record where entity = 'co'").get()!.n).toBe(3);
+    // Each record binds both its legacy_v1_uid and its canonical fingerprint under source_kind='legacy_v1_uid'.
+    expect(
+      db
+        .query<{ n: number }, []>(
+          "select count(*) as n from txn_aliases a join txn t on t.entity = a.entity and t.id = a.alias_key where a.entity = 'co' and a.source_kind = 'legacy_v1_uid'",
+        )
+        .get()!.n,
+    ).toBe(3);
+    expect(
+      db.query<{ n: number }, []>("select count(distinct source_record_id) as n from txn_aliases where entity = 'co' and source_kind = 'legacy_v1_uid'").get()!
+        .n,
+    ).toBe(3);
+    expect(
+      db.query<{ provider: string; complete: number; rows_seen: number }, []>("select provider, complete, rows_seen from sync_runs where entity = 'co'").all(),
+    ).toEqual([{ provider: "inbox", complete: 1, rows_seen: 3 }]);
+    const r1Sr = db
+      .query<{ external_id: string | null; amount_minor: number; lifecycle: string }, []>(
+        "select external_id, amount_minor, lifecycle from source_record where desc = 'Closed row'",
+      )
+      .get()!;
+    expect(r1Sr).toEqual({ external_id: "ext-r1", amount_minor: -5000, lifecycle: "posted" });
+
+    // Re-ingest with closeDate covering r1 (bank attempts to change r1), r2 unchanged, r3 removed, r4 added.
+    writeFileSync(
+      join(inbox, "a.json"),
+      JSON.stringify([
+        { id: "r1", date: "2025-01-10", amount: -99, desc: "Closed row", externalId: "ext-r1" },
+        { id: "r2", date: "2025-02-10", amount: -25, desc: "Keep me" },
+        { id: "r4", date: "2025-02-12", amount: 120.5, desc: "Added row", currency: "ils" as string },
+      ]),
+    );
+    expect(ingest(db, inbox, "co", rowRead, ctx, { close: "2025-01-31" })).toBe(true);
+
+    const rowidsAfter = new Map(
+      db
+        .query<{ rowid: number; desc: string }, []>("select rowid, desc from txn where entity = 'co'")
+        .all()
+        .map((r) => [r.desc, r.rowid]),
+    );
+    expect([...rowidsAfter.keys()].sort()).toEqual(["Added row", "Closed row", "Keep me"]);
+    expect(rowidsAfter.get("Closed row")).toBe(rowidsBefore.get("Closed row"));
+    expect(rowidsAfter.get("Keep me")).toBe(rowidsBefore.get("Keep me"));
+
+    const r1After = db
+      .query<{ amount_minor: number; lifecycle: string; currency: string }, []>(
+        "select amount_minor, lifecycle, currency from source_record where desc = 'Closed row'",
+      )
+      .get()!;
+    expect(r1After).toEqual({ amount_minor: -5000, lifecycle: "closed", currency: "USD" });
+    const r3After = db.query<{ lifecycle: string }, []>("select lifecycle from source_record where desc = 'Remove me'").get()!;
+    expect(r3After.lifecycle).toBe("void");
+    const r4After = db
+      .query<{ amount_minor: number; lifecycle: string; currency: string }, []>(
+        "select amount_minor, lifecycle, currency from source_record where desc = 'Added row'",
+      )
+      .get()!;
+    expect(r4After).toEqual({ amount_minor: 12050, lifecycle: "posted", currency: "ILS" });
+    expect(
+      db
+        .query<{ provider: string; complete: number; rows_seen: number }, []>(
+          "select provider, complete, rows_seen from sync_runs where entity = 'co' order by rowid",
+        )
+        .all(),
+    ).toEqual([
+      { provider: "inbox", complete: 1, rows_seen: 3 },
+      { provider: "inbox", complete: 1, rows_seen: 3 },
+    ]);
+    db.close();
+  });
+
+  test("ingest preserves same-day duplicate transactions as distinct source_records and passes v2 oracle", async () => {
+    const home = mkdtempSync(join(tmpdir(), "ob-same-day-dup-"));
+    tmps.push(home);
+    const db = openDb(home);
+    const meta = { name: "Dup Co", currency: "USD" };
+    db.query("insert into entity values (?, ?)").run("dup", JSON.stringify(meta));
+    const inbox = join(home, "dup", "inbox");
+    mkdirSync(inbox, { recursive: true });
+    writeFileSync(
+      join(inbox, "feed.json"),
+      JSON.stringify([
+        { key: "k1", date: "2025-03-01", amount: -5, desc: "Coffee Shop" },
+        { key: "k2", date: "2025-03-01", amount: -5, desc: "Coffee Shop" },
+      ]),
+    );
+    const dupRead: Read = (file) => {
+      const items = JSON.parse(Buffer.from(file.bytes).toString("utf8")) as { key: string; date: string; amount: number; desc: string }[];
+      return {
+        rows: items.map((it) => ({
+          date: it.date,
+          amount: it.amount,
+          account: "Checking",
+          desc: it.desc,
+          source: "bank",
+          file: file.name,
+          page: 1,
+          key: it.key,
+        })),
+        checks: [],
+        uidAmount: (r) => pyStr(r.amount),
+      };
+    };
+    expect(ingest(db, inbox, "dup", dupRead, { meta, profile: {}, csvProfiles: [] })).toBe(true);
+    expect(db.query<{ n: number }, []>("select count(*) as n from txn where entity = 'dup'").get()!.n).toBe(2);
+    expect(db.query<{ n: number }, []>("select count(*) as n from source_record where entity = 'dup'").get()!.n).toBe(2);
+    const { migrateV1ToV2, verifyV1VsV2Oracle } = await import("./migrate-v1-to-v2.ts");
+    const mig = migrateV1ToV2(db);
+    expect(mig.journalEntries).toBe(2);
+    const oracle = verifyV1VsV2Oracle(db);
+    expect(oracle.ok).toBe(true);
+    expect(oracle.accountDiffs).toEqual([]);
+    db.close();
+  });
+
+  test("Books.migrateV2 and Books.v2Health return accurate counts and oracle.ok === true", async () => {
+    const home = books();
+    const res = await run(
+      home,
+      Effect.gen(function* () {
+        const b = yield* Books;
+        yield* b.ledger("acme");
+        yield* b.ledger("noa");
+        const report = yield* b.migrateV2();
+        const health = yield* b.v2Health();
+        return { report, health };
+      }),
+    );
+    expect(res.health.oracle.ok).toBe(true);
+    expect(res.health.oracle.accountDiffs).toEqual([]);
+    expect(res.health.sourceRecords).toBe(res.report.sourceRecords);
+    expect(res.health.sourceRecords).toBeGreaterThan(0);
+    expect(res.health.journalEntries).toBe(res.report.journalEntries);
+    expect(res.health.postings).toBe(res.report.postings);
   });
 });
 

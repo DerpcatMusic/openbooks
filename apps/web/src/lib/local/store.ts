@@ -11,7 +11,8 @@ import { KINDS, parseStatements } from "@openbooks/storage/parse";
 import { taxTables } from "@openbooks/storage/taxtables";
 import type { State } from "../api.ts";
 
-export const RESERVED = new Set(["form", "profile", "overrides"]);
+/** Mirrors packages/storage/src/state.ts RESERVED (cannot import @openbooks/storage root here because it pulls in bun:sqlite / node:fs). */
+export const RESERVED = new Set(["form", "profile", "overrides", "rules"]);
 export class Bad extends Error {
   constructor(
     message: string,

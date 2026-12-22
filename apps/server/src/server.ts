@@ -19,6 +19,8 @@ import {
   type Coa,
   type PayrollRun,
 } from "@openbooks/core";
+import type { CustomerDoc, InvoiceDoc } from "@openbooks/country-il";
+import type { IrsTxn, NonmonetaryTxn5472, RelatedParty5472 } from "@openbooks/country-us";
 import {
   ConnectionStore,
   csvPreview,
@@ -41,7 +43,7 @@ import {
   type SplitsDoc,
   type StatementCheck,
 } from "@openbooks/schema";
-import { Actor } from "@openbooks/storage";
+import { Actor, KINDS, RESERVED_DOC_WRITES } from "@openbooks/storage";
 import {
   ask,
   combinedFlow,
@@ -67,7 +69,7 @@ import {
 import { Cause, Effect, Exit, Fiber, type Layer, ManagedRuntime, Stream } from "effect";
 import { createAutoSync, parseAutoSyncConfig, SyncLock, type AutoSyncOverride, type SyncCandidate } from "./autosync.ts";
 import { buildZeroCpaAuditBundle, type ZeroCpaEntityInput } from "./bundle.ts";
-import { createCryptoService } from "./crypto.ts";
+import { createCryptoService } from "./wallets.ts";
 import {
   getPublicFaxConfig,
   listFaxReceipts,
@@ -100,8 +102,6 @@ export interface ServerOptions {
 }
 
 type R = Services;
-const RESERVED = new Set(["form", "profile", "overrides", "rules", "filing_receipts", "filing-receipts"]);
-const KINDS = [".pdf", ".csv", ".tsv", ".json"];
 const enc = new TextEncoder();
 const ext = (f: string) => (f.includes(".") ? f.slice(f.lastIndexOf(".")).toLowerCase() : "");
 const json = (obj: unknown, status = 200, extraHeaders?: Record<string, string>) =>
@@ -112,6 +112,10 @@ const docArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 const asJur = (v: unknown) => (v === "il" || v === "us" || v === "treaty" ? v : undefined);
 const trimmedStr = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 
+const zipResponse = (bytes: Uint8Array, filename: string, extraHeaders?: Record<string, string>) =>
+  new Response(new Uint8Array(bytes), {
+    headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${filename}"`, ...extraHeaders },
+  });
 /** Thrown inside handlers to answer with a JSON error (books.py send_json(..., code)). */
 class Reply {
   constructor(
@@ -216,9 +220,7 @@ export async function startServer(o: ServerOptions) {
   };
   const state = async (e: string, extraHeaders?: Record<string, string>) => {
     const s = await books((b) => b.state(e));
-    const res = json({ ...s, txns: await run(withBase(s.txns, currencyOf(s.entity))), connections: await run(connectorStatus(e)) });
-    if (extraHeaders) for (const [k, v] of Object.entries(extraHeaders)) res.headers.set(k, v);
-    return res;
+    return json({ ...s, txns: await run(withBase(s.txns, currencyOf(s.entity))), connections: await run(connectorStatus(e)) }, 200, extraHeaders);
   };
   const entity = async (id: string | null) => {
     if (!id || !/^[a-z0-9-]+$/.test(id) || !(await books((b) => b.entities)).some((x) => x.id === id)) throw new Reply({ error: "unknown entity" }, 404);
@@ -430,6 +432,7 @@ export async function startServer(o: ServerOptions) {
       return json(await run(listLawSources({ primaryOnly: q.get("primary") === "1" || q.get("primary") === "true", ...(jur ? { jurisdiction: jur } : {}) })));
     }
     if (path === "/api/vault") return json({ status: await vault((v) => v.status) });
+    if (path === "/api/ledger/health") return json(await books((b) => b.v2Health()));
     if (path.startsWith("/api/fax/")) return faxApi(path, q, {}, true);
     if (path === "/api/assets") return json({ assets: await entityAssets(await entity(q.get("e"))) });
     if (path === "/api/ai/config") return json(publicAi(await run(loadAi)));
@@ -505,12 +508,12 @@ export async function startServer(o: ServerOptions) {
           profile: (item.st.profile ?? {}) as Record<string, unknown>,
           formOverrides: (item.st.form?.[year] ?? {}) as Record<string, string | null | undefined>,
           filingsSettings: readFilings(item.st.docs?.filings ?? null).settings,
-          invoices: docArray(item.st.docs?.invoices) as never,
-          customers: docArray(item.st.docs?.customers) as never,
+          invoices: docArray<InvoiceDoc>(item.st.docs?.invoices),
+          customers: docArray<CustomerDoc>(item.st.docs?.customers),
           form5472: {
-            manualEvents: docArray(f5472.manualEvents) as never,
-            relatedParties: docArray(f5472.relatedParties) as never,
-            nonmonetaryTransactions: docArray(f5472.nonmonetaryTransactions) as never,
+            manualEvents: docArray<IrsTxn>(f5472.manualEvents),
+            relatedParties: docArray<RelatedParty5472>(f5472.relatedParties),
+            nonmonetaryTransactions: docArray<NonmonetaryTxn5472>(f5472.nonmonetaryTransactions),
           },
           filingReceipts: docArray<FilingReceipt>(item.st.docs?.filing_receipts),
         };
@@ -526,13 +529,7 @@ export async function startServer(o: ServerOptions) {
         fxUsdToIls,
         generatedAt: q.get("generatedAt") || `${year + 1}-01-15T00:00:00.000Z`,
       });
-      return new Response(new Uint8Array(bundle.zip), {
-        headers: {
-          "Content-Type": "application/zip",
-          "Content-Disposition": `attachment; filename="${e}-zero-cpa-bundle-${year}.zip"`,
-          "X-Bundle-SHA256": bundle.sha256,
-        },
-      });
+      return zipResponse(bundle.zip, `${e}-zero-cpa-bundle-${year}.zip`, { "X-Bundle-SHA256": bundle.sha256 });
     }
     if (path === "/api/close-pack") {
       const e = await entity(q.get("e")),
@@ -589,9 +586,7 @@ export async function startServer(o: ServerOptions) {
         profile: st.profile ?? {},
         filingReceipts: docArray<FilingReceipt>(st.docs?.filing_receipts),
       });
-      return new Response(new Uint8Array(bytes), {
-        headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename="${e}-close-pack-${year}.zip"` },
-      });
+      return zipResponse(bytes, `${e}-close-pack-${year}.zip`);
     }
     if (path === "/api/pack") {
       const e = await entity(q.get("e"));
@@ -734,7 +729,7 @@ export async function startServer(o: ServerOptions) {
         break;
       }
       case "/api/doc":
-        if (typeof b.name !== "string" || !/^[a-z0-9-]+$/.test(b.name) || RESERVED.has(b.name)) return json({ error: "bad name" }, 400);
+        if (typeof b.name !== "string" || !/^[a-z0-9-]+$/.test(b.name) || RESERVED_DOC_WRITES.has(b.name)) return json({ error: "bad name" }, 400);
         await books((bs) => bs.putDoc(e, b.name as string, b.value ?? null));
         break;
       case "/api/assets": {

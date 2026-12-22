@@ -2,9 +2,12 @@
 import type { Database } from "bun:sqlite";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { currencyOf } from "@openbooks/core";
 import { pdftotext } from "@openbooks/importers";
 import { ls, pySorted, pySuffix } from "./db.ts";
 import { KINDS, parseStatements, type Read, type ReadContext, type StatementFile } from "./parse.ts";
+import { ensureV2Schema } from "./schema-v2.ts";
+import { finishSyncRun, normalizeCurrency, normalizeDesc, startSyncRun, upsertSourceRecord, v2ToMinor } from "./v2-repo.ts";
 
 export { KINDS, uid, type Read, type ReadContext, type StatementFile } from "./parse.ts";
 
@@ -45,9 +48,24 @@ export interface IngestOptions {
 }
 
 type Row = [string, string, string, number, string, string, string, string];
+const parseRowData = (data: string): Record<string, unknown> => {
+  try {
+    const parsed = JSON.parse(data) as unknown;
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
+  } catch {
+    return {};
+  }
+};
 const fileOf = (data: string) => {
-  const f = (JSON.parse(data) as { file?: unknown }).file;
+  const f = parseRowData(data).file;
   return typeof f === "string" ? f : "";
+};
+const extractExternalId = (parsed: Record<string, unknown>): string | null => {
+  for (const key of ["externalId", "external_id", "providerId"] as const) {
+    const v = parsed[key];
+    if (typeof v === "string" && v.length > 0) return v;
+  }
+  return null;
 };
 
 /**
@@ -69,6 +87,9 @@ export function ingest(db: Database, inbox: string, e: string, read: Read, ctx: 
     read,
     ctx,
   );
+  ensureV2Schema(db);
+  const entityCurrency = normalizeCurrency(currencyOf(ctx.meta));
+  const startedAt = new Date().toISOString();
   db.transaction(() => {
     const old = db
       .query<{ id: string; date: string; amount: number; account: string; desc: string; source: string; data: string }, [string]>(
@@ -103,12 +124,62 @@ export function ingest(db: Database, inbox: string, e: string, read: Read, ctx: 
       ...(blocked.added || blocked.removed || blocked.changed ? { blocked: { close: opts.close!, ...blocked } } : {}),
       ...(dropped.length ? { droppedSplits: dropped } : {}),
     });
-    db.query("delete from txn where entity = ?").run(e);
+    // Incremental v1 txn sync: unchanged rows retain their exact SQLite rowid (no table wipe).
+    const delTxn = db.query("delete from txn where entity = ? and id = ?"),
+      insTxn = db.query("insert into txn values (?, ?, ?, ?, ?, ?, ?, ?)"),
+      updTxn = db.query("update txn set date = ?, amount = ?, account = ?, desc = ?, source = ?, data = ? where entity = ? and id = ?");
+    for (const o of old) if (!kept.has(o.id)) delTxn.run(e, o.id);
+    for (const t of rows) {
+      const prev = was.get(t[1]);
+      if (!prev) insTxn.run(...t);
+      else if (prev.join("\u0000") !== t.join("\u0000")) updTxn.run(t[2], t[3], t[4], t[5], t[6], t[7], t[0], t[1]);
+    }
     db.query("delete from statement where entity = ?").run(e);
-    const it = db.query("insert into txn values (?, ?, ?, ?, ?, ?, ?, ?)"),
-      is = db.query("insert into statement values (?, ?, ?, ?, ?)");
-    for (const t of rows) it.run(...t);
+    const is = db.query("insert into statement values (?, ?, ?, ?, ?)");
     for (const s of stmts) is.run(...s);
+
+    // Incremental v2 source_record + txn_aliases sync bound to a completed sync_runs row.
+    const runId = startSyncRun(db, e, "inbox", startedAt);
+    const voidRemoved = db.query(
+      `update source_record set lifecycle = 'void', updated_at = ?
+       where id in (
+         select source_record_id from txn_aliases
+         where entity = ? and source_kind = 'legacy_v1_uid' and external_account_id = ? and alias_key = ?
+       ) and lifecycle not in ('closed', 'reconciled')`,
+    );
+    for (const o of old) {
+      if (!kept.has(o.id)) voidRemoved.run(startedAt, e, o.account, o.id);
+    }
+    const occCounts = new Map<string, number>();
+    for (const [, id, date, amount, account, desc, source, data] of rows) {
+      const prev = was.get(id);
+      if (prev && prev[4] !== account) voidRemoved.run(startedAt, e, prev[4], id);
+      const parsed = parseRowData(data);
+      const provider = source || "inbox";
+      const currency = normalizeCurrency(typeof parsed.currency === "string" && parsed.currency ? parsed.currency : entityCurrency);
+      const amountMinor = v2ToMinor(amount, currency);
+      const occKey = JSON.stringify([provider, account, date, amountMinor, normalizeDesc(desc)]);
+      const occurrence = occCounts.get(occKey) ?? 0;
+      occCounts.set(occKey, occurrence + 1);
+      upsertSourceRecord(db, {
+        entity: e,
+        provider,
+        sourceKind: "legacy_v1_uid",
+        externalAccountId: account,
+        externalId: extractExternalId(parsed),
+        aliases: [id],
+        lifecycle: closed(date) ? "closed" : "posted",
+        txnDate: date,
+        amountMinor,
+        currency,
+        desc,
+        memo: typeof parsed.memo === "string" ? parsed.memo : "",
+        occurrence,
+        rawJson: data,
+        now: startedAt,
+      });
+    }
+    finishSyncRun(db, runId, { complete: true, rowsSeen: rows.length, finishedAt: startedAt });
   }).immediate();
   return true;
 }

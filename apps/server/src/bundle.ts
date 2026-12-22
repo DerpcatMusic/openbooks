@@ -313,7 +313,7 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
     generated: { date: genDate, time: genTime },
     primaryId: deterministicPrimaryId15(`${input.primaryEntityId}|${vatId}|${taxYear}`),
     currency: ilEnt?.currency ?? "ILS",
-    docs: uniformDocs((ilEnt?.invoices ?? []) as never, ilEnt?.customers ?? []),
+    docs: uniformDocs(ilEnt?.invoices ?? [], ilEnt?.customers ?? []),
     rows: ilYearTxns.map((t) => ({
       id: t.id,
       date: t.date,

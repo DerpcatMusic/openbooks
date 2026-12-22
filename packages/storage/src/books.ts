@@ -12,6 +12,8 @@ import { closeDate as closeOf, docRefusal, issuedWrite, ledgerOf, ledgerRefusal,
 import { Changes, type Topic } from "./changes.ts";
 import { isEntityId, ls, migrate, openDb, pySorted } from "./db.ts";
 import { ingest, type IngestSummary, type Read } from "./ingest.ts";
+import { migrateV1ToV2, type MigrationReport, type OracleDiffReport, verifyV1VsV2Oracle } from "./migrate-v1-to-v2.ts";
+import { ensureV2Schema } from "./schema-v2.ts";
 import { assemble, RESERVED, statements, taxTables, type State } from "./state.ts";
 
 export class BadInput extends Data.TaggedError("BadInput")<{ message: string }> {}
@@ -54,6 +56,10 @@ export interface BooksApi {
   audit: (e: string, q?: AuditQuery) => Effect.Effect<AuditRow[], UnknownEntity>;
   /** Count a print of an issued invoice / receipt and return the count: 1 = the original, more = a copy. Drafts are not counted (0). */
   recordPrint: (e: string, id: string) => Effect.Effect<number, UnknownEntity | BadInput>;
+  /** Idempotently migrate v1 tables into SQLite v2 double-entry tables and return the migration report. */
+  migrateV2: () => Effect.Effect<MigrationReport>;
+  /** Run the independent v1-vs-v2 differential oracle alongside live v2 table counts. */
+  v2Health: () => Effect.Effect<{ oracle: OracleDiffReport; sourceRecords: number; journalEntries: number; postings: number }>;
 }
 
 export class Books extends Context.Service<Books, BooksApi>()("openbooks/Books") {}
@@ -73,6 +79,7 @@ export const makeBooks = (opts: BooksOptions) =>
     const changes = yield* Changes;
     const { home, read } = opts;
     const db = opts.db ?? openDb(home);
+    if (opts.db) ensureV2Schema(db);
     const publish = (entity: string | null, topics: Topic[], docs?: string[]) => changes.publish(docs ? { entity, topics, docs } : { entity, topics });
 
     /** books.py Entity(): the meta, migrating a JSON-era folder on first sight; undefined = unknown. */
@@ -331,6 +338,17 @@ export const makeBooks = (opts: BooksOptions) =>
           Effect.flatMap((n) => (n === null ? Effect.fail(new BadInput({ message: "no such document" })) : Effect.succeed(n))),
           Effect.tap((n) => (n ? publish(e, ["docs"], ["invoices"]) : Effect.void)),
         ),
+      migrateV2: () => Effect.sync(() => migrateV1ToV2(db)),
+      v2Health: () =>
+        Effect.sync(() => {
+          const count = (sql: string) => db.query<{ n: number }, []>(sql).get()!.n;
+          return {
+            oracle: verifyV1VsV2Oracle(db),
+            sourceRecords: count("select count(*) as n from source_record"),
+            journalEntries: count("select count(*) as n from journal_entry"),
+            postings: count("select count(*) as n from posting"),
+          };
+        }),
     });
   });
 

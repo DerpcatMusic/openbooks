@@ -3,6 +3,7 @@
 import { Database } from "bun:sqlite";
 import { closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { ensureV2Schema } from "./schema-v2.ts";
 
 export const SCHEMA = `
 create table if not exists entity (id text primary key, meta text not null);
@@ -31,6 +32,7 @@ export function openDb(home: string): Database {
   db.run("pragma foreign_keys=on");
   db.run("pragma recursive_triggers=on");
   db.run(SCHEMA);
+  ensureV2Schema(db);
   return db;
 }
 

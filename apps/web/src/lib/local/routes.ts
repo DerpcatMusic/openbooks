@@ -1,7 +1,7 @@
 // /api/* and /files/* answered from the browser's books (store.ts). Same paths, JSON and status codes as apps/server/src/server.ts.
 // Anything that needs a server or the network (bank sync, AI, the vault, ⌘K tools) answers 403 with a pointer to the installed app.
 import { isRuleInput } from "@openbooks/schema";
-import { Bad, type Local } from "./store.ts";
+import { Bad, RESERVED, type Local } from "./store.ts";
 
 export const NEEDS_APP = "Needs the installed OpenBooks app. This browser version keeps your books on this device only.";
 const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
@@ -149,7 +149,7 @@ async function dispatch(db: Local, method: string, u: URL, body: BodyInit | null
       await db.setMeta(e, Object.fromEntries(Object.entries(b).filter(([k]) => ["name", "short", "flag", "currency", "types"].includes(k))));
       break;
     case "/api/doc":
-      if (typeof b.name !== "string" || !/^[a-z0-9-]+$/.test(b.name) || ["form", "profile", "overrides"].includes(b.name)) throw new Bad("bad name");
+      if (typeof b.name !== "string" || !/^[a-z0-9-]+$/.test(b.name) || RESERVED.has(b.name) || b.name === "filing-receipts") throw new Bad("bad name");
       await db.putDoc(e, b.name, b.value ?? null);
       break;
     case "/api/year": {

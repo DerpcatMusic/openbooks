@@ -648,6 +648,64 @@ describe("3-layer identity, txn_aliases handoff, and sync_runs.complete guard", 
     });
     expect(voided.voidedIds).toEqual([gone.id]);
   });
+
+  test("upsertSourceRecord works cleanly both standalone and inside an outer db.transaction() with savepoint rollback", () => {
+    const db = makeMemDb();
+    const standalone = upsertSourceRecord(db, {
+      entity: "us",
+      provider: "mercury",
+      sourceKind: "api:mercury",
+      externalAccountId: "acct-1",
+      externalId: "ext-standalone",
+      lifecycle: "posted",
+      txnDate: "2026-04-01",
+      amountMinor: -1000,
+      currency: "USD",
+      desc: "Standalone",
+      rawJson: "{}",
+    });
+    expect(standalone.action).toBe("inserted");
+
+    db.transaction(() => {
+      const inner = upsertSourceRecord(db, {
+        entity: "us",
+        provider: "mercury",
+        sourceKind: "api:mercury",
+        externalAccountId: "acct-1",
+        externalId: "ext-inner",
+        lifecycle: "posted",
+        txnDate: "2026-04-02",
+        amountMinor: -2000,
+        currency: "USD",
+        desc: "Inner tx",
+        rawJson: "{}",
+      });
+      expect(inner.action).toBe("inserted");
+
+      // Failing nested upsert rolls back only its savepoint, leaving outer transaction intact.
+      expect(() =>
+        upsertSourceRecord(db, {
+          entity: "us",
+          provider: "mercury",
+          sourceKind: "api:mercury",
+          externalAccountId: "acct-1",
+          externalId: "ext-bad",
+          lifecycle: "posted",
+          txnDate: "2026-04-03",
+          amountMinor: Number.NaN,
+          currency: "USD",
+          desc: "Bad",
+          rawJson: "{}",
+        }),
+      ).toThrow();
+    }).immediate();
+
+    const extIds = db
+      .query<{ external_id: string }, []>("select external_id from source_record where entity = 'us' order by external_id")
+      .all()
+      .map((r) => r.external_id);
+    expect(extIds).toEqual(["ext-inner", "ext-standalone"]);
+  });
 });
 
 describe("migrateV1ToV2 (v1 ledger parity, frozen rules, cross-entity transfers, tags & coa)", () => {

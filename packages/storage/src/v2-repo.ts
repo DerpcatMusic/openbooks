@@ -29,6 +29,29 @@ const ZERO_DECIMAL_CURRENCIES = new Set([
 const THREE_DECIMAL_CURRENCIES = new Set(["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
 const EIGHT_DECIMAL_CURRENCIES = new Set(["BTC", "ETH"]);
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+let savepointSeq = 0;
+
+/** Run `fn` atomically: uses `BEGIN IMMEDIATE` when standalone, or a SQLite `SAVEPOINT` when already inside an outer transaction. */
+function inTx<T>(db: Database, fn: () => T): T {
+  if (!db.inTransaction) return db.transaction(fn).immediate();
+  const sp = `ob_sp_${++savepointSeq}`;
+  db.run(`savepoint ${sp}`);
+  try {
+    const out = fn();
+    if (db.inTransaction) db.run(`release savepoint ${sp}`);
+    return out;
+  } catch (err) {
+    if (db.inTransaction) {
+      try {
+        db.run(`rollback to savepoint ${sp}`);
+        db.run(`release savepoint ${sp}`);
+      } catch {
+        // Inner statement may already have rolled back the outer transaction; preserve root error.
+      }
+    }
+    throw err;
+  }
+}
 
 /** Normalize an ISO 4217 / crypto currency code. */
 export function normalizeCurrency(currency: string): string {
@@ -209,6 +232,9 @@ function resolveLifecycle(existing: ExistingSourceRow, incoming: SourceLifecycle
     return existing.lifecycle;
   }
   if (existing.lifecycle === "closed") return "closed";
+  if (incoming === "closed" && (existing.lifecycle === "posted" || existing.lifecycle === "amended" || existing.lifecycle === "reconciled")) {
+    return "closed";
+  }
   if (existing.lifecycle === "reconciled") return "reconciled";
   if (existing.lifecycle === "reversed") return "reversed";
   if (incoming === "reversed" && (existing.lifecycle === "posted" || existing.lifecycle === "amended")) {
@@ -266,50 +292,49 @@ export function upsertSourceRecord(db: Database, input: SourceRecordInput): Sour
   }
   pushLookup(input.sourceKind, fingerprint);
 
-  return db
-    .transaction((): SourceRecordResult => {
-      const insertAlias = db.query(
-        "insert or ignore into txn_aliases (entity, source_kind, external_account_id, alias_key, source_record_id, created_at) values (?, ?, ?, ?, ?, ?)",
-      );
+  return inTx(db, (): SourceRecordResult => {
+    const insertAlias = db.query(
+      "insert or ignore into txn_aliases (entity, source_kind, external_account_id, alias_key, source_record_id, created_at) values (?, ?, ?, ?, ?, ?)",
+    );
 
-      let existing: ExistingSourceRow | null = null;
-      let matchedBy: SourceRecordResult["matchedBy"] = "new";
+    let existing: ExistingSourceRow | null = null;
+    let matchedBy: SourceRecordResult["matchedBy"] = "new";
 
-      // Layer 1: exact provider external_id.
-      if (input.externalId !== undefined && input.externalId !== null && input.externalId !== "") {
-        existing = db
-          .query<ExistingSourceRow, [string, string, string, string]>(
-            `select ${SELECT_SOURCE_COLS} from source_record
+    // Layer 1: exact provider external_id.
+    if (input.externalId !== undefined && input.externalId !== null && input.externalId !== "") {
+      existing = db
+        .query<ExistingSourceRow, [string, string, string, string]>(
+          `select ${SELECT_SOURCE_COLS} from source_record
              where entity = ? and provider = ? and external_account_id = ? and external_id = ?`,
-          )
-          .get(input.entity, input.provider, input.externalAccountId, input.externalId);
-        if (existing) matchedBy = "external_id";
-      }
+        )
+        .get(input.entity, input.provider, input.externalAccountId, input.externalId);
+      if (existing) matchedBy = "external_id";
+    }
 
-      // Layer 2: exact txn_aliases match (supports cross-source & legacy_v1_uid aliases).
-      if (!existing) {
-        const findAlias = db.query<ExistingSourceRow, [string, string, string, string]>(
-          `select sr.id, sr.external_id, sr.lifecycle, sr.txn_date, sr.posted_date, sr.amount_minor, sr.currency,
+    // Layer 2: exact txn_aliases match (supports cross-source & legacy_v1_uid aliases).
+    if (!existing) {
+      const findAlias = db.query<ExistingSourceRow, [string, string, string, string]>(
+        `select sr.id, sr.external_id, sr.lifecycle, sr.txn_date, sr.posted_date, sr.amount_minor, sr.currency,
                   sr.desc, sr.norm_desc, sr.memo, sr.fingerprint, sr.raw_json
            from txn_aliases a
            join source_record sr on sr.id = a.source_record_id
            where a.entity = ? and a.source_kind = ? and a.external_account_id = ? and a.alias_key = ?`,
-        );
-        for (const { sourceKind, aliasKey } of lookupAliases) {
-          const hit = findAlias.get(input.entity, sourceKind, input.externalAccountId, aliasKey);
-          if (hit) {
-            existing = hit;
-            matchedBy = "alias";
-            break;
-          }
+      );
+      for (const { sourceKind, aliasKey } of lookupAliases) {
+        const hit = findAlias.get(input.entity, sourceKind, input.externalAccountId, aliasKey);
+        if (hit) {
+          existing = hit;
+          matchedBy = "alias";
+          break;
         }
       }
+    }
 
-      // Layer 3: strictIdChecking fuzzy handoff across distinct source_kinds (±3 days, external_id IS NULL, compatible desc).
-      if (!existing && input.fuzzyHandoff) {
-        const candidates = db
-          .query<ExistingSourceRow, [string, string, string, number, string, string, string, string]>(
-            `select sr.id, sr.external_id, sr.lifecycle, sr.txn_date, sr.posted_date, sr.amount_minor, sr.currency,
+    // Layer 3: strictIdChecking fuzzy handoff across distinct source_kinds (±3 days, external_id IS NULL, compatible desc).
+    if (!existing && input.fuzzyHandoff) {
+      const candidates = db
+        .query<ExistingSourceRow, [string, string, string, number, string, string, string, string]>(
+          `select sr.id, sr.external_id, sr.lifecycle, sr.txn_date, sr.posted_date, sr.amount_minor, sr.currency,
                     sr.desc, sr.norm_desc, sr.memo, sr.fingerprint, sr.raw_json
              from source_record sr
              where sr.entity = ?
@@ -329,91 +354,116 @@ export function upsertSourceRecord(db: Database, input: SourceRecordInput): Sour
                case when sr.lifecycle = 'pending' then 0 else 1 end,
                abs(julianday(sr.txn_date) - julianday(?)),
                sr.first_seen_at`,
-          )
-          .all(input.entity, input.externalAccountId, currency, input.amountMinor, input.txnDate, input.entity, input.sourceKind, input.txnDate);
-        const compatible = candidates.find((c) => descMatchesForHandoff(c.norm_desc, normDesc));
-        if (compatible) {
-          existing = compatible;
-          matchedBy = "fuzzy_handoff";
-        }
+        )
+        .all(input.entity, input.externalAccountId, currency, input.amountMinor, input.txnDate, input.entity, input.sourceKind, input.txnDate);
+      const compatible = candidates.find((c) => descMatchesForHandoff(c.norm_desc, normDesc));
+      if (compatible) {
+        existing = compatible;
+        matchedBy = "fuzzy_handoff";
       }
+    }
 
-      if (!existing) {
-        const id = v2Ulid();
-        db.query(
-          `insert into source_record (
+    if (!existing) {
+      const id = v2Ulid();
+      db.query(
+        `insert into source_record (
             id, entity, provider, external_account_id, external_id, lifecycle,
             txn_date, posted_date, amount_minor, currency, desc, norm_desc, memo,
             fingerprint, raw_json, first_seen_at, updated_at
           ) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).run(
-          id,
-          input.entity,
-          input.provider,
-          input.externalAccountId,
-          input.externalId ?? null,
-          input.lifecycle,
-          input.txnDate,
-          input.postedDate ?? null,
-          input.amountMinor,
-          currency,
-          input.desc,
-          normDesc,
-          input.memo ?? "",
-          fingerprint,
-          input.rawJson,
-          now,
-          now,
-        );
-        for (const key of writeAliases) {
-          insertAlias.run(input.entity, input.sourceKind, input.externalAccountId, key, id, now);
-        }
-        return {
-          id,
-          action: "inserted",
-          matchedBy: "new",
-          previousLifecycle: null,
-          lifecycle: input.lifecycle,
-        };
-      }
-
-      const amountChanged = existing.amount_minor !== input.amountMinor;
-      const providerDataChanged = amountChanged || existing.txn_date !== input.txnDate || existing.norm_desc !== normDesc;
-      const isFuzzyHandoff = matchedBy === "fuzzy_handoff";
-      const nextLifecycle = resolveLifecycle(existing, input.lifecycle, isFuzzyHandoff ? amountChanged : providerDataChanged, isFuzzyHandoff);
-      const attachExternalId = existing.external_id === null && input.externalId != null && input.externalId !== "";
-      const locked = existing.lifecycle === "closed" || existing.lifecycle === "reconciled";
-      const stalePendingSkipped = input.lifecycle === "pending" && existing.lifecycle !== "pending" && existing.lifecycle !== "void";
-      const needsUpdate =
-        nextLifecycle !== existing.lifecycle ||
-        attachExternalId ||
-        (existing.posted_date !== (input.postedDate ?? null) && (input.postedDate ?? null) !== null) ||
-        existing.memo !== (input.memo ?? "") ||
-        existing.raw_json !== input.rawJson ||
-        providerDataChanged;
-
-      // Always bind any new aliases under input.sourceKind to the existing immutable ULID.
+      ).run(
+        id,
+        input.entity,
+        input.provider,
+        input.externalAccountId,
+        input.externalId ?? null,
+        input.lifecycle,
+        input.txnDate,
+        input.postedDate ?? null,
+        input.amountMinor,
+        currency,
+        input.desc,
+        normDesc,
+        input.memo ?? "",
+        fingerprint,
+        input.rawJson,
+        now,
+        now,
+      );
       for (const key of writeAliases) {
-        insertAlias.run(input.entity, input.sourceKind, input.externalAccountId, key, existing.id, now);
+        insertAlias.run(input.entity, input.sourceKind, input.externalAccountId, key, id, now);
       }
+      return {
+        id,
+        action: "inserted",
+        matchedBy: "new",
+        previousLifecycle: null,
+        lifecycle: input.lifecycle,
+      };
+    }
 
-      let didUpdateRow = false;
-      if (needsUpdate) {
-        if (locked) {
-          if (attachExternalId) {
-            db.query("update source_record set provider = ?, external_id = ?, updated_at = ? where id = ?").run(
-              input.provider,
-              input.externalId!,
-              now,
-              existing.id,
-            );
-            didUpdateRow = true;
-          }
-        } else if (stalePendingSkipped) {
-          // Do not overwrite posted/amended/reversed fields with stale pending snapshot.
+    const amountChanged = existing.amount_minor !== input.amountMinor;
+    const providerDataChanged = amountChanged || existing.txn_date !== input.txnDate || existing.norm_desc !== normDesc;
+    const isFuzzyHandoff = matchedBy === "fuzzy_handoff";
+    const nextLifecycle = resolveLifecycle(existing, input.lifecycle, isFuzzyHandoff ? amountChanged : providerDataChanged, isFuzzyHandoff);
+    const attachExternalId = existing.external_id === null && input.externalId != null && input.externalId !== "";
+    const locked = existing.lifecycle === "closed" || existing.lifecycle === "reconciled";
+    const closing =
+      input.lifecycle === "closed" && (existing.lifecycle === "posted" || existing.lifecycle === "amended" || existing.lifecycle === "reconciled");
+    const stalePendingSkipped = input.lifecycle === "pending" && existing.lifecycle !== "pending" && existing.lifecycle !== "void";
+    const needsUpdate =
+      nextLifecycle !== existing.lifecycle ||
+      attachExternalId ||
+      (existing.posted_date !== (input.postedDate ?? null) && (input.postedDate ?? null) !== null) ||
+      existing.memo !== (input.memo ?? "") ||
+      existing.raw_json !== input.rawJson ||
+      providerDataChanged;
+
+    // Always bind any new aliases under input.sourceKind to the existing immutable ULID.
+    for (const key of writeAliases) {
+      insertAlias.run(input.entity, input.sourceKind, input.externalAccountId, key, existing.id, now);
+    }
+
+    let didUpdateRow = false;
+    if (needsUpdate) {
+      if (locked) {
+        if (attachExternalId && closing) {
+          db.query("update source_record set provider = ?, external_id = ?, lifecycle = 'closed', updated_at = ? where id = ?").run(
+            input.provider,
+            input.externalId!,
+            now,
+            existing.id,
+          );
+          didUpdateRow = true;
+        } else if (attachExternalId) {
+          db.query("update source_record set provider = ?, external_id = ?, updated_at = ? where id = ?").run(
+            input.provider,
+            input.externalId!,
+            now,
+            existing.id,
+          );
+          didUpdateRow = true;
+        } else if (closing) {
+          db.query("update source_record set lifecycle = 'closed', updated_at = ? where id = ?").run(now, existing.id);
+          didUpdateRow = true;
+        }
+      } else if (closing) {
+        if (attachExternalId) {
+          db.query("update source_record set provider = ?, external_id = ?, lifecycle = 'closed', updated_at = ? where id = ?").run(
+            input.provider,
+            input.externalId!,
+            now,
+            existing.id,
+          );
         } else {
-          db.query(
-            `update source_record
+          db.query("update source_record set lifecycle = 'closed', updated_at = ? where id = ?").run(now, existing.id);
+        }
+        didUpdateRow = true;
+      } else if (stalePendingSkipped) {
+        // Do not overwrite posted/amended/reversed fields with stale pending snapshot.
+      } else {
+        db.query(
+          `update source_record
              set provider = case when external_id is null and ? is not null then ? else provider end,
                  external_id = coalesce(external_id, ?),
                  lifecycle = ?,
@@ -428,47 +478,46 @@ export function upsertSourceRecord(db: Database, input: SourceRecordInput): Sour
                  raw_json = ?,
                  updated_at = ?
              where id = ?`,
-          ).run(
-            attachExternalId ? input.externalId! : null,
-            input.provider,
-            input.externalId ?? null,
-            nextLifecycle,
-            input.txnDate,
-            input.postedDate ?? null,
-            input.amountMinor,
-            currency,
-            input.desc,
-            normDesc,
-            input.memo ?? "",
-            fingerprint,
-            input.rawJson,
-            now,
-            existing.id,
-          );
-          didUpdateRow = true;
-        }
+        ).run(
+          attachExternalId ? input.externalId! : null,
+          input.provider,
+          input.externalId ?? null,
+          nextLifecycle,
+          input.txnDate,
+          input.postedDate ?? null,
+          input.amountMinor,
+          currency,
+          input.desc,
+          normDesc,
+          input.memo ?? "",
+          fingerprint,
+          input.rawJson,
+          now,
+          existing.id,
+        );
+        didUpdateRow = true;
       }
+    }
 
-      const action: SourceRecordResult["action"] =
-        locked && !didUpdateRow
+    const action: SourceRecordResult["action"] =
+      locked && !didUpdateRow
+        ? "unchanged"
+        : stalePendingSkipped
           ? "unchanged"
-          : stalePendingSkipped
-            ? "unchanged"
-            : nextLifecycle === "amended" && (existing.lifecycle !== "amended" || providerDataChanged)
-              ? "amended"
-              : didUpdateRow
-                ? "updated"
-                : "unchanged";
+          : nextLifecycle === "amended" && (existing.lifecycle !== "amended" || providerDataChanged)
+            ? "amended"
+            : didUpdateRow
+              ? "updated"
+              : "unchanged";
 
-      return {
-        id: existing.id,
-        action,
-        matchedBy,
-        previousLifecycle: existing.lifecycle,
-        lifecycle: nextLifecycle,
-      };
-    })
-    .immediate();
+    return {
+      id: existing.id,
+      action,
+      matchedBy,
+      previousLifecycle: existing.lifecycle,
+      lifecycle: nextLifecycle,
+    };
+  });
 }
 
 export interface PostingInput {
@@ -659,37 +708,35 @@ export function voidMissingPending(
     now?: string;
   },
 ): { voidedIds: string[] } {
-  return db
-    .transaction((): { voidedIds: string[] } => {
-      const run = db
-        .query<{ entity: string; provider: string; complete: number }, [string]>("select entity, provider, complete from sync_runs where id = ?")
-        .get(params.runId);
-      if (!run) throw new Error(`Unknown sync_run: ${params.runId}`);
-      if (run.entity !== params.entity || run.provider !== params.provider) {
-        throw new Error(`sync_run ${params.runId} does not match (${params.entity}, ${params.provider})`);
-      }
-      if (run.complete !== 1) {
-        throw new Error(`Refusing to void pending rows: sync_run ${params.runId} is incomplete (complete=${run.complete})`);
-      }
+  return inTx(db, (): { voidedIds: string[] } => {
+    const run = db
+      .query<{ entity: string; provider: string; complete: number }, [string]>("select entity, provider, complete from sync_runs where id = ?")
+      .get(params.runId);
+    if (!run) throw new Error(`Unknown sync_run: ${params.runId}`);
+    if (run.entity !== params.entity || run.provider !== params.provider) {
+      throw new Error(`sync_run ${params.runId} does not match (${params.entity}, ${params.provider})`);
+    }
+    if (run.complete !== 1) {
+      throw new Error(`Refusing to void pending rows: sync_run ${params.runId} is incomplete (complete=${run.complete})`);
+    }
 
-      const seen = new Set(params.seenRecordIds);
-      const candidates = db
-        .query<{ id: string }, [string, string, string]>(
-          `select id from source_record
+    const seen = new Set(params.seenRecordIds);
+    const candidates = db
+      .query<{ id: string }, [string, string, string]>(
+        `select id from source_record
            where entity = ? and provider = ? and external_account_id = ? and lifecycle = 'pending'`,
-        )
-        .all(params.entity, params.provider, params.externalAccountId);
+      )
+      .all(params.entity, params.provider, params.externalAccountId);
 
-      const voidedIds: string[] = [];
-      const now = params.now ?? new Date().toISOString();
-      const markVoid = db.query("update source_record set lifecycle = 'void', updated_at = ? where id = ?");
-      for (const row of candidates) {
-        if (!seen.has(row.id)) {
-          markVoid.run(now, row.id);
-          voidedIds.push(row.id);
-        }
+    const voidedIds: string[] = [];
+    const now = params.now ?? new Date().toISOString();
+    const markVoid = db.query("update source_record set lifecycle = 'void', updated_at = ? where id = ?");
+    for (const row of candidates) {
+      if (!seen.has(row.id)) {
+        markVoid.run(now, row.id);
+        voidedIds.push(row.id);
       }
-      return { voidedIds };
-    })
-    .immediate();
+    }
+    return { voidedIds };
+  });
 }
