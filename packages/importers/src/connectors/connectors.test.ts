@@ -40,6 +40,7 @@ function memStore(mode: "plaintext" | "unlocked" | "locked" = "plaintext") {
     dir: () => dir,
     rows: () => Effect.sync(() => structuredClone(rows)),
     putRows: (_e, r) => Effect.sync(() => void (rows = structuredClone(r))),
+    moveRow: () => Effect.succeed("ok" as const),
   });
   const vault = Layer.succeed(ConnectionVault)({
     reveal: (_e, _p, row) => {

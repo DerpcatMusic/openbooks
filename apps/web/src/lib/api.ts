@@ -32,6 +32,22 @@ export interface Connection {
   accounts: unknown[];
   file: string;
 }
+export interface AllConnection extends Connection {
+  entity: string;
+  entityName: string;
+  entityFlag: string;
+}
+export interface AllConnectionsResponse {
+  entities: Entity[];
+  connections: AllConnection[];
+}
+export interface MoveConnectionResponse {
+  ok: true;
+  from: string;
+  to: string;
+  provider: string;
+  movedFile: string | null;
+}
 /** GET /api/state and every write's answer (books.py state()). Phase 3 may add fields, never rename. */
 export interface State {
   entity: Entity;
@@ -258,6 +274,10 @@ export const api = {
   state: (e: string) => request<State | NoBooks>(withEntity("/api/state", e)),
   /** Any POST /api/<x> that answers with the new State (category, rules, form, profile, meta, doc, year, taxtables, connect, sync, disconnect). */
   post: (path: string, body: unknown, e: string) => request<State>(withEntity(path, e), body),
+  /** Every entity's non-secret bank connections in one unified view. */
+  allConnections: () => request<AllConnectionsResponse>("/api/connections/all"),
+  /** Move a bank connection (re-sealing its vault envelope under the destination entity's AAD) and its inbox sync file. */
+  moveConnection: (body: { from: string; to: string; provider: string }) => request<MoveConnectionResponse>("/api/connections/move", body),
   /** Passphrase-gated reveal of one saved connection's credentials (never cached in state). */
   revealConnection: (e: string, provider: string, passphrase: string) =>
     request<{ provider: string; credentials: Record<string, string> }>(withEntity("/api/connect/reveal", e), { provider, passphrase }),

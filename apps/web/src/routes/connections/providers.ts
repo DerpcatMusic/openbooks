@@ -124,6 +124,20 @@ export const providerName = (key: string) => {
   const [k = "", n] = key.split(":");
   return (PROVIDERS[k]?.name ?? k) + (n ? ` (${n})` : "");
 };
+/** Smart-default entity for a new bank connection based on provider region. */
+export function defaultEntityForProvider(
+  group: Group,
+  entities: readonly { id: string; kind?: string; currency?: string; types?: Record<string, string> }[],
+  fallbackEntity: string,
+): string {
+  const isUs = (e: (typeof entities)[number]) =>
+    Boolean(e.kind?.startsWith("us") || e.currency === "USD" || Object.values(e.types ?? {}).some((t) => /^(us|llc-|[cs]-corp)/.test(t)));
+  const isIl = (e: (typeof entities)[number]) =>
+    Boolean(e.kind?.startsWith("il") || e.currency === "ILS" || Object.values(e.types ?? {}).some((t) => /^(il|osek-|ltd)/.test(t)));
+  if (group === "us") return entities.find(isUs)?.id ?? fallbackEntity;
+  if (group === "il-bank" || group === "il-card") return entities.find(isIl)?.id ?? fallbackEntity;
+  return fallbackEntity;
+}
 
 export { formatPhoneInput, normalizePhone } from "./phone.ts";
 
