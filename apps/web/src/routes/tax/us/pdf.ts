@@ -237,6 +237,21 @@ async function statementPartVI(d: IrsInput, partyName?: string, partyId?: string
   return doc;
 }
 
+/** Standalone Part V (and Part VI if active) statement PDF for preview or attachment. */
+export async function fillPartVStatementPdf(d: IrsInput | CorpInput) {
+  const corp = "revenue" in d;
+  const out = await PDFDocument.create();
+  for (const item of form5472Set({ ...d, de: !corp })) {
+    if (!corp && item.partV.rows.length) await appendPages(out, await statement({ ...d, transactions: item.partV.rows }, item.partyName));
+    if (item.partVI.active) await appendPages(out, await statementPartVI(d, item.partyName, item.party?.id));
+  }
+  if (out.getPageCount() === 0) {
+    const empty = await statement({ ...d, transactions: [] }, d.ownerLegalName || d.owner);
+    await appendPages(out, empty);
+  }
+  return out.save();
+}
+
 /**
  * One printable packet: 1120 page 1 (required entries + signature), one Form 5472 per reportable related party,
  * a Part V statement for DE Part V transactions, and a Part VI statement when nonmonetary / IP licensing applies.

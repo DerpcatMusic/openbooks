@@ -1,8 +1,22 @@
 // Pure helpers for the transactions, review and rules screens (no Svelte, no store): filter links, rule previews, CSV.
-import { baseId, cleanRule, haystack, isCard, matches, methodOf, METHODS, NO_RULE, normalizeRule, ruleProblem, type Coa, type Method } from "@openbooks/core";
+import {
+  baseId,
+  cleanRule,
+  group,
+  haystack,
+  isCard,
+  matches,
+  methodOf,
+  METHODS,
+  NO_RULE,
+  normalizeRule,
+  ruleProblem,
+  type Coa,
+  type Method,
+} from "@openbooks/core";
 import type { RuleInput, Txn } from "@openbooks/schema";
 
-export type Tab = "all" | "in" | "out" | "ask";
+export type Tab = "all" | "in" | "out" | "ask" | "transfers";
 export interface Filter {
   tab: Tab;
   /** a ledger account, or "type:<group>" for a whole account type */
@@ -29,6 +43,7 @@ export const NO_FILTER: Filter = { tab: "all", cat: "", acct: "", month: "", tag
 export function parseArg(a: string): Filter {
   const f = { ...NO_FILTER };
   if (a === "ask") f.tab = "ask";
+  else if (a === "transfers") f.tab = "transfers";
   else if (a.startsWith("month:")) f.month = a.slice(6);
   else if (a.startsWith("cat:")) f.cat = a.slice(4);
   else if (a.startsWith("type:")) f.cat = a;
@@ -40,8 +55,12 @@ export function parseArg(a: string): Filter {
   return f;
 }
 
-export const inTab = (t: Pick<Txn, "amount" | "category">, tab: Tab) =>
-  tab === "all" || (tab === "in" && t.amount > 0) || (tab === "out" && t.amount < 0) || (tab === "ask" && t.category === "ask");
+export const inTab = (t: Pick<Txn, "amount" | "category" | "why">, tab: Tab) =>
+  tab === "all" ||
+  (tab === "in" && t.amount > 0) ||
+  (tab === "out" && t.amount < 0) ||
+  (tab === "ask" && t.category === "ask") ||
+  (tab === "transfers" && (group(t.category) === "transfer" || t.why === "auto-transfer"));
 
 export const inCat = (t: Pick<Txn, "category">, cat: string) =>
   !cat || (cat.startsWith("type:") ? (t.category || "ask").split(":")[0] === cat.slice(5) : t.category === cat);

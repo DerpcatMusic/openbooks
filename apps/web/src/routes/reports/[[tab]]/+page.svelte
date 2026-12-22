@@ -22,8 +22,12 @@
 
   const us = $derived(isUS());
   const cur = $derived(ent().currency ?? "USD");
-  const TABS = $derived(["pl", ...(us ? ["bs"] : []), "cf", "cfa", "proforma", "nw1219", "flow", "gl", "ar", "ap"].map((key) => ({ key, label: t(`reports.tab.${key}`) })));
+  // Mercury Books model: 4 core financial statements front-and-center; specialized schedules tucked into a clean selector.
+  const CORE_TABS = $derived(["pl", ...(us ? ["bs"] : []), "cf", "gl"].map((key) => ({ key, label: t(`reports.tab.${key}`) })));
+  const EXTRA_TABS = $derived(["flow", "cfa", "proforma", "nw1219", "ar", "ap"].map((key) => ({ key, label: t(`reports.tab.${key}`) })));
+  const TABS = $derived([...CORE_TABS, ...EXTRA_TABS]);
   const tab = $derived(TABS.some((x) => x.key === page.params.tab) ? page.params.tab! : "pl");
+  const isExtraTab = $derived(EXTRA_TABS.some((x) => x.key === tab));
   const pickTab = (k: string) => goto(`/reports/${k}`, { replace: true, reset: false });
 
   type View = "monthly" | "total" | "compare";
@@ -204,7 +208,17 @@
       <Button icon="printer" onclick={() => print()}>{t("common.print")}</Button>
     </div>
   {/snippet}
-  <Tabs items={TABS} value={tab} onchange={pickTab} label={t("reports.title")} class="mt-3 print:hidden" />
+  <div class="mt-3 flex flex-wrap items-center justify-between gap-2 print:hidden">
+    <Tabs items={CORE_TABS} value={isExtraTab ? "" : tab} onchange={pickTab} label={t("reports.title")} class="min-w-0 flex-1" />
+    <Select
+      variant="pill"
+      icon="report"
+      label={t("reports.moreSchedules")}
+      value={isExtraTab ? tab : ""}
+      options={[{ value: "", label: t("reports.moreSchedules") }, ...EXTRA_TABS.map((x) => ({ value: x.key, label: x.label }))]}
+      onchange={(v) => v && pickTab(v)}
+    />
+  </div>
 </PageHeader>
 
 <div class="px-4 pt-5 sm:px-8">

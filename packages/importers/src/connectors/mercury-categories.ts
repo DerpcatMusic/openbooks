@@ -449,6 +449,60 @@ export function buildMercuryCategoryPlan(input: {
   };
 }
 
+export interface MercuryBulkCategoryAssignment {
+  transactionId: string;
+  categoryId: string;
+}
+
+export interface MercuryBulkCategoryResult {
+  changedIds: string[];
+  unchangedIds: string[];
+  skipped: { transactionId: string; reason: string }[];
+}
+
+const MERCURY_BULK_SET_CATEGORY_MAX = 1000;
+
+/**
+ * Bulk-assign custom categories to up to 1,000 Mercury transactions per request via
+ * `POST /api/v1/transactions/set-category`. Automatically chunks larger batches.
+ */
+export async function setMercuryTransactionCategoriesBulk(
+  token: string,
+  assignments: readonly MercuryBulkCategoryAssignment[],
+  retry?: MercuryCategoryRetryOptions,
+): Promise<MercuryBulkCategoryResult> {
+  const changedIds: string[] = [];
+  const unchangedIds: string[] = [];
+  const skipped: { transactionId: string; reason: string }[] = [];
+
+  for (let i = 0; i < assignments.length; i += MERCURY_BULK_SET_CATEGORY_MAX) {
+    const chunk = assignments.slice(i, i + MERCURY_BULK_SET_CATEGORY_MAX);
+    const data = await mercuryRequest(token, "POST", "/transactions/set-category", {
+      body: { assignments: chunk },
+      write: true,
+      retry,
+    });
+    if (Array.isArray(data.changedIds)) {
+      for (const id of data.changedIds) changedIds.push(String(id));
+    }
+    if (Array.isArray(data.unchangedIds)) {
+      for (const id of data.unchangedIds) unchangedIds.push(String(id));
+    }
+    if (Array.isArray(data.skipped)) {
+      for (const item of data.skipped) {
+        if (typeof item === "string") skipped.push({ transactionId: item, reason: "Skipped by Mercury" });
+        else if (item && typeof item === "object") {
+          const r = item as Record<string, unknown>;
+          const tid = str(r.transactionId ?? r.id);
+          if (tid) skipped.push({ transactionId: tid, reason: str(r.reason ?? r.error ?? r.message) || "Skipped by Mercury" });
+        }
+      }
+    }
+  }
+
+  return { changedIds, unchangedIds, skipped };
+}
+
 export async function executeMercuryCategoryPush(input: {
   token: string;
   plan: MercuryPushPlan;
@@ -479,10 +533,57 @@ export async function executeMercuryCategoryPush(input: {
   const failed: { mercuryId: string; error: string }[] = [];
   const resolvedByMercuryId: Record<string, { categoryId: string | null; categoryName: string; note?: string }> = {};
 
+  type ResolvedItem = { item: MercuryPushItem; resolvedId: string | null; resolvedName: string };
+  const bulkEligible: ResolvedItem[] = [];
+  const singleItems: ResolvedItem[] = [];
+
   for (const item of input.plan.toUpdate) {
     const createdCat = createdByName.get(normName(item.targetCategoryName));
     const resolvedId = item.targetCategoryId ?? createdCat?.id ?? null;
     const resolvedName = createdCat?.name ?? item.targetCategoryName;
+    const wantsNote = input.syncNotes === true && item.note !== undefined;
+    if (!resolvedId && !wantsNote) {
+      skipped++;
+      continue;
+    }
+    if (!wantsNote && resolvedId) bulkEligible.push({ item, resolvedId, resolvedName });
+    else singleItems.push({ item, resolvedId, resolvedName });
+  }
+
+  // Fast path: Mercury bulk Set Categories endpoint (up to 1,000 assignments per call) when not syncing notes.
+  if (bulkEligible.length > 0) {
+    try {
+      const res = await setMercuryTransactionCategoriesBulk(
+        input.token,
+        bulkEligible.map((x) => ({ transactionId: x.item.mercuryId, categoryId: x.resolvedId! })),
+        input.retry,
+      );
+      const skippedMap = new Map(res.skipped.map((s) => [s.transactionId, s.reason]));
+      for (const x of bulkEligible) {
+        const skipReason = skippedMap.get(x.item.mercuryId);
+        if (skipReason) {
+          failed.push({ mercuryId: x.item.mercuryId, error: skipReason });
+        } else {
+          updated++;
+          resolvedByMercuryId[x.item.mercuryId] = {
+            categoryId: x.resolvedId,
+            categoryName: x.resolvedName,
+          };
+        }
+      }
+    } catch (e) {
+      if (e instanceof MercuryCategoryError && e.needsWriteToken) throw e;
+      // Fallback to single PATCH only if the bulk endpoint is unsupported (404/405); otherwise fail the batch.
+      if (e instanceof MercuryCategoryError && (e.status === 404 || e.status === 405)) {
+        singleItems.unshift(...bulkEligible);
+      } else {
+        const msg = e instanceof Error ? e.message : String(e);
+        for (const x of bulkEligible) failed.push({ mercuryId: x.item.mercuryId, error: msg });
+      }
+    }
+  }
+
+  for (const { item, resolvedId, resolvedName } of singleItems) {
     const patch: MercuryTransactionPatch = {};
     if (resolvedId) patch.categoryId = resolvedId;
     if (input.syncNotes && item.note !== undefined) patch.note = item.note;

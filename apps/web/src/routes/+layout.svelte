@@ -60,12 +60,6 @@
 
   // Contextual sub-navigation rendered cleanly at the top of unified workspaces.
   const subTabs = $derived.by<SubTab[]>(() => {
-    if (matches(["/transactions", "/review"])) {
-      return [
-        { href: "/transactions", label: t("nav.transactions"), match: ["/transactions"] },
-        { href: "/review", label: t("nav.review"), match: ["/review"] },
-      ];
-    }
     if (matches(["/invoices", "/bills", "/vendors"])) {
       return [
         { href: "/invoices", label: isUS() ? t("nav.invoices") : t("nav.bills") },

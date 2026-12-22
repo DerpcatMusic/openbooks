@@ -1,32 +1,32 @@
 @import "tailwindcss";
 
-/* OpenBooks — Adobe Spectrum 2 minimal tokens using light-dark(). */
+/* OpenBooks — Adobe Spectrum 2 × Mercury minimal tokens using light-dark(). */
 :root {
   color-scheme: light dark;
   --app-font: "Geist";
-  --bg: light-dark(#f8f8f8, #0f0f0f);
-  --side: light-dark(#f2f2f2, #151515);
-  --panel: light-dark(#ffffff, #1b1b1b);
-  --line: light-dark(rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.09));
-  --line-strong: light-dark(rgb(0 0 0 / 0.15), rgb(255 255 255 / 0.17));
-  --hover: light-dark(rgb(0 0 0 / 0.04), rgb(255 255 255 / 0.05));
-  --fill: light-dark(rgb(0 0 0 / 0.07), rgb(255 255 255 / 0.09));
-  --ink: light-dark(#1a1a1a, #f2f2f2);
-  --ink-2: light-dark(#3b3b3b, #cfcfcf);
-  --sub: light-dark(#636363, #a0a0a0);
-  --faint: light-dark(#717171, #8a8a8a); /* >= 4.5:1 on --bg and --panel */
-  --accent: light-dark(#1473e6, #4b8ff7);
-  --accent-ink: light-dark(#0d5ec4, #7cb1ff);
-  --good: light-dark(#12805c, #42b883);
-  --warn: light-dark(#9c5a00, #e8a83e);
-  --bad: light-dark(#c9252d, #f06a6a);
+  --bg: light-dark(#f6f7f9, #0c0d10);
+  --side: light-dark(#eff1f5, #12141a);
+  --panel: light-dark(#ffffff, #171921);
+  --line: light-dark(rgb(15 23 42 / 0.08), rgb(255 255 255 / 0.085));
+  --line-strong: light-dark(rgb(15 23 42 / 0.15), rgb(255 255 255 / 0.16));
+  --hover: light-dark(rgb(15 23 42 / 0.035), rgb(255 255 255 / 0.045));
+  --fill: light-dark(rgb(15 23 42 / 0.06), rgb(255 255 255 / 0.08));
+  --ink: light-dark(#111827, #f3f4f6);
+  --ink-2: light-dark(#334155, #d1d5db);
+  --sub: light-dark(#64748b, #9ca3af);
+  --faint: light-dark(#6e7681, #848d9a); /* >= 4.5:1 on --bg and --panel */
+  --accent: light-dark(#1473e6, #5b9bff);
+  --accent-ink: light-dark(#0d5ec4, #84b6ff);
+  --good: light-dark(#0e7c58, #3ec48c);
+  --warn: light-dark(#9a5b00, #ebb047);
+  --bad: light-dark(#c9252d, #f16e6e);
   --s1: light-dark(#1473e6, #6ca4fa);
   --s2: light-dark(#cb3b7a, #e879a5);
-  --s3: light-dark(#12805c, #4fc39a);
+  --s3: light-dark(#0e7c58, #4fc39a);
   --s4: light-dark(#b87500, #e6b24c);
   --s5: light-dark(#6d47d9, #a58cff);
   --s6: #8b8d98;
-  --shadow: 0 10px 28px light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.5)), 0 2px 6px light-dark(rgb(0 0 0 / 0.05), rgb(0 0 0 / 0.3));
+  --shadow: 0 12px 32px light-dark(rgb(15 23 42 / 0.09), rgb(0 0 0 / 0.55)), 0 2px 6px light-dark(rgb(15 23 42 / 0.04), rgb(0 0 0 / 0.35));
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -126,17 +126,18 @@ input[type="checkbox"] {
     top: 0;
     z-index: 1;
     background: var(--bg);
-    height: 38px;
+    height: 36px;
     padding: 0 12px;
     text-align: start;
     font-weight: 500;
-    font-size: 12px;
+    font-size: 11.5px;
+    letter-spacing: 0.015em;
     color: var(--sub);
     border-bottom: 1px solid var(--line);
     white-space: nowrap;
   }
   .tbl td {
-    height: 48px;
+    height: 46px;
     padding: 0 12px;
     border-bottom: 1px solid var(--line);
     color: var(--ink-2);
@@ -176,9 +177,9 @@ input[type="checkbox"] {
 
   .panel {
     background: var(--panel);
-    border-radius: 12px;
+    border-radius: 14px;
     box-shadow:
-      0 1px 2px light-dark(rgb(0 0 0 / 0.04), rgb(0 0 0 / 0.32)),
+      0 1px 2px light-dark(rgb(15 23 42 / 0.04), rgb(0 0 0 / 0.36)),
       0 0 0 1px var(--line);
   }
   .glow {
