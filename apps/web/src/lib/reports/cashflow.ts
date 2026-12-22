@@ -72,9 +72,7 @@ export function foldCardRows(rows: readonly Row[], banks: readonly string[]): { 
       xferCount.set(r.account, (xferCount.get(r.account) ?? 0) + 1);
     }
   }
-  const homeBank = [...primary].sort(
-    (a, b) => (xferCount.get(b) ?? 0) - (xferCount.get(a) ?? 0) || (txCount.get(b) ?? 0) - (txCount.get(a) ?? 0),
-  )[0]!;
+  const homeBank = [...primary].sort((a, b) => (xferCount.get(b) ?? 0) - (xferCount.get(a) ?? 0) || (txCount.get(b) ?? 0) - (txCount.get(a) ?? 0))[0]!;
   return {
     banks: primary,
     rows: rows.map((r) => (cards.has(r.account) ? { ...r, account: homeBank } : r)),

@@ -310,9 +310,29 @@ const csv = (v: unknown) => {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 const CSV_1099_HEAD = [
-  "Tax year", "Form", "Payer name", "Payer TIN", "Payer address", "Payer city", "Payer state", "Payer ZIP", "Payer phone",
-  "Recipient name", "Recipient TIN type", "Recipient TIN", "Recipient address", "Recipient city", "Recipient state", "Recipient ZIP", "Recipient country",
-  "Account number", "Box 1a Nonemployee compensation", "Box 4 Federal income tax withheld", "Box 5 State tax withheld", "Box 6 State/Payer's state no.", "Box 7 State income",
+  "Tax year",
+  "Form",
+  "Payer name",
+  "Payer TIN",
+  "Payer address",
+  "Payer city",
+  "Payer state",
+  "Payer ZIP",
+  "Payer phone",
+  "Recipient name",
+  "Recipient TIN type",
+  "Recipient TIN",
+  "Recipient address",
+  "Recipient city",
+  "Recipient state",
+  "Recipient ZIP",
+  "Recipient country",
+  "Account number",
+  "Box 1a Nonemployee compensation",
+  "Box 4 Federal income tax withheld",
+  "Box 5 State tax withheld",
+  "Box 6 State/Payer's state no.",
+  "Box 7 State income",
 ];
 /** One line per payee to file: the data a 1099-NEC needs, in the order of the form's boxes. For an e-file provider or for typing into IRIS. */
 export function csv1099(rows: readonly Row1099[], payer: Payer, year: number): string {
@@ -322,10 +342,32 @@ export function csv1099(rows: readonly Row1099[], payer: Payer, year: number): s
       a = vendorAddr(v);
     out.push(
       [
-        year, "1099-NEC", payer.name, payer.tin, payer.address, payer.city, payer.state, payer.zip, payer.phone,
-        r.name, v?.tin ? tinKind(v) : "", v?.tin ?? "", v?.address?.split(",")[0] ?? "", a.city, a.state, a.zip, v?.country ?? "US",
-        "", r.total.toFixed(2), "", "", "", "",
-      ].map(csv).join(","),
+        year,
+        "1099-NEC",
+        payer.name,
+        payer.tin,
+        payer.address,
+        payer.city,
+        payer.state,
+        payer.zip,
+        payer.phone,
+        r.name,
+        v?.tin ? tinKind(v) : "",
+        v?.tin ?? "",
+        v?.address?.split(",")[0] ?? "",
+        a.city,
+        a.state,
+        a.zip,
+        v?.country ?? "US",
+        "",
+        r.total.toFixed(2),
+        "",
+        "",
+        "",
+        "",
+      ]
+        .map(csv)
+        .join(","),
     );
   }
   return out.join("\n") + "\n";
@@ -349,9 +391,32 @@ const formatTinDigits = (tin: string | undefined, kind: TinType): string => {
 };
 
 const IRIS_1099_HEAD = [
-  "Tax Year", "Form Type", "Payer Name", "Payer TIN Type", "Payer TIN", "Payer Street Address", "Payer City", "Payer State", "Payer ZIP", "Payer Country", "Payer Phone",
-  "Recipient Name", "Recipient TIN Type", "Recipient TIN", "Recipient Street Address", "Recipient City", "Recipient State", "Recipient ZIP", "Recipient Country",
-  "Account Number", "Box 1 Nonemployee Compensation", "Box 2 Direct Sales 5000 Plus", "Box 4 Federal Tax Withheld", "Box 5 State Tax Withheld", "Box 6 State Payer Number", "Box 7 State Income",
+  "Tax Year",
+  "Form Type",
+  "Payer Name",
+  "Payer TIN Type",
+  "Payer TIN",
+  "Payer Street Address",
+  "Payer City",
+  "Payer State",
+  "Payer ZIP",
+  "Payer Country",
+  "Payer Phone",
+  "Recipient Name",
+  "Recipient TIN Type",
+  "Recipient TIN",
+  "Recipient Street Address",
+  "Recipient City",
+  "Recipient State",
+  "Recipient ZIP",
+  "Recipient Country",
+  "Account Number",
+  "Box 1 Nonemployee Compensation",
+  "Box 2 Direct Sales 5000 Plus",
+  "Box 4 Federal Tax Withheld",
+  "Box 5 State Tax Withheld",
+  "Box 6 State Payer Number",
+  "Box 7 State Income",
 ];
 
 /**
@@ -364,8 +429,17 @@ export function exportIris1099NecCsv(contractors: readonly (Row1099 | DirectCont
   const clean = (s: string | undefined) => ascii(s ?? "").trim();
   const payerKind: TinType = payer.tinType ?? (/^\s*\d{2}-?\d{7}\s*$/.test(payer.tin ?? "") ? "ein" : "ssn");
   const payerCols = [
-    year, "1099-NEC", clean(payer.name), payerKind.toUpperCase(), formatTinDigits(payer.tin, payerKind),
-    clean(payer.address), clean(payer.city), clean(payer.state).toUpperCase(), clean(payer.zip), "US", (payer.phone ?? "").replace(/\D/g, ""),
+    year,
+    "1099-NEC",
+    clean(payer.name),
+    payerKind.toUpperCase(),
+    formatTinDigits(payer.tin, payerKind),
+    clean(payer.address),
+    clean(payer.city),
+    clean(payer.state).toUpperCase(),
+    clean(payer.zip),
+    "US",
+    (payer.phone ?? "").replace(/\D/g, ""),
   ];
   const threshold = nec1099Threshold(year);
   const out = [IRIS_1099_HEAD.map(csv).join(",")];
@@ -374,7 +448,11 @@ export function exportIris1099NecCsv(contractors: readonly (Row1099 | DirectCont
     let v: Vendor1099 | null;
     let recName: string;
     let box1: number;
-    let fedWh = 0, stateWh = 0, stateNo = "", stateInc = 0, acctNo = "";
+    let fedWh = 0,
+      stateWh = 0,
+      stateNo = "",
+      stateInc = 0,
+      acctNo = "";
 
     if ("payments" in item && "file" in item) {
       if (!item.file || item.status === "foreign" || item.status === "corporation" || item.status === "exempt") continue;
@@ -398,11 +476,25 @@ export function exportIris1099NecCsv(contractors: readonly (Row1099 | DirectCont
     const addr = vendorAddr(v);
     out.push(
       [
-        ...payerCols, clean(recName), v?.tin ? recKind.toUpperCase() : "", v?.tin ? formatTinDigits(v.tin, recKind) : "",
-        clean(v?.address?.split(",")[0]), clean(addr.city), clean(addr.state).toUpperCase(), clean(addr.zip),
-        clean(v?.country || "US").toUpperCase() || "US", clean(acctNo || v?.id), box1.toFixed(2), "N",
-        fedWh > 0 ? fedWh.toFixed(2) : "0.00", stateWh > 0 ? stateWh.toFixed(2) : "", clean(stateNo), stateInc > 0 ? stateInc.toFixed(2) : "",
-      ].map(csv).join(","),
+        ...payerCols,
+        clean(recName),
+        v?.tin ? recKind.toUpperCase() : "",
+        v?.tin ? formatTinDigits(v.tin, recKind) : "",
+        clean(v?.address?.split(",")[0]),
+        clean(addr.city),
+        clean(addr.state).toUpperCase(),
+        clean(addr.zip),
+        clean(v?.country || "US").toUpperCase() || "US",
+        clean(acctNo || v?.id),
+        box1.toFixed(2),
+        "N",
+        fedWh > 0 ? fedWh.toFixed(2) : "0.00",
+        stateWh > 0 ? stateWh.toFixed(2) : "",
+        clean(stateNo),
+        stateInc > 0 ? stateInc.toFixed(2) : "",
+      ]
+        .map(csv)
+        .join(","),
     );
   }
   return out.join("\n") + "\n";

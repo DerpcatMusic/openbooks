@@ -121,6 +121,14 @@ function friendlyError(id: Id, r: ScrapeResult): ScrapeResult {
   if (et === "TWO_FACTOR_RETRIEVER_MISSING") {
     return { ...r, name, errorMessage: `${name} requested 2FA verification. Reconnect in Connections to complete SMS verification.` };
   }
+  if (id === ONE_ZERO && /unrecognized token ['"]?<|unexpected token ['"]?<|is not valid json/i.test(r.errorMessage ?? "")) {
+    return {
+      ...r,
+      name,
+      errorMessage:
+        "One Zero's mobile API returned an HTML/Cloudflare block instead of JSON (known upstream israeli-bank-scrapers #1144). Export a statement PDF from the One Zero app and drop it into Inbox instead.",
+    };
+  }
   return { ...r, name };
 }
 
@@ -168,7 +176,9 @@ export async function run(cmd: unknown): Promise<ScrapeResult> {
   try {
     out = cmd && typeof cmd === "object" ? await exec(cmd as ScrapeCmd) : fail("INVALID_INPUT", "stdin is not one JSON command");
   } catch (e) {
-    out = fail("GENERAL_ERROR", String((e as Error)?.message || e));
+    const id = cmd && typeof cmd === "object" ? (cmd as Partial<ScrapeCmd>).companyId : undefined;
+    const raw = fail("GENERAL_ERROR", String((e as Error)?.message || e), id);
+    out = known(id) ? friendlyError(id, raw) : raw;
   }
   return JSON.parse(JSON.stringify(out)) as ScrapeResult;
 }

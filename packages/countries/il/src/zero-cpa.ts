@@ -399,23 +399,123 @@ export function buildForm1301PortalGuide(input: Form1301PortalGuideInput): Form1
       `Enter full integer ₪ deposited during the calendar year; ITA automatically caps the deduction at 4.5% of determining income up to ₪293,397 (${ils(khDeductibleEffectIls)} deducted). Do NOT also include in Form 1320 expenses.`,
       { spouseBox: "137", auto: khDeductibleEffectIls },
     ),
-    mkBox("060", "חלק ה׳ — הכנסות בשיעורי מס מיוחדים (סעיף 13 / טופס 867)", "ריבית ורווחים מני״ע ופקדונות לא צמודים — 15%", "Nominal Unlinked Securities / Deposit Interest — 15% (Form 867)", box060Ils, "Copy integer ₪ 15%-rate interest from Israeli bank/broker Form 867.", { spouseBox: "311" }),
-    mkBox("067", "חלק ה׳ — הכנסות בשיעורי מס מיוחדים (סעיף 14 / טופס 867)", "ריבית על ני״ע צמודים (צבירה עד 2011) — עד 20%", "Pre-2012 Linked Securities Interest — Cap 20% (Form 867)", box067Ils, "Copy integer ₪ 20%-capped interest from Form 867 (0 if none).", { spouseBox: "328" }),
-    mkBox("157", "חלק ה׳ — הכנסות בשיעורי מס מיוחדים (סעיף 15 / טופס 867 / ריבית חו״ל)", "ריבית ריאלית על ני״ע, ריבית בנק זר / אג״ח ארה״ב (T-Bills) — עד 25%", "Real Securities Interest & Foreign Bank / US T-Bill Interest — 25% (ITO §125C)", box157Ils, "Enter integer ₪ 25%-rate securities interest from Form 867 plus foreign bank / US Treasury interest converted at BoI rates.", { spouseBox: "357" }),
-    mkBox("256", "חלק ח׳ — רווח הון מני״ע סחירים (סעיף 39 / נספח ג׳ טופס 1322)", "סה״כ מחזור מכירות מרווח הון מני״ע סחירים (מנספח ג׳ — טופס 1322)", "Gross Sales Turnover of Traded Securities (from Annex C / Form 1322)", box256Ils, "Enter gross integer ₪ sale proceeds of all traded securities / T-Bills per Form 867א+ב and Annex C (Form 1322)."),
-    mkBox("166", "חלק י״א — יתרות להעברה (סעיף 48ג)", "הפסדי הון שלא קוזזו להעברה לשנה הבאה", "Unoffset Capital Losses Carried Forward", box166Ils, "Enter unoffset capital losses carried forward to future tax years (attach Form 1344 / Form 867 loss certificate)."),
-    mkBox("290", "חלק ט׳ — הכנסות חו״ל (סעיף 40 / נספח ד׳ טופס 1324)", "סה״כ הכנסות חו״ל (מצורף נספח ד׳ — טופס 1324)", "Total Attributed Foreign Income (Annex D / Form 1324)", foreignIncomeIls, "Sum of foreign income across all Annex D (Form 1324) baskets in integer ₪ (note: each stream is also included in its corresponding income box such as 150 or 157; foreign tax paid goes ONLY on Form 1324, never directly on Form 1301).", { auto: foreignFtcAllowedIls }),
+    mkBox(
+      "060",
+      "חלק ה׳ — הכנסות בשיעורי מס מיוחדים (סעיף 13 / טופס 867)",
+      "ריבית ורווחים מני״ע ופקדונות לא צמודים — 15%",
+      "Nominal Unlinked Securities / Deposit Interest — 15% (Form 867)",
+      box060Ils,
+      "Copy integer ₪ 15%-rate interest from Israeli bank/broker Form 867.",
+      { spouseBox: "311" },
+    ),
+    mkBox(
+      "067",
+      "חלק ה׳ — הכנסות בשיעורי מס מיוחדים (סעיף 14 / טופס 867)",
+      "ריבית על ני״ע צמודים (צבירה עד 2011) — עד 20%",
+      "Pre-2012 Linked Securities Interest — Cap 20% (Form 867)",
+      box067Ils,
+      "Copy integer ₪ 20%-capped interest from Form 867 (0 if none).",
+      { spouseBox: "328" },
+    ),
+    mkBox(
+      "157",
+      "חלק ה׳ — הכנסות בשיעורי מס מיוחדים (סעיף 15 / טופס 867 / ריבית חו״ל)",
+      "ריבית ריאלית על ני״ע, ריבית בנק זר / אג״ח ארה״ב (T-Bills) — עד 25%",
+      "Real Securities Interest & Foreign Bank / US T-Bill Interest — 25% (ITO §125C)",
+      box157Ils,
+      "Enter integer ₪ 25%-rate securities interest from Form 867 plus foreign bank / US Treasury interest converted at BoI rates.",
+      { spouseBox: "357" },
+    ),
+    mkBox(
+      "256",
+      "חלק ח׳ — רווח הון מני״ע סחירים (סעיף 39 / נספח ג׳ טופס 1322)",
+      "סה״כ מחזור מכירות מרווח הון מני״ע סחירים (מנספח ג׳ — טופס 1322)",
+      "Gross Sales Turnover of Traded Securities (from Annex C / Form 1322)",
+      box256Ils,
+      "Enter gross integer ₪ sale proceeds of all traded securities / T-Bills per Form 867א+ב and Annex C (Form 1322).",
+    ),
+    mkBox(
+      "166",
+      "חלק י״א — יתרות להעברה (סעיף 48ג)",
+      "הפסדי הון שלא קוזזו להעברה לשנה הבאה",
+      "Unoffset Capital Losses Carried Forward",
+      box166Ils,
+      "Enter unoffset capital losses carried forward to future tax years (attach Form 1344 / Form 867 loss certificate).",
+    ),
+    mkBox(
+      "290",
+      "חלק ט׳ — הכנסות חו״ל (סעיף 40 / נספח ד׳ טופס 1324)",
+      "סה״כ הכנסות חו״ל (מצורף נספח ד׳ — טופס 1324)",
+      "Total Attributed Foreign Income (Annex D / Form 1324)",
+      foreignIncomeIls,
+      "Sum of foreign income across all Annex D (Form 1324) baskets in integer ₪ (note: each stream is also included in its corresponding income box such as 150 or 157; foreign tax paid goes ONLY on Form 1324, never directly on Form 1301).",
+      { auto: foreignFtcAllowedIls },
+    ),
   ];
 
   const st = input.attachmentsStatus ?? {};
   const need867 = box060Ils > 0 || box067Ils > 0 || box157Ils > 0 || box256Ils > 0 || box166Ils > 0 || withheldCapitalIls > 0;
   const attachments: Form1301AttachmentItem[] = [
-    mkAtt("pension_kh_annual_cert", "אישור מס שנתי מקופת גמל לקצבה / קרן השתלמות", "Annual Provident / Pension & Keren Hishtalmut Tax Certificate", "Pension / Study Fund Institution Personal Area (הר הכסף / קופת הגמל)", pensionTotalIls > 0 || khDepositsIls > 0, st.hasPensionHishtalmutAnnualCert, ["135", "268", "136"], "Must be the official annual tax certificate ('אישור להצהרה למס הכנסה'), not a monthly deposit screenshot."),
-    mkAtt("btl_annual_income_tax_cert", "אישור שנתי למס הכנסה מהמוסד לביטוח לאומי", "Bituach Leumi Annual Payment Confirmation for Income Tax", "https://ps.btl.gov.il → אישורים → אישור שנתי למס הכנסה", box030ValueIls > 0, st.hasBtlAnnualIncomeTaxCert, ["030"], "Download PDF directly inside ps.btl.gov.il in 30 seconds; use ONLY pure National Insurance paid (excluding Health Tax)."),
-    mkAtt("idf_discharge_certificate", 'תעודת שחרור מצה"ל / שירות לאומי-אזרחי', "IDF Discharge Certificate (ITO §39A Discharged Soldier Credit Points)", "https://ishurim.prat.idf.il (אישורי צה״ל)", Boolean(st.idfEligibleForSoldierPoints ?? (f["224"] !== undefined && f["224"] !== "")), st.hasIdfDischargeCert, ["224", "024"], "Required in the first return claiming §39A discharged-soldier credit points (36 months post-discharge)."),
-    mkAtt("form_867_bank_broker", "טופס 867 (א׳+ב׳+ג׳) מהבנק / חבר הבורסה", "Form 867 Annual Capital Gains, Interest & Withholding Certificate", "Israeli Commercial Bank / TASE Broker Tax Certificates Area", need867, st.hasForm867Cert, ["060", "067", "157", "256", "166", "040", "043"], "Backs Boxes 060/067/157/256/166 and Annex C (Form 1322)."),
-    mkAtt("merged_us_1042s", "קובץ PDF מאוחד של טופסי 1042-S מארה״ב (ניכוי מס במקור על תמלוגים)", "Consolidated Single-PDF US Form 1042-S Foreign Withholding Proofs", "ASCAP / Too Lost / Symphonic / US Withholding Agents", foreignTaxPaidIls > 0 || us1042SCount > 0, merged1042SReady, ["290", "Form 1324"], "Merge all 1042-S slips into 1 PDF for Annex D (Form 1324); US–Israel Treaty Art. 14 caps creditable copyright royalty tax at 10%."),
-    mkAtt("online_form_150_and_charter", "טופס 150 מקוון + (בשנה א׳) תעודת התאגדות והסכם הפעלה חתום של ה-LLC", "Online Form 150 Transmission + (Year 1) Wyoming Articles & Signed Operating Agreement", "ITA Personal Area → מילוי טפסים → טופס 150", Boolean(st.hasForeignHoldingsForm150), st.form150Ready, ["Form 150", "150", "290"], "Transmit Online Form 150 under Circular 04/2026 and attach confirmation + Year-1 LLC charter docs per Instruction Item 4."),
+    mkAtt(
+      "pension_kh_annual_cert",
+      "אישור מס שנתי מקופת גמל לקצבה / קרן השתלמות",
+      "Annual Provident / Pension & Keren Hishtalmut Tax Certificate",
+      "Pension / Study Fund Institution Personal Area (הר הכסף / קופת הגמל)",
+      pensionTotalIls > 0 || khDepositsIls > 0,
+      st.hasPensionHishtalmutAnnualCert,
+      ["135", "268", "136"],
+      "Must be the official annual tax certificate ('אישור להצהרה למס הכנסה'), not a monthly deposit screenshot.",
+    ),
+    mkAtt(
+      "btl_annual_income_tax_cert",
+      "אישור שנתי למס הכנסה מהמוסד לביטוח לאומי",
+      "Bituach Leumi Annual Payment Confirmation for Income Tax",
+      "https://ps.btl.gov.il → אישורים → אישור שנתי למס הכנסה",
+      box030ValueIls > 0,
+      st.hasBtlAnnualIncomeTaxCert,
+      ["030"],
+      "Download PDF directly inside ps.btl.gov.il in 30 seconds; use ONLY pure National Insurance paid (excluding Health Tax).",
+    ),
+    mkAtt(
+      "idf_discharge_certificate",
+      'תעודת שחרור מצה"ל / שירות לאומי-אזרחי',
+      "IDF Discharge Certificate (ITO §39A Discharged Soldier Credit Points)",
+      "https://ishurim.prat.idf.il (אישורי צה״ל)",
+      Boolean(st.idfEligibleForSoldierPoints ?? (f["224"] !== undefined && f["224"] !== "")),
+      st.hasIdfDischargeCert,
+      ["224", "024"],
+      "Required in the first return claiming §39A discharged-soldier credit points (36 months post-discharge).",
+    ),
+    mkAtt(
+      "form_867_bank_broker",
+      "טופס 867 (א׳+ב׳+ג׳) מהבנק / חבר הבורסה",
+      "Form 867 Annual Capital Gains, Interest & Withholding Certificate",
+      "Israeli Commercial Bank / TASE Broker Tax Certificates Area",
+      need867,
+      st.hasForm867Cert,
+      ["060", "067", "157", "256", "166", "040", "043"],
+      "Backs Boxes 060/067/157/256/166 and Annex C (Form 1322).",
+    ),
+    mkAtt(
+      "merged_us_1042s",
+      "קובץ PDF מאוחד של טופסי 1042-S מארה״ב (ניכוי מס במקור על תמלוגים)",
+      "Consolidated Single-PDF US Form 1042-S Foreign Withholding Proofs",
+      "ASCAP / Too Lost / Symphonic / US Withholding Agents",
+      foreignTaxPaidIls > 0 || us1042SCount > 0,
+      merged1042SReady,
+      ["290", "Form 1324"],
+      "Merge all 1042-S slips into 1 PDF for Annex D (Form 1324); US–Israel Treaty Art. 14 caps creditable copyright royalty tax at 10%.",
+    ),
+    mkAtt(
+      "online_form_150_and_charter",
+      "טופס 150 מקוון + (בשנה א׳) תעודת התאגדות והסכם הפעלה חתום של ה-LLC",
+      "Online Form 150 Transmission + (Year 1) Wyoming Articles & Signed Operating Agreement",
+      "ITA Personal Area → מילוי טפסים → טופס 150",
+      Boolean(st.hasForeignHoldingsForm150),
+      st.form150Ready,
+      ["Form 150", "150", "290"],
+      "Transmit Online Form 150 under Circular 04/2026 and attach confirmation + Year-1 LLC charter docs per Instruction Item 4.",
+    ),
   ];
 
   const readyToTransmit = !validations.some((v) => !v.passed && v.severity === "P0") && !attachments.some((a) => a.required && !a.ready);
@@ -628,10 +728,30 @@ export function serializeOnlineForm150(input: OnlineForm150Input): OnlineForm150
   const block = (cond: boolean, code: OnlineForm150Blocker["code"], instructionRef: string, message: string) => {
     if (cond) blockers.push({ code, severity: "P0", instructionRef, message });
   };
-  block(!report.entity.entityIdOrEin.trim(), "form150.missing_ein", "ITA Circular 04/2026 & Online Form 150 Step 2", `Foreign tax identification number (US EIN) is missing for "${report.entity.name}" — mandatory field in the online Form 150 wizard.`);
-  block(report.israeliTaxClassification.ilTreatment === "unresolved", "form150.unresolved_il_treatment", "ITA Circular 5/2004 & Online Form 150 Step 3", `Israeli tax classification for "${report.entity.name}" is UNRESOLVED — affirmatively elect Circular 5/2004 look-through transparency or opaque company status before transmitting Form 150.`);
-  block(isFirstYearReporting && !hasArticles, "form150.year1_missing_articles_of_organization", ITEM4_REF, `Year-1 Form 150 Attachment Missing: Wyoming Articles of Organization (תעודת התאגדות) PDF for "${report.entity.name}" MUST be attached in the first year of reporting.`);
-  block(isFirstYearReporting && !hasSignedOa, "form150.year1_unsigned_or_missing_operating_agreement", ITEM4_REF, `Year-1 Form 150 Attachment Missing/Unsigned: Signed Single-Member Operating Agreement (תקנון / הסכם הפעלה חתום) PDF for "${report.entity.name}" MUST be executed and attached in Year 1!`);
+  block(
+    !report.entity.entityIdOrEin.trim(),
+    "form150.missing_ein",
+    "ITA Circular 04/2026 & Online Form 150 Step 2",
+    `Foreign tax identification number (US EIN) is missing for "${report.entity.name}" — mandatory field in the online Form 150 wizard.`,
+  );
+  block(
+    report.israeliTaxClassification.ilTreatment === "unresolved",
+    "form150.unresolved_il_treatment",
+    "ITA Circular 5/2004 & Online Form 150 Step 3",
+    `Israeli tax classification for "${report.entity.name}" is UNRESOLVED — affirmatively elect Circular 5/2004 look-through transparency or opaque company status before transmitting Form 150.`,
+  );
+  block(
+    isFirstYearReporting && !hasArticles,
+    "form150.year1_missing_articles_of_organization",
+    ITEM4_REF,
+    `Year-1 Form 150 Attachment Missing: Wyoming Articles of Organization (תעודת התאגדות) PDF for "${report.entity.name}" MUST be attached in the first year of reporting.`,
+  );
+  block(
+    isFirstYearReporting && !hasSignedOa,
+    "form150.year1_unsigned_or_missing_operating_agreement",
+    ITEM4_REF,
+    `Year-1 Form 150 Attachment Missing/Unsigned: Signed Single-Member Operating Agreement (תקנון / הסכם הפעלה חתום) PDF for "${report.entity.name}" MUST be executed and attached in Year 1!`,
+  );
 
   const instructionItem4Compliant = !isFirstYearReporting || (hasArticles && hasSignedOa);
   const sivugMasYisrael: OnlineForm150SchemaPayload["emtzaeiShlitaVeShkifut"]["sivugMasYisrael"] =
@@ -643,11 +763,75 @@ export function serializeOnlineForm150(input: OnlineForm150Input): OnlineForm150
 
   const { owner, entity, meansOfControl: mc, cfc75B, fpc75B1, financials: fin } = report;
   const wizardSteps: OnlineForm150WizardStep[] = [
-    { step: 1, titleHe: "שלב 1: פרטי הנישום ושנת המס", titleEn: "Step 1: Taxpayer Details & Tax Year", fields: { portalPath: ONLINE_FORM_150_WIZARD_PATH_HE, taxYear: report.taxYear, taxpayerId: owner.taxpayerId, taxpayerName: owner.name, isIsraeliResident: owner.residence === "il" } },
-    { step: 2, titleHe: "שלב 2: פרטי חבר בני האדם תושב החוץ", titleEn: "Step 2: Foreign Entity Identification", fields: { entityLegalName: entity.name, countryOfIncorporation: entity.country, foreignTaxIdEin: entity.entityIdOrEin, stateRegistryFilingId: input.stateRegistryFilingId ?? null, formationDate: entity.formationDate, legalForm: "LLC", isPubliclyTraded: entity.isPubliclyTraded } },
-    { step: 3, titleHe: "שלב 3: שיעורי החזקה באמצעי שליטה ושקיפות מיסויית", titleEn: "Step 3: Means of Control & Tax Transparency Status", fields: { ownershipPct: mc.ownershipPct, votingRightsPct: mc.votingRightsPct, capitalRightsPct: mc.capitalRightsPct, totalIsraeliResidentOwnershipPct: mc.totalIsraeliResidentOwnershipPct, foreignJurisdictionTaxStatusHe: usTaxStatusLabelHe, circular5_2004LookThroughElected: report.israeliTaxClassification.circular5_2004Elected, israeliTaxClassificationHe: sivugMasYisrael } },
-    { step: 4, titleHe: 'שלב 4: הצהרות חנ"ז (75ב), חמי"ז (75ב1), שליטה וניהול ונתונים כספיים', titleEn: "Step 4: CFC (§75B), FPC (§75B1), Management & Control, and Financials", fields: { isCfcChanaz75B: cfc75B.isCfc, passiveIncomeRatioPct: r2(cfc75B.passiveIncomeRatio * 100), isFpcChamiz75B1: fpc75B1.isFpc, specialProfessionRatioPct: r2(fpc75B1.specialProfessionRatio * 100), managementAndControlRisk: report.managementAndControl.risk, currency: fin.currency, grossRevenueNative: fin.grossRevenueNative, expensesNative: fin.expensesNative, netProfitNative: fin.netProfitNative, netProfitIls: intIls(fin.netProfitIls) } },
-    { step: 5, titleHe: "שלב 5: צרופות חובה (סעיף 4 לדברי ההסבר) ושידור מקוון", titleEn: "Step 5: Mandatory Charter Attachments (Instruction Item 4) & Submission", fields: { isFirstYearReporting, articlesOfOrganizationAttached: hasArticles, signedOperatingAgreementAttached: hasSignedOa, instructionItem4Compliant, readyToTransmit: blockers.length === 0 } },
+    {
+      step: 1,
+      titleHe: "שלב 1: פרטי הנישום ושנת המס",
+      titleEn: "Step 1: Taxpayer Details & Tax Year",
+      fields: {
+        portalPath: ONLINE_FORM_150_WIZARD_PATH_HE,
+        taxYear: report.taxYear,
+        taxpayerId: owner.taxpayerId,
+        taxpayerName: owner.name,
+        isIsraeliResident: owner.residence === "il",
+      },
+    },
+    {
+      step: 2,
+      titleHe: "שלב 2: פרטי חבר בני האדם תושב החוץ",
+      titleEn: "Step 2: Foreign Entity Identification",
+      fields: {
+        entityLegalName: entity.name,
+        countryOfIncorporation: entity.country,
+        foreignTaxIdEin: entity.entityIdOrEin,
+        stateRegistryFilingId: input.stateRegistryFilingId ?? null,
+        formationDate: entity.formationDate,
+        legalForm: "LLC",
+        isPubliclyTraded: entity.isPubliclyTraded,
+      },
+    },
+    {
+      step: 3,
+      titleHe: "שלב 3: שיעורי החזקה באמצעי שליטה ושקיפות מיסויית",
+      titleEn: "Step 3: Means of Control & Tax Transparency Status",
+      fields: {
+        ownershipPct: mc.ownershipPct,
+        votingRightsPct: mc.votingRightsPct,
+        capitalRightsPct: mc.capitalRightsPct,
+        totalIsraeliResidentOwnershipPct: mc.totalIsraeliResidentOwnershipPct,
+        foreignJurisdictionTaxStatusHe: usTaxStatusLabelHe,
+        circular5_2004LookThroughElected: report.israeliTaxClassification.circular5_2004Elected,
+        israeliTaxClassificationHe: sivugMasYisrael,
+      },
+    },
+    {
+      step: 4,
+      titleHe: 'שלב 4: הצהרות חנ"ז (75ב), חמי"ז (75ב1), שליטה וניהול ונתונים כספיים',
+      titleEn: "Step 4: CFC (§75B), FPC (§75B1), Management & Control, and Financials",
+      fields: {
+        isCfcChanaz75B: cfc75B.isCfc,
+        passiveIncomeRatioPct: r2(cfc75B.passiveIncomeRatio * 100),
+        isFpcChamiz75B1: fpc75B1.isFpc,
+        specialProfessionRatioPct: r2(fpc75B1.specialProfessionRatio * 100),
+        managementAndControlRisk: report.managementAndControl.risk,
+        currency: fin.currency,
+        grossRevenueNative: fin.grossRevenueNative,
+        expensesNative: fin.expensesNative,
+        netProfitNative: fin.netProfitNative,
+        netProfitIls: intIls(fin.netProfitIls),
+      },
+    },
+    {
+      step: 5,
+      titleHe: "שלב 5: צרופות חובה (סעיף 4 לדברי ההסבר) ושידור מקוון",
+      titleEn: "Step 5: Mandatory Charter Attachments (Instruction Item 4) & Submission",
+      fields: {
+        isFirstYearReporting,
+        articlesOfOrganizationAttached: hasArticles,
+        signedOperatingAgreementAttached: hasSignedOa,
+        instructionItem4Compliant,
+        readyToTransmit: blockers.length === 0,
+      },
+    },
   ];
 
   const schemaPayload: OnlineForm150SchemaPayload = {
@@ -657,10 +841,43 @@ export function serializeOnlineForm150(input: OnlineForm150Input): OnlineForm150
     portalPathHe: ONLINE_FORM_150_WIZARD_PATH_HE,
     shnatMas: report.taxYear,
     pirteiNishom: { misparZehut: owner.taxpayerId, shemMale: owner.name, toshavYisrael: owner.residence === "il" },
-    pirteiCheverBneiAdamZar: { shemTaagid: entity.name, medinatHitagdut: entity.country, misparZihuyZarEin: entity.entityIdOrEin, misparRishumMedina: input.stateRegistryFilingId ?? null, taarichHitagdut: entity.formationDate, sugTaagid: "LLC", nascharBaBursa: entity.isPubliclyTraded },
-    emtzaeiShlitaVeShkifut: { shiurHachzakaHonPct: mc.capitalRightsPct, shiurZchuyotHatzbaaPct: mc.votingRightsPct, shiurZchuyotRevachPct: mc.ownershipPct, shiurHachzakaToshveiYisraelPct: mc.totalIsraeliResidentOwnershipPct, statusMasMedinatChutzHe: usTaxStatusLabelHe, shakufBeMedinatChutz: isTransparentAbroad, bchiratChozar5_2004ShkifutYisrael: report.israeliTaxClassification.circular5_2004Elected, sivugMasYisrael },
-    hatzharotChanazChamiz: { chanaz75B: cfc75B.isCfc, shiurHachnasaPasivitPct: r2(cfc75B.passiveIncomeRatio * 100), shiurMasZarEfektiviPct: r2(cfc75B.effectiveForeignTaxRate * 100), dividendRaayoniChanazIls: intIls(cfc75B.deemedDividendIls), chamiz75B1: fpc75B1.isFpc, shiurMishlachYadMeyuchadPct: r2(fpc75B1.specialProfessionRatio * 100), revachMeyuchasChamizIls: intIls(fpc75B1.attributableProfitIls), shlitaVeNihulStatus: report.managementAndControl.risk, revachNakiMatbeaZar: fin.netProfitNative, matbeaZar: fin.currency, revachNakiIls: intIls(fin.netProfitIls) },
-    tzrufotShanaRishona: { shanaRishonaShelDivuach: isFirstYearReporting, teudatHitagdutArticlesPdf: hasArticles, heskemHafaalaChatumOperatingAgreementPdf: hasSignedOa },
+    pirteiCheverBneiAdamZar: {
+      shemTaagid: entity.name,
+      medinatHitagdut: entity.country,
+      misparZihuyZarEin: entity.entityIdOrEin,
+      misparRishumMedina: input.stateRegistryFilingId ?? null,
+      taarichHitagdut: entity.formationDate,
+      sugTaagid: "LLC",
+      nascharBaBursa: entity.isPubliclyTraded,
+    },
+    emtzaeiShlitaVeShkifut: {
+      shiurHachzakaHonPct: mc.capitalRightsPct,
+      shiurZchuyotHatzbaaPct: mc.votingRightsPct,
+      shiurZchuyotRevachPct: mc.ownershipPct,
+      shiurHachzakaToshveiYisraelPct: mc.totalIsraeliResidentOwnershipPct,
+      statusMasMedinatChutzHe: usTaxStatusLabelHe,
+      shakufBeMedinatChutz: isTransparentAbroad,
+      bchiratChozar5_2004ShkifutYisrael: report.israeliTaxClassification.circular5_2004Elected,
+      sivugMasYisrael,
+    },
+    hatzharotChanazChamiz: {
+      chanaz75B: cfc75B.isCfc,
+      shiurHachnasaPasivitPct: r2(cfc75B.passiveIncomeRatio * 100),
+      shiurMasZarEfektiviPct: r2(cfc75B.effectiveForeignTaxRate * 100),
+      dividendRaayoniChanazIls: intIls(cfc75B.deemedDividendIls),
+      chamiz75B1: fpc75B1.isFpc,
+      shiurMishlachYadMeyuchadPct: r2(fpc75B1.specialProfessionRatio * 100),
+      revachMeyuchasChamizIls: intIls(fpc75B1.attributableProfitIls),
+      shlitaVeNihulStatus: report.managementAndControl.risk,
+      revachNakiMatbeaZar: fin.netProfitNative,
+      matbeaZar: fin.currency,
+      revachNakiIls: intIls(fin.netProfitIls),
+    },
+    tzrufotShanaRishona: {
+      shanaRishonaShelDivuach: isFirstYearReporting,
+      teudatHitagdutArticlesPdf: hasArticles,
+      heskemHafaalaChatumOperatingAgreementPdf: hasSignedOa,
+    },
   };
 
   const markdown =
@@ -779,13 +996,20 @@ export interface Btl672ScheduleResult {
   };
 }
 
-const quarterOfMonth = (month1Based: number): BtlQuarter => (Math.min(4, Math.max(1, Math.ceil(month1Based / 3))) as BtlQuarter);
+const quarterOfMonth = (month1Based: number): BtlQuarter => Math.min(4, Math.max(1, Math.ceil(month1Based / 3))) as BtlQuarter;
 
 const QUARTER_SPECS: readonly [BtlQuarter, "Q1" | "Q2" | "Q3" | "Q4", string, string, string, string][] = [
   [1, "Q1", "01-01", "03-31", "03-20", "Pre-Q1 cutoff check (Mar 20): align Q1 BTL base if YTD run-rate shifted ≥10% before Q1 slot expires Mar 31."],
   [2, "Q2", "04-01", "06-30", "06-20", "Pre-Q2 cutoff check (Jun 20): mid-year retroactive Jan 1 recalibration before Q2 slot expires Jun 30."],
   [3, "Q3", "07-01", "09-30", "09-20", "Pre-Q3 cutoff check (Sep 20): Q3 launch/royalty surge recalibration before Q3 slot expires Sep 30."],
-  [4, "Q4", "10-01", "12-31", "12-10", "CRITICAL Year-End Cash Cutoff (Dec 10): file final Q4 Form 672 and pay difference in cash BEFORE Dec 31 to lock in ITO §47A 52% Box 030 deduction!"],
+  [
+    4,
+    "Q4",
+    "10-01",
+    "12-31",
+    "12-10",
+    "CRITICAL Year-End Cash Cutoff (Dec 10): file final Q4 Form 672 and pay difference in cash BEFORE Dec 31 to lock in ITO §47A 52% Box 030 deduction!",
+  ],
 ];
 
 /**
@@ -822,15 +1046,26 @@ export function evaluateBtl672Schedule(input: Btl672ScheduleInput): Btl672Schedu
   } as IlRates;
 
   const redAnnual = fullRates.blReducedMonthly * 12;
-  const clampedDeclared = Math.min(Math.max(Math.max(0, input.declaredAnnualBaseIls), selfEmployed ? fullRates.blMinMonthly * 12 : 0), fullRates.blMaxMonthly * 12);
+  const clampedDeclared = Math.min(
+    Math.max(Math.max(0, input.declaredAnnualBaseIls), selfEmployed ? fullRates.blMinMonthly * 12 : 0),
+    fullRates.blMaxMonthly * 12,
+  );
   const expectedAnnualBase = blBaseOf(Math.max(0, input.projectedAnnualProfitIls), fullRates, selfEmployed, !osekZair);
   const refBase = input.declaredAnnualBaseIls > 0 ? input.declaredAnnualBaseIls : clampedDeclared;
 
   const incomeChangeRatio = refBase > 0 ? Math.abs(expectedAnnualBase - refBase) / refBase : expectedAnnualBase > 0 ? 1 : 0;
   const meets10PctThreshold = incomeChangeRatio >= BTL_MIN_INCOME_CHANGE_RATIO - 1e-9;
 
-  const pureNiOn = (base: number) => bands(base, [[redAnnual, fullRates.blRateReduced], [null, fullRates.blRateFull]]);
-  const healthOn = (base: number) => bands(base, [[redAnnual, fullRates.healthRateReduced], [null, fullRates.healthRateFull]]);
+  const pureNiOn = (base: number) =>
+    bands(base, [
+      [redAnnual, fullRates.blRateReduced],
+      [null, fullRates.blRateFull],
+    ]);
+  const healthOn = (base: number) =>
+    bands(base, [
+      [redAnnual, fullRates.healthRateReduced],
+      [null, fullRates.healthRateFull],
+    ]);
 
   const expectedPureNi = r2(pureNiOn(expectedAnnualBase));
   const expectedHealth = r2(healthOn(expectedAnnualBase));
@@ -1230,12 +1465,78 @@ export function buildIncomeVerificationDossier(input: IncomeVerificationInput): 
   const s00 = input.priorAssessmentSection00;
 
   const proofs: DossierProofRecord[] = [
-    mkProof(1, "ita_section_00_assessment", "הודעה על שומת מס הכנסה (סעיף 00) / אישור הגשת דו״ח שנתי מקוון 1301", "Official ITA Section 00 Income Tax Assessment / Form 1301 Digital Filing Receipt", `Israel Tax Authority — ${office}`, Boolean(s00), ["Landlords", "Consulates", "Bank Credit / AML", "Mortgage Prior-Year Proof"], s00 ? `Tax Year ${s00.taxYear} Section 00 Assessment — Taxable Income ${ils(s00.taxableIncomeIls)}, Tax Assessed ${ils(s00.finalTaxIls)}` : "Pending ITA Section 00 assessment upload"),
-    mkProof(2, "btl_status_and_annual_cert", "אישור מעמד עצמאי + אישור שנתי למס הכנסה מהמוסד לביטוח לאומי", "Bituach Leumi Self-Employed Status & Annual Contributions Certificate", "National Insurance Institute of Israel (ps.btl.gov.il)", Boolean(input.hasBtlStatusAndAnnualCert), ["Landlords", "Consulates", "Mortgage Underwriters"], "Official government confirmation of active self-employed registration and insured income base."),
-    mkProof(3, "vat_turnover_and_gmishurim", "תעודת עוסק + אישור הצהרת מחזור מע״מ + אישור ניהול ספרים ופטור מניכוי מס במקור", "VAT Registration, Annual Turnover Receipt & Bookkeeping / Withholding Exemption Certificates", "Israel Tax Authority — VAT & itc-gmishurim", Boolean(input.hasVatAnnualReceiptOrReturns && (input.hasWithholdingAndBookkeepingCert ?? true)), ["Landlords", "B2B Clients", "Israeli Bank Business Compliance"], `VAT File ${input.vatFileNumber ?? input.israeliId} (${input.vatStatus ?? "osek-patur"})`),
-    mkProof(4, "wyoming_llc_charter_and_oa", "תעודת התאגדות מרשם החברות בויומינג + הסכם הפעלה חתום (בעלות יחיד 100%)", "Wyoming SOS Articles of Organization + Signed Single-Member Operating Agreement (100% Sole Owner)", "Wyoming Secretary of State", llc ? llc.hasArticlesOfOrganization && llc.hasSignedOperatingAgreement : true, ["Israeli Bank FX / AML Wire Desk", "ITA Form 150 Instruction Item 4", "IRS §6038A"], llc ? `${llc.legalName} — Wyoming Filing ID ${llc.wyomingFilingId} (Formed ${llc.formedDate}${llc.ein ? `, EIN ${llc.ein}` : ""})` : "Domestic-only structure (no US LLC)"),
-    mkProof(5, "irs_form_5472_fax_receipt", "אישור שידור קריפטוגרפי (SHA-256) של טופס IRS 5472 + 1120 Pro-Forma", "IRS Form 5472 + Pro-Forma Form 1120 Cryptographic Transmission Receipt", "United States Internal Revenue Service (Ogden, UT — Fax 855-887-7737)", llc ? Boolean(llc.irs5472FaxSha256) : true, ["Israeli Bank FX / AML Wire Desk", "IRS Examination Defense"], llc?.irs5472FaxSha256 ? `Sealed PDF SHA-256: ${llc.irs5472FaxSha256}` : llc ? "Pending first annual Form 5472 filing (due April 15 following tax year)" : "N/A"),
-    mkProof(6, "ita_online_form_150_receipt", "אישור הגשת טופס 150 מקוון לרשות המסים (הצהרה על החזקה בחבר בני אדם תושב חוץ)", "ITA Online Form 150 Filing Confirmation (Foreign Entity Disclosure under Circular 04/2026)", `Israel Tax Authority — ${office}`, llc ? Boolean(llc.itaForm150Confirmation) : true, ["Israeli Bank FX / AML Wire Desk (#1 Inbound USD Wire Unblocker)"], llc?.itaForm150Confirmation ? `ITA Form 150 Confirmation: ${llc.itaForm150Confirmation}` : llc ? "Prepared via OpenBooks Online Form 150 serializer (transmitted with annual Form 1301)" : "N/A"),
+    mkProof(
+      1,
+      "ita_section_00_assessment",
+      "הודעה על שומת מס הכנסה (סעיף 00) / אישור הגשת דו״ח שנתי מקוון 1301",
+      "Official ITA Section 00 Income Tax Assessment / Form 1301 Digital Filing Receipt",
+      `Israel Tax Authority — ${office}`,
+      Boolean(s00),
+      ["Landlords", "Consulates", "Bank Credit / AML", "Mortgage Prior-Year Proof"],
+      s00
+        ? `Tax Year ${s00.taxYear} Section 00 Assessment — Taxable Income ${ils(s00.taxableIncomeIls)}, Tax Assessed ${ils(s00.finalTaxIls)}`
+        : "Pending ITA Section 00 assessment upload",
+    ),
+    mkProof(
+      2,
+      "btl_status_and_annual_cert",
+      "אישור מעמד עצמאי + אישור שנתי למס הכנסה מהמוסד לביטוח לאומי",
+      "Bituach Leumi Self-Employed Status & Annual Contributions Certificate",
+      "National Insurance Institute of Israel (ps.btl.gov.il)",
+      Boolean(input.hasBtlStatusAndAnnualCert),
+      ["Landlords", "Consulates", "Mortgage Underwriters"],
+      "Official government confirmation of active self-employed registration and insured income base.",
+    ),
+    mkProof(
+      3,
+      "vat_turnover_and_gmishurim",
+      "תעודת עוסק + אישור הצהרת מחזור מע״מ + אישור ניהול ספרים ופטור מניכוי מס במקור",
+      "VAT Registration, Annual Turnover Receipt & Bookkeeping / Withholding Exemption Certificates",
+      "Israel Tax Authority — VAT & itc-gmishurim",
+      Boolean(input.hasVatAnnualReceiptOrReturns && (input.hasWithholdingAndBookkeepingCert ?? true)),
+      ["Landlords", "B2B Clients", "Israeli Bank Business Compliance"],
+      `VAT File ${input.vatFileNumber ?? input.israeliId} (${input.vatStatus ?? "osek-patur"})`,
+    ),
+    mkProof(
+      4,
+      "wyoming_llc_charter_and_oa",
+      "תעודת התאגדות מרשם החברות בויומינג + הסכם הפעלה חתום (בעלות יחיד 100%)",
+      "Wyoming SOS Articles of Organization + Signed Single-Member Operating Agreement (100% Sole Owner)",
+      "Wyoming Secretary of State",
+      llc ? llc.hasArticlesOfOrganization && llc.hasSignedOperatingAgreement : true,
+      ["Israeli Bank FX / AML Wire Desk", "ITA Form 150 Instruction Item 4", "IRS §6038A"],
+      llc
+        ? `${llc.legalName} — Wyoming Filing ID ${llc.wyomingFilingId} (Formed ${llc.formedDate}${llc.ein ? `, EIN ${llc.ein}` : ""})`
+        : "Domestic-only structure (no US LLC)",
+    ),
+    mkProof(
+      5,
+      "irs_form_5472_fax_receipt",
+      "אישור שידור קריפטוגרפי (SHA-256) של טופס IRS 5472 + 1120 Pro-Forma",
+      "IRS Form 5472 + Pro-Forma Form 1120 Cryptographic Transmission Receipt",
+      "United States Internal Revenue Service (Ogden, UT — Fax 855-887-7737)",
+      llc ? Boolean(llc.irs5472FaxSha256) : true,
+      ["Israeli Bank FX / AML Wire Desk", "IRS Examination Defense"],
+      llc?.irs5472FaxSha256
+        ? `Sealed PDF SHA-256: ${llc.irs5472FaxSha256}`
+        : llc
+          ? "Pending first annual Form 5472 filing (due April 15 following tax year)"
+          : "N/A",
+    ),
+    mkProof(
+      6,
+      "ita_online_form_150_receipt",
+      "אישור הגשת טופס 150 מקוון לרשות המסים (הצהרה על החזקה בחבר בני אדם תושב חוץ)",
+      "ITA Online Form 150 Filing Confirmation (Foreign Entity Disclosure under Circular 04/2026)",
+      `Israel Tax Authority — ${office}`,
+      llc ? Boolean(llc.itaForm150Confirmation) : true,
+      ["Israeli Bank FX / AML Wire Desk (#1 Inbound USD Wire Unblocker)"],
+      llc?.itaForm150Confirmation
+        ? `ITA Form 150 Confirmation: ${llc.itaForm150Confirmation}`
+        : llc
+          ? "Prepared via OpenBooks Online Form 150 serializer (transmitted with annual Form 1301)"
+          : "N/A",
+    ),
   ];
 
   const p = input.interimPeriod;
@@ -1315,7 +1616,10 @@ export function buildIncomeVerificationDossier(input: IncomeVerificationInput): 
 
   return {
     dossierReadyForBankAmlAndLandlords: Boolean(
-      s00 && input.hasBtlStatusAndAnnualCert && input.hasVatAnnualReceiptOrReturns && (!llc || (llc.hasArticlesOfOrganization && llc.hasSignedOperatingAgreement)),
+      s00 &&
+      input.hasBtlStatusAndAnnualCert &&
+      input.hasVatAnnualReceiptOrReturns &&
+      (!llc || (llc.hasArticlesOfOrganization && llc.hasSignedOperatingAgreement)),
     ),
     proofs,
     amlSourceOfFundsNarrativeEn: amlEn,

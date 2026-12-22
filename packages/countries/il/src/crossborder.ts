@@ -709,7 +709,11 @@ export function ilCrossBorder(
       missing.push(...c.missing);
     } else if (e.txns?.length) {
       const revTxns = e.txns.filter((t) => t.amount > 0 && +t.date.slice(0, 4) === y && group(t.category) === "business");
-      const revConv = convert(e.currency, revTxns.map((t) => ({ date: t.date, amount: t.amount })), fx);
+      const revConv = convert(
+        e.currency,
+        revTxns.map((t) => ({ date: t.date, amount: t.amount })),
+        fx,
+      );
       entityIncomeIls += revConv.total;
       missing.push(...revConv.missing);
     }
@@ -738,7 +742,12 @@ export function ilCrossBorder(
     attributedIncome += entityIncomeIls;
     foreignTax += entityTaxIls;
 
-    const pushBasket = (basket: FtcBasket, inc: number, taxPaid: number, extra?: { gross?: number; performedInIsrael?: boolean; treatyMaxRate?: number | null }) => {
+    const pushBasket = (
+      basket: FtcBasket,
+      inc: number,
+      taxPaid: number,
+      extra?: { gross?: number; performedInIsrael?: boolean; treatyMaxRate?: number | null },
+    ) => {
       basketInputs.push({
         basket,
         foreignIncome: Math.max(0, inc),

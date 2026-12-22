@@ -485,7 +485,13 @@ export function validate5472(d: IrsInput & { de?: boolean }): Validation5472Issu
     issues.push({ field: "ownerTin", code: "missing" });
   } else {
     checkId("ownerTin", ftin, FTIN_ALPHANUM_RE, "invalidIdentifier", "FTIN must be 1-50 ASCII alphanumeric characters without spaces or punctuation", true);
-    checkId("ownerReferenceId", refId, REFERENCE_ID_RE, "invalidReferenceId", "Reference ID (Line 4b(2)) must match ^[A-Za-z0-9]{1,50}$ (alphanumeric only, no hyphens or spaces)");
+    checkId(
+      "ownerReferenceId",
+      refId,
+      REFERENCE_ID_RE,
+      "invalidReferenceId",
+      "Reference ID (Line 4b(2)) must match ^[A-Za-z0-9]{1,50}$ (alphanumeric only, no hyphens or spaces)",
+    );
     checkId("ownerUsTin", usTin, US_TIN_RE, "invalidIdentifier", "U.S. TIN (Line 4b(1)) must be a 9-digit SSN/ITIN or EIN");
   }
 

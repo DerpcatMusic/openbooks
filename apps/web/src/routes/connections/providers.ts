@@ -83,7 +83,11 @@ export const PROVIDERS: Record<string, Provider> = {
   polar: p("polar", "pay", "polarToken", { whatKey: "connections.what.polar", steps: steps("polar") }),
   simplefin: p("simplefin", "agg", "setupToken", { whatKey: "banks.what.simplefin", hintKey: "banks.hint.simplefin" }),
   wise: p("wise", "agg", "wiseToken", { whatKey: "banks.what.wise", hintKey: "banks.hint.wise" }),
-  enablebanking: p("enablebanking", "agg", "appId privateKey country bank", { whatKey: "banks.what.enablebanking", hintKey: "banks.hint.enablebanking", oauthReconnect: true }),
+  enablebanking: p("enablebanking", "agg", "appId privateKey country bank", {
+    whatKey: "banks.what.enablebanking",
+    hintKey: "banks.hint.enablebanking",
+    oauthReconnect: true,
+  }),
   onezero: p("onezero", "il-bank", "email password phoneNumber", { otp: true, whatKey: "connections.what.onezero", hintKey: "connections.onezeroHint" }),
   hapoalim: p("hapoalim", "il-bank", "userCode password"),
   leumi: p("leumi", "il-bank", "username password"),
@@ -114,8 +118,7 @@ export const providerWhatKey = (type: string) => {
   const pv = PROVIDERS[type];
   return pv?.whatKey ?? (pv ? GROUP_WHAT[pv.group] : "");
 };
-export const providerIcon = (type: string): "wallet" | "bank" =>
-  PROVIDERS[type]?.group === "il-card" || PROVIDERS[type]?.group === "pay" ? "wallet" : "bank";
+export const providerIcon = (type: string): "wallet" | "bank" => (PROVIDERS[type]?.group === "il-card" || PROVIDERS[type]?.group === "pay" ? "wallet" : "bank");
 /** "hapoalim:2" → "Bank Hapoalim (2)" */
 export const providerName = (key: string) => {
   const [k = "", n] = key.split(":");

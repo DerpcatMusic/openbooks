@@ -50,8 +50,7 @@ export const total = (b: Pick<Bill, "lines">) => r2((b.lines ?? []).reduce((a, l
 export const readBills = (raw: readonly unknown[]): Bill[] => raw.map((b) => migrateBill(b as Parameters<typeof migrateBill>[0]) as unknown as Bill);
 export const paid = (b: Pick<Bill, "payments">) => paidOf(b.payments);
 /** draft | open | partial | paid | overdue | cancelled. Partly paid wins over overdue; see isOverdue for the past-due test alone. */
-export const status = (b: Pick<Bill, "status" | "due" | "lines" | "payments">, now = today()): Status =>
-  displayStatus(b.status, total(b), paid(b), b.due, now);
+export const status = (b: Pick<Bill, "status" | "due" | "lines" | "payments">, now = today()): Status => displayStatus(b.status, total(b), paid(b), b.due, now);
 /** Open, still owing, and past its due date (a partly paid bill counts). */
 export const isOverdue = (b: Bill, now = today()) => b.status === "open" && !!b.due && b.due < now && amountDue(b) > 0;
 /** Still owed to the vendor: total less payments applied, for an open bill (0 for draft or cancelled). */

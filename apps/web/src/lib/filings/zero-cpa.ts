@@ -159,13 +159,7 @@ export function buildBtl672Schedule(input: {
   const slots: Btl672Slot[] = BTL_SLOT_DEFS.map(([slot, code, label, mmdd, isDecCashCutoff]) => {
     const cutoffIso = `${year}-${mmdd}`;
     const daysLeft = roundInt((Date.parse(`${cutoffIso}T00:00:00Z`) - todayMs) / 86_400_000);
-    const status: Btl672Slot["status"] = used.has(slot)
-      ? "used"
-      : daysLeft < 0
-        ? "closed"
-        : !openAssigned
-          ? ((openAssigned = true), "open_now")
-          : "upcoming";
+    const status: Btl672Slot["status"] = used.has(slot) ? "used" : daysLeft < 0 ? "closed" : !openAssigned ? ((openAssigned = true), "open_now") : "upcoming";
     return { slot, code, label, cutoffIso, status, daysLeft, isDecCashCutoff };
   });
 
@@ -188,13 +182,12 @@ export function buildBtl672Schedule(input: {
  * Build ITA Circular 04/2026 Online Form 150 JSON payload (`ONLINE_FORM_150_SCHEMA_NAME`)
  * and Year-1 Articles / Operating Agreement attachment status.
  */
-export function buildOnlineForm150Payload(input: {
-  year: number;
-  ownerId: string;
-  ownerName: string;
-  holding: Form150HoldingInput;
-  usdIls: number;
-}): { filename: string; report: Form150Report; json: string; isYearOneIncorporation: boolean } {
+export function buildOnlineForm150Payload(input: { year: number; ownerId: string; ownerName: string; holding: Form150HoldingInput; usdIls: number }): {
+  filename: string;
+  report: Form150Report;
+  json: string;
+  isYearOneIncorporation: boolean;
+} {
   const fx = (cur: string) => (cur === "ILS" ? 1 : input.usdIls > 0 ? input.usdIls : 3.65);
   const report = buildForm150(input.holding, { id: input.ownerId, name: input.ownerName, residence: "il" }, input.year, fx);
   const formedYear = input.holding.formationDate ? Number(input.holding.formationDate.slice(0, 4)) : null;
@@ -243,10 +236,11 @@ export function buildClientZeroCpaBundleZip(input: {
   const yTxns = input.txns.filter((t) => t.date.startsWith(`${y}-`));
   const summaryPl = pl(yTxns);
   const f = IRS_6038A_SAFE_HARBOR_FOLDERS;
-  const ledgerCsv = [
-    "id,date,account,category,amount,currency,desc,memo,source",
-    ...yTxns.map((t) => [t.id, t.date, t.account, t.category, t.amount.toFixed(2), t.currency ?? "", t.desc, t.memo ?? "", t.source].map(esc).join(",")),
-  ].join("\n") + "\n";
+  const ledgerCsv =
+    [
+      "id,date,account,category,amount,currency,desc,memo,source",
+      ...yTxns.map((t) => [t.id, t.date, t.account, t.category, t.amount.toFixed(2), t.currency ?? "", t.desc, t.memo ?? "", t.source].map(esc).join(",")),
+    ].join("\n") + "\n";
 
   const manifest: ZeroCpaBundleManifest = {
     schema: "openbooks-zero-cpa-bundle/v1",
@@ -323,7 +317,12 @@ export function buildClientZeroCpaBundleZip(input: {
           { name: `02-ita-openfrmt-1.31/${input.openfrmt.dir}/BKMVDATA.TXT`, data: iso88598(input.openfrmt.data) },
           { name: `02-ita-openfrmt-1.31/${input.openfrmt.dir}/README.TXT`, data: iso88598(input.openfrmt.readme) },
         ]
-      : [txt("02-ita-openfrmt-1.31/README.md", "Set your 9-digit Israeli VAT/ID number on /filings to embed ISO-8859-8 INI.TXT + BKMVDATA.TXT (OPENFRMT 1.31).\n")]),
+      : [
+          txt(
+            "02-ita-openfrmt-1.31/README.md",
+            "Set your 9-digit Israeli VAT/ID number on /filings to embed ISO-8859-8 INI.TXT + BKMVDATA.TXT (OPENFRMT 1.31).\n",
+          ),
+        ]),
     json("MANIFEST.json", manifest),
   ];
 

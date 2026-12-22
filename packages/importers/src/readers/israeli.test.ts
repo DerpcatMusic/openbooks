@@ -74,9 +74,7 @@ describe("One Zero", () => {
       uetr,
       descriptor: "WISE",
     });
-    expect(out.checks).toEqual([
-      { file: "oz.json", label: "One Zero", period: ["2025-03-15", "2025-04-03"], parsed: 4050, total: 4050, balance: true },
-    ]);
+    expect(out.checks).toEqual([{ file: "oz.json", label: "One Zero", period: ["2025-03-15", "2025-04-03"], parsed: 4050, total: 4050, balance: true }]);
   });
   it.skipIf(spawnSync("pdftotext", ["-v"]).error !== undefined)("runs pdftotext -layout on the bytes", () => {
     const pdf = minimalPdf("Hello One Zero"),

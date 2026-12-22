@@ -156,16 +156,7 @@ function makePolarEmitter(rows: StatementRow[], fileName: string) {
       const memo = `[refund] order=${p.orderId}${p.refundId ? ` refund=${p.refundId}` : ""}${p.country ? ` country=${p.country}` : ""} mor_tax_refunded=${fmtUnit(p.morTax, p.div)}`;
       push(p.date, p.currency, roundUnit(-p.exTax, p.div), `Polar Refund · ${p.product}`, memo, "Refund", "refund", p.key);
     },
-    payout(p: {
-      id: string;
-      refId: string;
-      date: string;
-      currency: string;
-      div: number;
-      netToBank: number;
-      payoutFee: number;
-      link: TransferLink;
-    }) {
+    payout(p: { id: string; refId: string; date: string; currency: string; div: number; netToBank: number; payoutFee: number; link: TransferLink }) {
       if (p.payoutFee > 0)
         push(
           p.date,

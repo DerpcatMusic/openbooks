@@ -95,7 +95,6 @@ export default {
   "rules.moveUp": "Move up",
   "rules.moveDown": "Move down",
 
-
   "documents.title": "Documents",
   "documents.sub": "Statements feed the books; everything else is filed per year. Drop files anywhere to import.",
   "documents.preview": "Preview report",

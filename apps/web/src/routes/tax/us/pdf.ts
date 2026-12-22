@@ -177,7 +177,12 @@ async function statement(d: IrsInput, partyName?: string) {
     page.drawText("Form 5472, Part V - Reportable transactions of a foreign-owned U.S. DE", { x: 50, y: (y -= 18), size: 11, font: bold });
     page.drawText(ascii(`Related party: ${label}. Part V transactions not reported in Part IV (U.S. dollars).`), { x: 50, y: (y -= 16), size: 9, font });
     y -= 26;
-    for (const [text, x] of [["Date", 50], ["Type", 120], ["Description", 220]] as const) page.drawText(text, { x, y, size: 10, font: bold });
+    for (const [text, x] of [
+      ["Date", 50],
+      ["Type", 120],
+      ["Description", 220],
+    ] as const)
+      page.drawText(text, { x, y, size: 10, font: bold });
     right(page, "Amount", 560, y, bold);
     y -= 16;
   };

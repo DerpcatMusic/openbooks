@@ -86,5 +86,4 @@ export default {
   "charts.ins.spend": "{name}: {amount}, {pct}% above its usual {avg}.",
   "charts.ins.runway": { one: "At this burn rate, cash lasts about {n} month.", other: "At this burn rate, cash lasts about {n} months." },
   "charts.ins.none": "Nothing unusual this period.",
-
 };

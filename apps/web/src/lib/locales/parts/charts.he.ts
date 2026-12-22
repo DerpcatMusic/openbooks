@@ -85,5 +85,4 @@ export default {
   "charts.ins.spend": "{name}: {amount}, {pct}% מעל הרגיל ({avg}).",
   "charts.ins.runway": { one: "בקצב השריפה הזה, המזומן יספיק לכ־{n} חודש.", other: "בקצב השריפה הזה, המזומן יספיק לכ־{n} חודשים." },
   "charts.ins.none": "שום דבר חריג בתקופה הזו.",
-
 };

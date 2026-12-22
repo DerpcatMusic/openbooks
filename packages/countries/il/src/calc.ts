@@ -623,7 +623,8 @@ const fmtIls = (n: number) => Math.round(n).toLocaleString("en-US");
 const WIKI_ITO = "https://he.wikisource.org/wiki/פקודת_מס_הכנסה";
 const WIKI_VAT = "https://he.wikisource.org/wiki/חוק_מס_ערך_מוסף";
 const WIKI_EXPENSE_REGS = "https://he.wikisource.org/wiki/תקנות_מס_הכנסה_(ניכוי_הוצאות_מסויימות)";
-const KOLZCHUT_KH = "https://www.kolzchut.org.il/he/%D7%A7%D7%A8%D7%9F_%D7%94%D7%A9%D7%AA%D7%9C%D7%9E%D7%95%D7%AA_%D7%9C%D7%A2%D7%95%D7%91%D7%93_%D7%A2%D7%A6%D7%9E%D7%90%D7%99";
+const KOLZCHUT_KH =
+  "https://www.kolzchut.org.il/he/%D7%A7%D7%A8%D7%9F_%D7%94%D7%A9%D7%AA%D7%9C%D7%9E%D7%95%D7%AA_%D7%9C%D7%A2%D7%95%D7%91%D7%93_%D7%A2%D7%A6%D7%9E%D7%90%D7%99";
 
 /**
  * Generate ranked, legally cited, situation-adaptive tax & treasury plays for the taxpayer's exact structure & numbers.

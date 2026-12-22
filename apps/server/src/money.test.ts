@@ -175,7 +175,15 @@ test("combined /api/flow keeps uncategorized same-entity Mercury Credit autopay 
           // Real spending on the credit card
           { id: "c1", accountId: "crd", amount: -120, postedAt: "2026-04-02T12:00:00Z", status: "sent", counterpartyName: "Fastmail", kind: "other" },
           // Uncategorized same-entity autopay pair 5 days apart (beyond ledger autoPairs' 4-day window, within detectMergedTransfers' 7-day window; both stay category: "ask")
-          { id: "p-out", accountId: "chk", amount: -500, postedAt: "2026-04-10T12:00:00Z", status: "sent", counterpartyName: "Statement Settlement", kind: "other" },
+          {
+            id: "p-out",
+            accountId: "chk",
+            amount: -500,
+            postedAt: "2026-04-10T12:00:00Z",
+            status: "sent",
+            counterpartyName: "Statement Settlement",
+            kind: "other",
+          },
           { id: "p-in", accountId: "crd", amount: 500, postedAt: "2026-04-15T12:00:00Z", status: "sent", counterpartyName: "Monthly Balance", kind: "other" },
         ],
       }),

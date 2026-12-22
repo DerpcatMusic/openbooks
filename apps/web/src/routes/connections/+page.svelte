@@ -389,7 +389,8 @@
             <div class="px-2 pt-3 pb-1 text-[12px] text-sub">{g.label}</div>
             {#each g.items as [k, Pv] (k)}
               <button type="button" aria-pressed={pick === k} onclick={() => choose(k)} class="{listBtn} {pick === k ? 'bg-accent/10 text-ink' : 'text-ink-2 hover:bg-hover'}">
-                <Icon name={providerIcon(k)} size={15} class="shrink-0 text-sub" /><span class="min-w-0">{Pv.name}</span>
+                <Icon name={providerIcon(k)} size={15} class="shrink-0 text-sub" /><span class="min-w-0 truncate">{Pv.name}</span>
+                {#if conns.some((c) => c.type === k && c.connected)}<span class="ms-auto size-2 shrink-0 rounded-full bg-good" title={t("connections.pill.connected")}></span>{/if}
               </button>
             {/each}
           {/each}

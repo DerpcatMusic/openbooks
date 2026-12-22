@@ -5,7 +5,6 @@ import type { SplitLine, SplitsDoc } from "@openbooks/schema";
 import { cleanSplit, remaining, splitProblem } from "./splits.ts";
 import { round2 as r2 } from "./py.ts";
 
-
 export interface SettlementAccounts {
   /** Gross income ledger account (e.g. "revenue:music-royalties" or "revenue:plugin-sales"). */
   gross: string;

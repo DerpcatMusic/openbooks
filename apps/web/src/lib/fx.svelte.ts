@@ -26,7 +26,7 @@ function want(currency: string, date: string) {
 }
 
 export const rateOf: FxFn = (currency, date) => {
-  void fxRev; // reactive trigger so invalidating missing/current-year FX re-runs callers and triggers a fresh fetch
+  fxRev; // reactive trigger so invalidating missing/current-year FX re-runs callers and triggers a fresh fetch
   want(currency, date);
   const r = fxOf(table, "ILS")(currency, date);
   if (r === null && currency !== "ILS" && /^[A-Z]{3}$/.test(currency)) missingKeys.add(`${currency}|${date.slice(0, 4)}`);

@@ -152,19 +152,39 @@ function matchHeaderRow(cols: readonly string[]): RoyaltyProvider | null {
   const has = (...ks: string[]) => ks.some((k) => set.has(k));
   const jhas = (...ks: string[]) => ks.some((k) => joined.includes(k));
 
-  if (has("bandcamp revenue share", "bandcamp transaction id") || (has("item type") && has("item name") && has("net amount", "amount you received", "sub total", "revenue share"))) {
+  if (
+    has("bandcamp revenue share", "bandcamp transaction id") ||
+    (has("item type") && has("item name") && has("net amount", "amount you received", "sub total", "revenue share"))
+  ) {
     return "bandcamp";
   }
-  if (jhas("ascap") || (has("work title", "work id") && has("distribution date", "distribution year", "distribution quarter", "party id", "party type", "licensor", "dollars", "domestic international"))) {
+  if (
+    jhas("ascap") ||
+    (has("work title", "work id") &&
+      has("distribution date", "distribution year", "distribution quarter", "party id", "party type", "licensor", "dollars", "domestic international"))
+  ) {
     return "ascap";
   }
-  if (jhas("symphonic") || (has("digital service provider", "dsp", "partner") && has("royalty ($us)", "net royalty", "symphonic share", "partner revenue") && has("isrc", "upc", "reporting period", "activity period"))) {
+  if (
+    jhas("symphonic") ||
+    (has("digital service provider", "dsp", "partner") &&
+      has("royalty ($us)", "net royalty", "symphonic share", "partner revenue") &&
+      has("isrc", "upc", "reporting period", "activity period"))
+  ) {
     return "symphonic";
   }
-  if (jhas("labelgrid", "label grid") || (has("catalog", "catalog number", "channel") && has("net revenue", "revenue share", "split fee", "artist share") && has("isrc", "territory", "country"))) {
+  if (
+    jhas("labelgrid", "label grid") ||
+    (has("catalog", "catalog number", "channel") && has("net revenue", "revenue share", "split fee", "artist share") && has("isrc", "territory", "country"))
+  ) {
     return "labelgrid";
   }
-  if (jhas("too lost", "toolost") || (has("sale month", "sales month", "reporting date") && has("store", "dsp", "platform") && has("earnings (usd)", "gross usd", "gross earnings", "royalty", "earnings", "isrc"))) {
+  if (
+    jhas("too lost", "toolost") ||
+    (has("sale month", "sales month", "reporting date") &&
+      has("store", "dsp", "platform") &&
+      has("earnings (usd)", "gross usd", "gross earnings", "royalty", "earnings", "isrc"))
+  ) {
     return "toolost";
   }
   return null;
@@ -191,11 +211,28 @@ export function detectRoyaltyProvider(textOrBytes: string | Uint8Array): Royalty
 const US_TERRITORIES = new Set(["US", "USA", "U.S.", "U.S.A.", "UNITED STATES", "UNITED STATES OF AMERICA", "DOMESTIC", "US DOMESTIC", "PUERTO RICO", "PR"]);
 
 const COUNTRY_NAME_TO_ISO: Record<string, string> = {
-  "UNITED STATES": "US", "UNITED STATES OF AMERICA": "US", USA: "US", DOMESTIC: "US",
-  "UNITED KINGDOM": "GB", "GREAT BRITAIN": "GB", UK: "GB",
-  GERMANY: "DE", FRANCE: "FR", JAPAN: "JP", ISRAEL: "IL", CANADA: "CA", AUSTRALIA: "AU",
-  NETHERLANDS: "NL", SPAIN: "ES", ITALY: "IT", BRAZIL: "BR", MEXICO: "MX", SWEDEN: "SE", SWITZERLAND: "CH",
-  INTERNATIONAL: "INTL", FOREIGN: "INTL",
+  "UNITED STATES": "US",
+  "UNITED STATES OF AMERICA": "US",
+  USA: "US",
+  DOMESTIC: "US",
+  "UNITED KINGDOM": "GB",
+  "GREAT BRITAIN": "GB",
+  UK: "GB",
+  GERMANY: "DE",
+  FRANCE: "FR",
+  JAPAN: "JP",
+  ISRAEL: "IL",
+  CANADA: "CA",
+  AUSTRALIA: "AU",
+  NETHERLANDS: "NL",
+  SPAIN: "ES",
+  ITALY: "IT",
+  BRAZIL: "BR",
+  MEXICO: "MX",
+  SWEDEN: "SE",
+  SWITZERLAND: "CH",
+  INTERNATIONAL: "INTL",
+  FOREIGN: "INTL",
 };
 
 function normalizeTerritory(raw: string, domesticFlag: string, provider: RoyaltyProvider): { code: string; isUs: boolean } {
@@ -283,10 +320,32 @@ function classifyWithholdingRegime(taxWithheld: number, gross: number, netBefore
 }
 
 const ROYALTY_COLS = {
-  date: ["distribution date", "reporting date", "statement date", "payout date", "date", "accounting period", "reporting period", "statement period", "sales period", "sale month", "sales month"],
+  date: [
+    "distribution date",
+    "reporting date",
+    "statement date",
+    "payout date",
+    "date",
+    "accounting period",
+    "reporting period",
+    "statement period",
+    "sales period",
+    "sale month",
+    "sales month",
+  ],
   year: ["distribution year", "year"],
   quarter: ["distribution quarter", "quarter"],
-  salePeriod: ["sale month", "sales month", "service month", "activity period", "reporting period", "statement period", "sales period", "distribution quarter", "period"],
+  salePeriod: [
+    "sale month",
+    "sales month",
+    "service month",
+    "activity period",
+    "reporting period",
+    "statement period",
+    "sales period",
+    "distribution quarter",
+    "period",
+  ],
   store: ["store", "dsp", "digital service provider", "partner", "service", "channel", "platform", "licensor"],
   title: ["work title", "track title", "item name", "track", "release title", "release", "title"],
   isrc: ["isrc", "work id", "upc", "catalog", "catalog number"],
@@ -295,10 +354,43 @@ const ROYALTY_COLS = {
   territory: ["territory", "country", "country iso", "country code", "territory code", "iso", "country name", "buyer country"],
   domFlag: ["domestic international", "domestic/international", "source", "market"],
   cur: ["currency", "currency code"],
-  gross: ["gross dollars", "dollars", "earnings (usd)", "gross usd", "gross earnings", "gross royalty", "total royalty", "partner revenue", "gross revenue", "gross", "sub total", "item total", "item price", "royalty amount", "total earnings", "earnings", "royalty", "amount"],
+  gross: [
+    "gross dollars",
+    "dollars",
+    "earnings (usd)",
+    "gross usd",
+    "gross earnings",
+    "gross royalty",
+    "total royalty",
+    "partner revenue",
+    "gross revenue",
+    "gross",
+    "sub total",
+    "item total",
+    "item price",
+    "royalty amount",
+    "total earnings",
+    "earnings",
+    "royalty",
+    "amount",
+  ],
   revShareFee: ["bandcamp revenue share", "symphonic share", "labelgrid share", "distributor share", "revenue share", "split fee", "commission"],
   procFee: ["payment processor fee", "processor fee", "transaction fee", "fee", "distributor fee"],
-  net: ["net dollars", "net earnings", "net royalty", "royalty ($us)", "net payable", "your share", "net revenue", "payable", "artist share", "net amount", "amount you received", "net payout", "net"],
+  net: [
+    "net dollars",
+    "net earnings",
+    "net royalty",
+    "royalty ($us)",
+    "net payable",
+    "your share",
+    "net revenue",
+    "payable",
+    "artist share",
+    "net amount",
+    "amount you received",
+    "net payout",
+    "net",
+  ],
   tax: ["us tax withheld", "tax withheld", "withholding tax", "backup withholding", "irs withholding", "withholding", "tax withholding"],
   extId: ["bandcamp transaction id", "paypal transaction id", "transaction id", "statement id", "id", "reference"],
 } as const;
@@ -347,8 +439,44 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
   const providerLabel = PROVIDER_LABELS[provider];
   const account = PROVIDER_ACCOUNTS[provider];
   const col = (k: keyof typeof ROYALTY_COLS) => idx(...ROYALTY_COLS[k]);
-  const [dateCol, yearCol, quarterCol, salePeriodCol, storeCol, titleCol, isrcCol, roleCol, itemTypeCol, territoryCol, domFlagCol, curCol, grossCol, revShareFeeCol, procFeeCol, netCol, taxCol, extIdCol] = [
-    col("date"), col("year"), col("quarter"), col("salePeriod"), col("store"), col("title"), col("isrc"), col("role"), col("itemType"), col("territory"), col("domFlag"), col("cur"), col("gross"), col("revShareFee"), col("procFee"), col("net"), col("tax"), col("extId"),
+  const [
+    dateCol,
+    yearCol,
+    quarterCol,
+    salePeriodCol,
+    storeCol,
+    titleCol,
+    isrcCol,
+    roleCol,
+    itemTypeCol,
+    territoryCol,
+    domFlagCol,
+    curCol,
+    grossCol,
+    revShareFeeCol,
+    procFeeCol,
+    netCol,
+    taxCol,
+    extIdCol,
+  ] = [
+    col("date"),
+    col("year"),
+    col("quarter"),
+    col("salePeriod"),
+    col("store"),
+    col("title"),
+    col("isrc"),
+    col("role"),
+    col("itemType"),
+    col("territory"),
+    col("domFlag"),
+    col("cur"),
+    col("gross"),
+    col("revShareFee"),
+    col("procFee"),
+    col("net"),
+    col("tax"),
+    col("extId"),
   ];
 
   const rows: StatementRow[] = [];
@@ -359,9 +487,17 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
   const byTerritory: Record<string, RoyaltyTerritoryBucket> = {};
   const byRegime = { treaty_10: 0, statutory_30: 0, backup_24: 0, other: 0 };
 
-  let usSourceGross = 0, foreignSourceGross = 0, totalGross = 0, totalFees = 0;
-  let bandcampRevenueShareFee = 0, bandcampProcessorFee = 0, totalRefunds = 0;
-  let usTaxWithheld = 0, foreignTaxWithheld = 0, explicitPayouts = 0, lineCount = 0;
+  let usSourceGross = 0,
+    foreignSourceGross = 0,
+    totalGross = 0,
+    totalFees = 0;
+  let bandcampRevenueShareFee = 0,
+    bandcampProcessorFee = 0,
+    totalRefunds = 0;
+  let usTaxWithheld = 0,
+    foreignTaxWithheld = 0,
+    explicitPayouts = 0,
+    lineCount = 0;
   let primaryCurrency = "USD";
 
   for (let i = headerIdx + 1; i < table.length; i++) {
@@ -527,7 +663,16 @@ function parseRoyaltyInternal(file: RoyaltyFileInput): ParsedRoyaltyInternal {
       } else {
         feeMemo.push(`distributor_fee=${explicitFee}`);
       }
-      pushRow({ date, amount: r6(-explicitFee), desc: `${providerLabel} Fee`, memo: feeMemo.join(" "), mcat: "Fees", kind: "royalty_fee", currency, key: `${baseKey}:fee` });
+      pushRow({
+        date,
+        amount: r6(-explicitFee),
+        desc: `${providerLabel} Fee`,
+        memo: feeMemo.join(" "),
+        mcat: "Fees",
+        kind: "royalty_fee",
+        currency,
+        key: `${baseKey}:fee`,
+      });
     }
 
     if (taxVal > 0) {
@@ -636,7 +781,13 @@ export function extractRoyaltyTaxSummary(files: readonly RoyaltyFileInput[]): Ro
     statements.push(s);
 
     const p = (byProvider[s.provider] ??= {
-      statements: 0, usSourceGross: 0, foreignSourceGross: 0, totalGross: 0, totalFees: 0, usTaxWithheld: 0, netEarningsAfterTax: 0,
+      statements: 0,
+      usSourceGross: 0,
+      foreignSourceGross: 0,
+      totalGross: 0,
+      totalFees: 0,
+      usTaxWithheld: 0,
+      netEarningsAfterTax: 0,
     });
     p.statements++;
     addFields(p, s as unknown as typeof p, PROVIDER_NUM_KEYS);

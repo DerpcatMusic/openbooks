@@ -74,7 +74,12 @@ export function status(inv: Invoice, now = today()): Status {
 
 /** Per transaction id: how much the documents have taken of it. */
 export const applied = (invoices: readonly Invoice[], skip: (i: Invoice) => boolean = () => false) =>
-  appliedOf(invoices, (i) => i.payments, (i) => i.paidTxn, skip);
+  appliedOf(
+    invoices,
+    (i) => i.payments,
+    (i) => i.paidTxn,
+    skip,
+  );
 /** Append a payment capped at `owed` and what remains of `txn`. */
 export const apply = (
   inv: Invoice,

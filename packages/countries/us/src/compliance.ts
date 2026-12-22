@@ -9,9 +9,57 @@ import { dueOn } from "./dates.ts";
 export { round2 };
 
 const US_STATES = [
-  "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "DC", "FL", "GA", "HI", "ID", "IL", "IN", "IA", "KS",
-  "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS", "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC",
-  "ND", "OH", "OK", "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV", "WI", "WY",
+  "AL",
+  "AK",
+  "AZ",
+  "AR",
+  "CA",
+  "CO",
+  "CT",
+  "DE",
+  "DC",
+  "FL",
+  "GA",
+  "HI",
+  "ID",
+  "IL",
+  "IN",
+  "IA",
+  "KS",
+  "KY",
+  "LA",
+  "ME",
+  "MD",
+  "MA",
+  "MI",
+  "MN",
+  "MS",
+  "MO",
+  "MT",
+  "NE",
+  "NV",
+  "NH",
+  "NJ",
+  "NM",
+  "NY",
+  "NC",
+  "ND",
+  "OH",
+  "OK",
+  "OR",
+  "PA",
+  "RI",
+  "SC",
+  "SD",
+  "TN",
+  "TX",
+  "UT",
+  "VT",
+  "VA",
+  "WA",
+  "WV",
+  "WI",
+  "WY",
 ] as const;
 const US_COUNTRY_RE = /^(us|usa|united states( of america)?)$/i;
 const isUsCountry = (c: string | null | undefined) => US_COUNTRY_RE.test((c ?? "").trim());
@@ -339,9 +387,7 @@ export function checkWayfairNexus(
   });
   const normalized: StateSalesRecord[] = Array.isArray(salesByState)
     ? salesByState.map((r) => norm(r.state, r.grossSalesUsd, r.transactions))
-    : Object.entries(salesByState).map(([state, val]) =>
-        typeof val === "number" ? norm(state, val) : norm(state, val.grossSalesUsd, val.transactions),
-      );
+    : Object.entries(salesByState).map(([state, val]) => (typeof val === "number" ? norm(state, val) : norm(state, val.grossSalesUsd, val.transactions)));
 
   const evaluations: StateNexusEvaluation[] = normalized.map((r) => {
     const base = { state: r.state, grossSalesUsd: r.grossSalesUsd, transactions: r.transactions ?? 0 };

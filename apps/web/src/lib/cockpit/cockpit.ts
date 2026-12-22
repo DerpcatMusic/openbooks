@@ -161,7 +161,9 @@ export function buildCockpit(input: CockpitInput): CockpitModel {
   const bituachLeumi = il ? r2(pos(il.annualBlAndHealth - il.blAdvancesPaid) * ilFx) : 0;
   const mandatoryPension = il ? r2(pos(il.mandatoryPensionRequired - il.pensionDeposited) * ilFx) : 0;
   const vatNet = il ? r2(pos(il.vatNetUnpaid) * ilFx) : 0;
-  const rawStateFees = us ? (usState === "WY" && !us.wyAnnualDone ? us.wyMinFeeUsd ?? 60 : 0) + (usState === "DE" && !us.deAnnualDone ? us.deTaxFeeUsd ?? 300 : 0) : 0;
+  const rawStateFees = us
+    ? (usState === "WY" && !us.wyAnnualDone ? (us.wyMinFeeUsd ?? 60) : 0) + (usState === "DE" && !us.deAnnualDone ? (us.deTaxFeeUsd ?? 300) : 0)
+    : 0;
   const stateFees = r2(rawStateFees * usFx);
 
   const reserveTotal = r2(incomeTax + bituachLeumi + mandatoryPension + vatNet + stateFees);
@@ -200,17 +202,54 @@ export function buildCockpit(input: CockpitInput): CockpitModel {
 
     if (il.hasForeignLlc || il.zairExcluded) {
       if (il.bizType === "osek-zair") {
-        add({ id: "il-foreign-zair-conflict", status: "blocked", severity: "critical", category: "cross_border", titleKey: "cockpit.cb.zairConflictTitle", detailKey: "cockpit.cb.zairConflictDetail", badge: "§87ד · 5/2004", href: "/you#cross-border" });
+        add({
+          id: "il-foreign-zair-conflict",
+          status: "blocked",
+          severity: "critical",
+          category: "cross_border",
+          titleKey: "cockpit.cb.zairConflictTitle",
+          detailKey: "cockpit.cb.zairConflictDetail",
+          badge: "§87ד · 5/2004",
+          href: "/you#cross-border",
+        });
       } else if (il.unresolvedForeignCount > 0) {
-        add({ id: "il-foreign-zair-conflict", status: "blocked", severity: "warn", category: "cross_border", titleKey: "cockpit.cb.unresolvedTitle", titleParams: { n: il.unresolvedForeignCount }, detailKey: "cockpit.cb.unresolvedDetail", badge: "5/2004 · 150", href: "/you#cross-border" });
+        add({
+          id: "il-foreign-zair-conflict",
+          status: "blocked",
+          severity: "warn",
+          category: "cross_border",
+          titleKey: "cockpit.cb.unresolvedTitle",
+          titleParams: { n: il.unresolvedForeignCount },
+          detailKey: "cockpit.cb.unresolvedDetail",
+          badge: "5/2004 · 150",
+          href: "/you#cross-border",
+        });
       } else if (!il.form150Done) {
-        add({ id: "il-foreign-zair-conflict", status: "must_do", severity: "warn", category: "cross_border", titleKey: "cockpit.cb.form150Title", titleParams: { y: year }, detailKey: "cockpit.cb.form150Detail", badge: "Form 150", href: "/filings" });
+        add({
+          id: "il-foreign-zair-conflict",
+          status: "must_do",
+          severity: "warn",
+          category: "cross_border",
+          titleKey: "cockpit.cb.form150Title",
+          titleParams: { y: year },
+          detailKey: "cockpit.cb.form150Detail",
+          badge: "Form 150",
+          href: "/filings",
+        });
       }
     }
 
     if ((il.bizType ?? "").startsWith("osek-")) {
       if (!il.blAdvancesEnabled) {
-        add({ id: "il-btl-drift", status: "must_do", severity: "warn", category: "il_btl_pension", titleKey: "cockpit.btl.offTitle", detailKey: "cockpit.btl.offDetail", href: "/filings/advances" });
+        add({
+          id: "il-btl-drift",
+          status: "must_do",
+          severity: "warn",
+          category: "il_btl_pension",
+          titleKey: "cockpit.btl.offTitle",
+          detailKey: "cockpit.btl.offDetail",
+          href: "/filings/advances",
+        });
       } else {
         const declared = Math.max(0, il.declaredBlMonthly);
         const actual = Math.max(0, il.actualMonthlyProfit);
@@ -231,7 +270,16 @@ export function buildCockpit(input: CockpitInput): CockpitModel {
             href: "/filings/advances",
           });
         } else {
-          add({ id: "il-btl-drift", status: "done", severity: "good", category: "il_btl_pension", titleKey: "cockpit.btl.okTitle", detailKey: "cockpit.btl.okDetail", detailParams: { declared: fmtInt(declared) }, href: "/filings/advances" });
+          add({
+            id: "il-btl-drift",
+            status: "done",
+            severity: "good",
+            category: "il_btl_pension",
+            titleKey: "cockpit.btl.okTitle",
+            detailKey: "cockpit.btl.okDetail",
+            detailParams: { declared: fmtInt(declared) },
+            href: "/filings/advances",
+          });
         }
       }
 
@@ -260,11 +308,44 @@ export function buildCockpit(input: CockpitInput): CockpitModel {
       const penalty = fmtInt(us.form5472PenaltyUsd ?? 25_000);
       const due = `${us.filingYear5472 + 1}-04-15`;
       if (us.form5472Done) {
-        add({ id: "us-5472-readiness", status: "done", severity: "good", category: "us_5472", titleKey: "cockpit.us5472.doneTitle", titleParams: { y: us.filingYear5472 }, detailKey: "cockpit.us5472.doneDetail", detailParams: { fax }, badge: "5472 + 1120", href: "/tax/us" });
+        add({
+          id: "us-5472-readiness",
+          status: "done",
+          severity: "good",
+          category: "us_5472",
+          titleKey: "cockpit.us5472.doneTitle",
+          titleParams: { y: us.filingYear5472 },
+          detailKey: "cockpit.us5472.doneDetail",
+          detailParams: { fax },
+          badge: "5472 + 1120",
+          href: "/tax/us",
+        });
       } else if (us.form5472IssuesCount > 0) {
-        add({ id: "us-5472-readiness", status: "blocked", severity: "critical", category: "us_5472", titleKey: "cockpit.us5472.blockedTitle", titleParams: { n: us.form5472IssuesCount, y: us.filingYear5472 }, detailKey: "cockpit.us5472.blockedDetail", detailParams: { penalty, fax, due }, badge: `$${penalty}`, href: "/tax/us" });
+        add({
+          id: "us-5472-readiness",
+          status: "blocked",
+          severity: "critical",
+          category: "us_5472",
+          titleKey: "cockpit.us5472.blockedTitle",
+          titleParams: { n: us.form5472IssuesCount, y: us.filingYear5472 },
+          detailKey: "cockpit.us5472.blockedDetail",
+          detailParams: { penalty, fax, due },
+          badge: `$${penalty}`,
+          href: "/tax/us",
+        });
       } else {
-        add({ id: "us-5472-readiness", status: "must_do", severity: diffDays(todayIso, due) <= 45 ? "critical" : "warn", category: "us_5472", titleKey: "cockpit.us5472.readyTitle", titleParams: { y: us.filingYear5472 }, detailKey: "cockpit.us5472.readyDetail", detailParams: { penalty, fax, due }, badge: `$${penalty} · ${fax}`, href: "/tax/us" });
+        add({
+          id: "us-5472-readiness",
+          status: "must_do",
+          severity: diffDays(todayIso, due) <= 45 ? "critical" : "warn",
+          category: "us_5472",
+          titleKey: "cockpit.us5472.readyTitle",
+          titleParams: { y: us.filingYear5472 },
+          detailKey: "cockpit.us5472.readyDetail",
+          detailParams: { penalty, fax, due },
+          badge: `$${penalty} · ${fax}`,
+          href: "/tax/us",
+        });
       }
     }
 
@@ -273,28 +354,98 @@ export function buildCockpit(input: CockpitInput): CockpitModel {
       const fee = us.wyMinFeeUsd ?? 60;
       const due = wyomingAnniversaryDue(us.formed, year);
       if (!due) {
-        add({ id: "us-wy-annual", status: "blocked", severity: "warn", category: "us_state", titleKey: "cockpit.wy.missingDateTitle", detailKey: "cockpit.wy.missingDateDetail", detailParams: { fee }, badge: `$${fee} · WY`, href: "/filings" });
+        add({
+          id: "us-wy-annual",
+          status: "blocked",
+          severity: "warn",
+          category: "us_state",
+          titleKey: "cockpit.wy.missingDateTitle",
+          detailKey: "cockpit.wy.missingDateDetail",
+          detailParams: { fee },
+          badge: `$${fee} · WY`,
+          href: "/filings",
+        });
       } else {
         const days = diffDays(todayIso, due);
-        add({ id: "us-wy-annual", status: "must_do", severity: days <= 30 ? "critical" : "warn", category: "us_state", titleKey: days < 0 ? "cockpit.wy.overdueTitle" : "cockpit.wy.dueTitle", titleParams: { due, fee }, detailKey: "cockpit.wy.dueDetail", detailParams: { due, fee }, badge: `$${fee} · ${due.slice(5)}`, href: "/filings" });
+        add({
+          id: "us-wy-annual",
+          status: "must_do",
+          severity: days <= 30 ? "critical" : "warn",
+          category: "us_state",
+          titleKey: days < 0 ? "cockpit.wy.overdueTitle" : "cockpit.wy.dueTitle",
+          titleParams: { due, fee },
+          detailKey: "cockpit.wy.dueDetail",
+          detailParams: { due, fee },
+          badge: `$${fee} · ${due.slice(5)}`,
+          href: "/filings",
+        });
       }
     } else if (isLlcOrCorp && usState === "DE" && !us.deAnnualDone) {
       const fee = us.deTaxFeeUsd ?? 300;
       const due = `${year}-06-01`;
-      add({ id: "us-de-annual", status: "must_do", severity: diffDays(todayIso, due) <= 30 ? "critical" : "warn", category: "us_state", titleKey: "cockpit.de.dueTitle", titleParams: { y: year, due, fee }, detailKey: "cockpit.de.detail", detailParams: { due, fee }, badge: `$${fee} · DE`, href: "/filings" });
+      add({
+        id: "us-de-annual",
+        status: "must_do",
+        severity: diffDays(todayIso, due) <= 30 ? "critical" : "warn",
+        category: "us_state",
+        titleKey: "cockpit.de.dueTitle",
+        titleParams: { y: year, due, fee },
+        detailKey: "cockpit.de.detail",
+        detailParams: { due, fee },
+        badge: `$${fee} · DE`,
+        href: "/filings",
+      });
     } else if (isLlcOrCorp && !usState) {
-      add({ id: "us-state-missing", status: "blocked", severity: "warn", category: "us_state", titleKey: "cockpit.state.missingTitle", detailKey: "cockpit.state.missingDetail", href: "/filings" });
+      add({
+        id: "us-state-missing",
+        status: "blocked",
+        severity: "warn",
+        category: "us_state",
+        titleKey: "cockpit.state.missingTitle",
+        detailKey: "cockpit.state.missingDetail",
+        href: "/filings",
+      });
     }
   }
 
   if (hygiene.unreviewedCount > 0) {
-    add({ id: "hygiene-unreviewed", status: "must_do", severity: "warn", category: "bookkeeping", titleKey: "cockpit.hygiene.unreviewedTitle", titleParams: { n: hygiene.unreviewedCount }, detailKey: "cockpit.hygiene.unreviewedDetail", badge: String(hygiene.unreviewedCount), href: "/review" });
+    add({
+      id: "hygiene-unreviewed",
+      status: "must_do",
+      severity: "warn",
+      category: "bookkeeping",
+      titleKey: "cockpit.hygiene.unreviewedTitle",
+      titleParams: { n: hygiene.unreviewedCount },
+      detailKey: "cockpit.hygiene.unreviewedDetail",
+      badge: String(hygiene.unreviewedCount),
+      href: "/review",
+    });
   }
   if (hygiene.pendingTransfersCount > 0) {
-    add({ id: "hygiene-transfers", status: "must_do", severity: "warn", category: "bookkeeping", titleKey: "cockpit.hygiene.transfersTitle", titleParams: { n: hygiene.pendingTransfersCount }, detailKey: "cockpit.hygiene.transfersDetail", badge: String(hygiene.pendingTransfersCount), href: "/transactions" });
+    add({
+      id: "hygiene-transfers",
+      status: "must_do",
+      severity: "warn",
+      category: "bookkeeping",
+      titleKey: "cockpit.hygiene.transfersTitle",
+      titleParams: { n: hygiene.pendingTransfersCount },
+      detailKey: "cockpit.hygiene.transfersDetail",
+      badge: String(hygiene.pendingTransfersCount),
+      href: "/transactions",
+    });
   }
   if (hygiene.missingReceiptsCount > 0) {
-    add({ id: "hygiene-receipts", status: "must_do", severity: "info", category: "bookkeeping", titleKey: "cockpit.hygiene.receiptsTitle", titleParams: { n: hygiene.missingReceiptsCount }, detailKey: "cockpit.hygiene.receiptsDetail", badge: String(hygiene.missingReceiptsCount), href: hygiene.missingReceiptsHref ?? "/bills" });
+    add({
+      id: "hygiene-receipts",
+      status: "must_do",
+      severity: "info",
+      category: "bookkeeping",
+      titleKey: "cockpit.hygiene.receiptsTitle",
+      titleParams: { n: hygiene.missingReceiptsCount },
+      detailKey: "cockpit.hygiene.receiptsDetail",
+      badge: String(hygiene.missingReceiptsCount),
+      href: hygiene.missingReceiptsHref ?? "/bills",
+    });
   }
 
   items.sort((a, b) => STATUS_RANK[a.status] - STATUS_RANK[b.status] || SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity]);

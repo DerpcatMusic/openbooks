@@ -86,6 +86,20 @@ describe("scrape command checks (scrape.mjs)", () => {
     expect(viaBridge).toEqual(viaDirect);
     expect(viaBridge.errorMessage).toBe("missing login fields: num");
   }, 30_000);
+
+  it("explains One Zero HTML/Cloudflare 403 responses instead of surfacing raw JSON parse errors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response("<!DOCTYPE html><title>Attention Required! | Cloudflare</title>", { status: 403, headers: { "content-type": "text/html" } }),
+      ),
+    );
+    const r = await run({ action: "trigger", companyId: "oneZero", phoneNumber: "+972501234567" });
+    expect(r.success).toBe(false);
+    expect(r.name).toBe("One Zero");
+    expect(r.errorMessage).toContain("Cloudflare");
+    expect(r.errorMessage).toContain("Inbox");
+  });
 });
 
 describe("connect, sync, disconnect", () => {

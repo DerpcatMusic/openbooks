@@ -303,7 +303,8 @@ function findMatchedIlTxn(
   used: Set<string>,
   tokens: { obToken: string | null; wiseTransferId: string | null; uetr: string | null; targetIls: number | null; date: string },
 ): Txn | undefined {
-  const hay = (x: Txn) => `${x.desc} ${x.memo ?? ""} ${x.link?.ref ?? ""} ${x.link?.partnerRef ?? ""} ${x.link?.transferId ?? ""} ${x.link?.uetr ?? ""}`.toUpperCase();
+  const hay = (x: Txn) =>
+    `${x.desc} ${x.memo ?? ""} ${x.link?.ref ?? ""} ${x.link?.partnerRef ?? ""} ${x.link?.transferId ?? ""} ${x.link?.uetr ?? ""}`.toUpperCase();
   const avail = ilTxns.filter((x) => !used.has(x.id) && x.amount > 0);
   const byToken =
     (tokens.obToken ? avail.find((x) => hasExactToken(hay(x), tokens.obToken!)) : undefined) ??

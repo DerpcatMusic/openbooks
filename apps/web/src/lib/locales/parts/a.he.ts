@@ -97,7 +97,6 @@ export default {
   "rules.moveUp": "העברה למעלה",
   "rules.moveDown": "העברה למטה",
 
-
   "documents.title": "מסמכים",
   "documents.sub": "דפי החשבון מזינים את הספרים; כל השאר מתויק לפי שנה. אפשר לגרור קבצים לכל מקום כדי לייבא.",
   "documents.preview": "תצוגה מקדימה של הדוח",

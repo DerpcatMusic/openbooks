@@ -217,27 +217,13 @@ export default {
 
   // ---- משטח 1: מעקב שרשרת תקבולים ועמלות מט״ח (/provenance) ----
 
-
-
-
-
-
   // ---- משטח 2: סימולטור "Money Sauce" ומהלכים בעלי תשואה גבוהה (/taxximizer ו־/home) ----
-
 
   // מחשבון סטודיו ביתי וציוד
 
   // מגן חייל משוחרר 36 חוד׳ ואופטימיזציית קופות
 
   // 9 כרטיסי ארביטראז׳ ומענקים
-
-
-
-
-
-
-
-
 
   // ---- משטח 3: אשף הגשה עצמית ללא רו״ח וחבילת ביקורת (/filings) ----
   "zcpa.title": "אשף הגשה עצמית ללא רו״ח וחבילת הגנה לביקורת (Zero-CPA)",
@@ -315,7 +301,6 @@ export default {
   "cockpit.more": "עוד {n} פריטים",
 
   // ---- /leverage (Perks, Benefits & Opportunities) ----
-
 
   // ---- Clean Workspace Tabs (Filings, Tax, Taxximizer, Provenance, You) ----
   "filings.tab.timeline": "מועדי הגשה",

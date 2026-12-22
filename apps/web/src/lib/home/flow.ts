@@ -70,10 +70,7 @@ export interface HubFlowTxn {
  * Resolve each entity's primary non-card bank account so credit-card spending folds through the bank that pays it
  * instead of appearing as a standalone hub. Falls back to `entityBankFallback` when a period has no non-card flow rows.
  */
-export function primaryBanks(
-  rows: readonly Pick<HubFlowTxn, "entity" | "account">[],
-  entityBankFallback?: ReadonlyMap<string, string>,
-): Map<string, string> {
+export function primaryBanks(rows: readonly Pick<HubFlowTxn, "entity" | "account">[], entityBankFallback?: ReadonlyMap<string, string>): Map<string, string> {
   const bankUse = new Map<string, Map<string, number>>();
   for (const r of rows) {
     if (isCard(r.account)) continue;
@@ -95,10 +92,7 @@ export function primaryBanks(
 }
 
 /** Fold card rows into each entity's primary non-card bank account (used for both hub layout and distinct-bank counting). */
-export function foldCardAccounts<T extends Pick<HubFlowTxn, "entity" | "account">>(
-  rows: readonly T[],
-  entityBankFallback?: ReadonlyMap<string, string>,
-): T[] {
+export function foldCardAccounts<T extends Pick<HubFlowTxn, "entity" | "account">>(rows: readonly T[], entityBankFallback?: ReadonlyMap<string, string>): T[] {
   const banks = primaryBanks(rows, entityBankFallback);
   return rows.map((r) => {
     const bank = isCard(r.account) ? banks.get(r.entity) : undefined;

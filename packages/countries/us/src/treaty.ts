@@ -137,7 +137,10 @@ export function classifyForeignOwnerStream(input: ForeignStreamInput): StreamCla
   const hasUsPe = !!(input.hasUsOfficeOrEmployees || input.hasUsDependentAgent);
   const w8Valid = input.hasValidW8Ben !== false;
   const peArticles = [US_ISRAEL_TREATY_ARTICLES.permanentEstablishment.article, US_ISRAEL_TREATY_ARTICLES.businessProfits.article];
-  const make = (overrides: Omit<StreamClassification, "kind" | "hasUsPe" | "statutoryRate" | "effectiveWithholdingRate" | "expectedUsTaxUsd"> & Partial<Pick<StreamClassification, "hasUsPe" | "statutoryRate" | "effectiveWithholdingRate" | "expectedUsTaxUsd">>): StreamClassification => ({
+  const make = (
+    overrides: Omit<StreamClassification, "kind" | "hasUsPe" | "statutoryRate" | "effectiveWithholdingRate" | "expectedUsTaxUsd"> &
+      Partial<Pick<StreamClassification, "hasUsPe" | "statutoryRate" | "effectiveWithholdingRate" | "expectedUsTaxUsd">>,
+  ): StreamClassification => ({
     kind: input.kind,
     hasUsPe: false,
     statutoryRate: 0,
@@ -178,7 +181,14 @@ export function classifyForeignOwnerStream(input: ForeignStreamInput): StreamCla
       expectedUsTaxUsd: expectedTax,
       stateSalesTaxExposure: "none_royalty",
       treatyArticles: [paragraph, US_ISRAEL_TREATY_ARTICLES.doubleTaxationRelief.article],
-      citations: ["IRC §871(a)(1)(A)", "IRC §861(a)(4)", "IRC §862(a)(4)", "IRC §1441", `U.S.–Israel Income Tax Treaty ${paragraph}`, "U.S.–Israel Income Tax Treaty Article 26"],
+      citations: [
+        "IRC §871(a)(1)(A)",
+        "IRC §861(a)(4)",
+        "IRC §862(a)(4)",
+        "IRC §1441",
+        `U.S.–Israel Income Tax Treaty ${paragraph}`,
+        "U.S.–Israel Income Tax Treaty Article 26",
+      ],
       summary: w8Valid
         ? `FDAP royalty income: U.S.-source plays/streams ($${usBase.toFixed(2)}) subject to ${Math.round(treatyRate * 100)}% gross withholding under U.S.–Israel Treaty ${paragraph} (creditable in Israel on Form 1324 under Article 26); non-U.S. plays ($${foreignBase.toFixed(2)}) are 0% foreign-source under IRC §862(a)(4). Not ETBUS.`
         : `FDAP royalty income WITHOUT valid Form W-8BEN: U.S.-source portion ($${usBase.toFixed(2)}) suffers 30% statutory withholding ($${expectedTax.toFixed(2)}) under IRC §1441. Submit personal W-8BEN immediately; Israel refuses to credit excess above ${Math.round(treatyRate * 100)}%.`,
@@ -501,13 +511,17 @@ export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
 
   if (input.submittedForm === "W-9") {
     push(
-      "P0", "w9_false_certification", "Form Selection (W-9 vs W-8BEN)",
+      "P0",
+      "w9_false_certification",
+      "Form Selection (W-9 vs W-8BEN)",
       "P0 False U.S.-Person Certification: A disregarded U.S. single-member LLC owned by a nonresident alien MUST NEVER sign Form W-9 (26 CFR §1.1441-1(b)(2)(vii) & W-9 Instructions). Signing W-9 certifies U.S. person status under penalties of perjury.",
       "Immediately withdraw Form W-9 and furnish Form W-8BEN in the foreign individual owner's personal name on Line 1, referencing the LLC on Line 7.",
     );
   } else if (input.submittedForm === "W-8BEN-E") {
     push(
-      "P0", "w8bene_wrong_entity_form", "Form Selection (W-8BEN-E vs W-8BEN)",
+      "P0",
+      "w8bene_wrong_entity_form",
+      "Form Selection (W-8BEN-E vs W-8BEN)",
       "Wrong W-8 Form: Form W-8BEN-E applies only to foreign entities. A disregarded LLC owned by a foreign individual uses individual Form W-8BEN signed by the individual beneficial owner.",
       "Replace Form W-8BEN-E with individual Form W-8BEN naming the individual owner on Line 1.",
     );
@@ -516,7 +530,9 @@ export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
   const line1 = (input.line1BeneficialOwnerName ?? input.ownerFullName).trim();
   if (!line1 || ENTITY_SUFFIX_RE.test(line1) || (input.llcLegalName && line1.toLowerCase() === input.llcLegalName.trim().toLowerCase())) {
     push(
-      "P0", "llc_named_on_line1", "Part I, Line 1",
+      "P0",
+      "llc_named_on_line1",
+      "Part I, Line 1",
       `Disregarded entity ("${line1 || input.llcLegalName}") entered on Line 1 instead of the foreign individual beneficial owner (${input.ownerFullName}). Per IRS Form W-8BEN Instructions ("Disregarded entities"), a disregarded LLC is NEVER the beneficial owner on Line 1.`,
       `Enter "${input.ownerFullName}" on Line 1 and list "${input.llcLegalName || "the LLC"}" on Line 7 (Reference numbers).`,
     );
@@ -534,7 +550,9 @@ export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
       (country.toLowerCase() === "israel" && isValidIsraeliId(line5Digits) && !/^9\d{2}[5-9]\d{5}$/.test(line5Digits))
     ) {
       push(
-        "P0", "foreign_id_on_line5", "Part I, Line 5 vs Line 6a",
+        "P0",
+        "foreign_id_on_line5",
+        "Part I, Line 5 vs Line 6a",
         `Foreign TIN ("${line5}", 9-digit Israeli Teudat Zehut) was entered on Line 5 (U.S. SSN or ITIN) instead of Line 6a (Foreign tax identifying number). Line 5 is strictly reserved for IRS-issued SSNs or ITINs.`,
         "Issue a 30-day 'Change in Circumstances / Corrected Certificate' replacement Form W-8BEN under 26 CFR §1.1441-1(e)(4)(ii)(D) with Line 5 left BLANK and the 9-digit Israeli ID entered on Line 6a.",
       );
@@ -550,7 +568,9 @@ export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
 
   if (hasAuditedFields && !line6a) {
     push(
-      "P1", "missing_line6a_ftin", "Part I, Line 6a",
+      "P1",
+      "missing_line6a_ftin",
+      "Part I, Line 6a",
       "Line 6a (Foreign tax identifying number) is blank. An FTIN (9-digit Israeli ID) is required on Line 6a to claim reduced treaty withholding under 26 CFR §1.1441-6(b)(1).",
       `Enter "${cleanFtin || "[9-digit Israeli ID]"}" on Line 6a and leave Line 6b unchecked.`,
     );
@@ -559,13 +579,17 @@ export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
   if (hasAuditedFields && royaltyKind !== "services") {
     if (!(input.line9TreatyCountry ?? "").trim() || !(input.line10ArticleAndParagraph ?? "").trim()) {
       push(
-        "P1", "missing_treaty_claim_part_ii", "Part II, Lines 9–10",
+        "P1",
+        "missing_treaty_claim_part_ii",
+        "Part II, Lines 9–10",
         `Part II treaty claim incomplete: without Line 9 ("${country}") and Line 10 ("${expectedArticle}", ${expectedRate}%), the payer must withhold 30% statutory tax.`,
         `Complete Line 9 = "${country}" and Line 10 = "${expectedArticle}" at ${expectedRate}%.`,
       );
     } else if (input.line10RatePct !== undefined && Math.abs(input.line10RatePct - expectedRate) > 0.01) {
       push(
-        "P1", "wrong_treaty_rate", "Part II, Line 10",
+        "P1",
+        "wrong_treaty_rate",
+        "Part II, Line 10",
         `Line 10 claims ${input.line10RatePct}% instead of the statutory ${expectedRate}% rate under U.S.–Israel Treaty ${expectedArticle}.`,
         `Set Line 10 withholding rate to ${expectedRate}%.`,
       );
@@ -574,7 +598,9 @@ export function validateW8Ben(input: W8BenInput): W8BenValidationResult {
 
   if (viaLlc && input.llcLegalName && hasAuditedFields && !(input.line7ReferenceNumber ?? "").trim()) {
     push(
-      "P2", "missing_line7_llc_reference", "Part I, Line 7",
+      "P2",
+      "missing_line7_llc_reference",
+      "Part I, Line 7",
       `Line 7 (Reference number(s)) is blank; when payouts flow to a disregarded LLC (${input.llcLegalName}), listing the LLC name/EIN on Line 7 prevents payer account-matching holds.`,
       `Enter "${input.llcLegalName}${input.llcEin ? ` (Disregarded SMLLC, EIN ${input.llcEin})` : ""}" on Line 7.`,
     );

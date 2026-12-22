@@ -32,10 +32,7 @@ test("primaryBanks and foldCardAccounts fall back to non-card bank when period o
 });
 
 test("single-bank LLC with Mercury Checking + Mercury Credit folds to one distinct account", () => {
-  const rows = [
-    row("llc", "Mercury Checking", "revenue:sales", 1000, "Polar"),
-    row("llc", "Mercury Credit", "expense:software", -200, "AWS"),
-  ];
+  const rows = [row("llc", "Mercury Checking", "revenue:sales", 1000, "Polar"), row("llc", "Mercury Credit", "expense:software", -200, "AWS")];
   const distinct = new Set(foldCardAccounts(rows).map((r) => `${r.entity}:${r.account}`)).size;
   expect(distinct).toBe(1);
 

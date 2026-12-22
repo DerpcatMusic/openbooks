@@ -49,7 +49,10 @@ export class FaxError extends Data.TaggedError("FaxError")<{
 }> {}
 
 const bad = (message: string, status = 400) => new FaxError({ message, status });
-const asFaxErr = (status = 400) => (e: unknown) => (e instanceof FaxError ? e : bad(String(e), status));
+const asFaxErr =
+  (status = 400) =>
+  (e: unknown) =>
+    e instanceof FaxError ? e : bad(String(e), status);
 
 /** Explicit IRS Ogden Foreign-Owned U.S. DE fax destination allowlist (Instructions for Form 5472 / Form 7004). */
 export const IRS_FAX_ALLOWLIST: ReadonlySet<string> = new Set(["8558877737", "+18558877737"]);
@@ -104,7 +107,9 @@ export async function inspectPdfBytes(pdfBytes: Uint8Array): Promise<{ pdfSha256
     if (pageCount < 1) throw bad("Invalid PDF payload: document has 0 pages");
   } catch (e) {
     if (e instanceof FaxError) throw e;
-    const matches = Buffer.from(pdfBytes).toString("latin1").match(/\/Type\s*\/Page(?!s)\b/g);
+    const matches = Buffer.from(pdfBytes)
+      .toString("latin1")
+      .match(/\/Type\s*\/Page(?!s)\b/g);
     pageCount = matches?.length || 1;
   }
   return { pdfSha256, pageCount };
@@ -114,13 +119,7 @@ const uid12 = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) =
 const rowKey = (entity: string, provider: "srfax" | "sinch") => `${entity}:${provider}`;
 const isTerminal = (s: FaxReceiptStatus) => s === "completed" || s === "failed";
 const completedTimestamp = (status: FaxReceiptStatus, raw?: unknown): string | null =>
-  isTerminal(status)
-    ? typeof raw === "number"
-      ? new Date(raw * 1000).toISOString()
-      : typeof raw === "string" && raw
-        ? raw
-        : new Date().toISOString()
-    : null;
+  isTerminal(status) ? (typeof raw === "number" ? new Date(raw * 1000).toISOString() : typeof raw === "string" && raw ? raw : new Date().toISOString()) : null;
 
 function normalizeCredentials(provider: "srfax" | "sinch", raw: Record<string, unknown>): Record<string, string> {
   const pick = (...keys: string[]) => keys.map((k) => (typeof raw[k] === "string" ? raw[k].trim() : "")).find(Boolean) ?? "";
@@ -214,7 +213,13 @@ function mapFaxStatus(raw: unknown): FaxReceiptStatus {
   return "queued";
 }
 
-type ProviderResult = { providerFaxId?: string; status: FaxReceiptStatus; remoteCsid: string | null; completedAt: string | null; rawReceipt: Record<string, unknown> };
+type ProviderResult = {
+  providerFaxId?: string;
+  status: FaxReceiptStatus;
+  remoteCsid: string | null;
+  completedAt: string | null;
+  rawReceipt: Record<string, unknown>;
+};
 
 async function faxFetchJson(
   url: string,
@@ -299,7 +304,9 @@ const PROVIDERS = {
       base,
     );
     const rv = parsed.Result;
-    const faxId = String((typeof rv === "object" && rv !== null ? ((rv as Record<string, unknown>).FaxDetailsID ?? (rv as Record<string, unknown>).id) : rv) ?? "").trim();
+    const faxId = String(
+      (typeof rv === "object" && rv !== null ? ((rv as Record<string, unknown>).FaxDetailsID ?? (rv as Record<string, unknown>).id) : rv) ?? "",
+    ).trim();
     if (!faxId) throw bad("SRFax Queue_Fax succeeded without returning a FaxDetailsID", 502);
     return { providerFaxId: faxId, status: "queued", remoteCsid: null, completedAt: null, rawReceipt };
   },
@@ -454,7 +461,11 @@ export const pollFaxStatus = (input: PollFaxInput) =>
       completedAt: isTerminal(polled.status) ? (polled.completedAt ?? current.completedAt ?? new Date().toISOString()) : null,
       rawReceipt: polled.rawReceipt,
     };
-    yield* (yield* Books).putDoc(input.entity, "filing_receipts", list.map((r, i) => (i === idx ? updated : r)));
+    yield* (yield* Books).putDoc(
+      input.entity,
+      "filing_receipts",
+      list.map((r, i) => (i === idx ? updated : r)),
+    );
     return updated;
   });
 

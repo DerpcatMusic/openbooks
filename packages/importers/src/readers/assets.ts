@@ -40,7 +40,7 @@ const decodeXml = (s: string): string =>
 function readXmlTexts(body: string): string {
   let text = "";
   const re = /<t\b[^>]*>([\s\S]*?)<\/t>/g;
-  for (let m; (m = re.exec(body)); ) text += decodeXml(m[1]!);
+  for (let m; (m = re.exec(body));) text += decodeXml(m[1]!);
   return text;
 }
 
@@ -61,7 +61,7 @@ function unzipEntries(bytes: Uint8Array): Map<string, string> {
   const end = Math.min(bytes.length, cdOff + v.getUint32(eocd + 12, true));
   const td = new TextDecoder("utf-8");
 
-  for (let pos = cdOff; pos + 46 <= end && v.getUint32(pos, true) === 0x02014b50; ) {
+  for (let pos = cdOff; pos + 46 <= end && v.getUint32(pos, true) === 0x02014b50;) {
     const method = v.getUint16(pos + 10, true);
     const compSize = v.getUint32(pos + 20, true);
     const nameLen = v.getUint16(pos + 28, true);
@@ -105,7 +105,7 @@ function parseSharedStrings(xml: string | undefined): string[] {
   if (!xml) return [];
   const out: string[] = [];
   const re = /<si\b[^>]*>([\s\S]*?)<\/si>/g;
-  for (let m; (m = re.exec(xml)); ) out.push(readXmlTexts(m[1]!));
+  for (let m; (m = re.exec(xml));) out.push(readXmlTexts(m[1]!));
   return out;
 }
 
@@ -115,7 +115,7 @@ function parseDateStyleIndexes(xml: string | undefined): Set<number> {
   if (!xml) return out;
   const customDateFmts = new Set<number>();
   const nfRe = /<numFmt\b([^>]*)\/?>/g;
-  for (let m; (m = nfRe.exec(xml)); ) {
+  for (let m; (m = nfRe.exec(xml));) {
     const id = xmlAttr(m[1]!, "numFmtId"),
       rawCode = xmlAttr(m[1]!, "formatCode");
     if (!id || !rawCode) continue;
@@ -146,7 +146,7 @@ export function readXlsxSheets(bytes: Uint8Array): string[][][] {
   const relsXml = entries.get("xl/_rels/workbook.xml.rels");
   if (relsXml) {
     const relRe = /<Relationship\b([^>]*)\/?>/g;
-    for (let m; (m = relRe.exec(relsXml)); ) {
+    for (let m; (m = relRe.exec(relsXml));) {
       const id = xmlAttr(m[1]!, "Id"),
         target = xmlAttr(m[1]!, "Target");
       if (id && target) relTargets.set(id, target.startsWith("/") ? target.slice(1) : target.startsWith("xl/") ? target : `xl/${target}`);
@@ -156,7 +156,7 @@ export function readXlsxSheets(bytes: Uint8Array): string[][][] {
   const wbXml = entries.get("xl/workbook.xml");
   if (wbXml) {
     const shRe = /<sheet\b([^>]*)\/?>/g;
-    for (let m; (m = shRe.exec(wbXml)); ) {
+    for (let m; (m = shRe.exec(wbXml));) {
       const target = relTargets.get(xmlAttr(m[1]!, "r:id") ?? "");
       if (target && entries.has(target)) sheetPaths.push(target);
     }
@@ -169,11 +169,11 @@ export function readXlsxSheets(bytes: Uint8Array): string[][][] {
     if (!xml) continue;
     const rows: string[][] = [];
     const rowRe = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
-    for (let rm; (rm = rowRe.exec(xml)); ) {
+    for (let rm; (rm = rowRe.exec(xml));) {
       const row: string[] = [];
       let nextCol = 0;
       const cellRe = /<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g;
-      for (let cm; (cm = cellRe.exec(rm[1]!)); ) {
+      for (let cm; (cm = cellRe.exec(rm[1]!));) {
         const attrs = cm[1]!,
           body = cm[2] ?? "";
         const ref = xmlAttr(attrs, "r");
@@ -188,7 +188,8 @@ export function readXlsxSheets(bytes: Uint8Array): string[][][] {
         else {
           const vm = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(body);
           const rawVal = vm ? decodeXml(vm[1]!) : "";
-          text = type === "s" ? (shared[Number(rawVal)] ?? "") : rawVal && !type && dateStyles.has(styleId) ? (excelSerialToIso(Number(rawVal)) ?? rawVal) : rawVal;
+          text =
+            type === "s" ? (shared[Number(rawVal)] ?? "") : rawVal && !type && dateStyles.has(styleId) ? (excelSerialToIso(Number(rawVal)) ?? rawVal) : rawVal;
         }
         row[colIdx] = text.trim();
       }
@@ -212,13 +213,131 @@ const cleanHeader = (s: string) =>
     .trim()
     .toLowerCase();
 
-const PRODUCT_TYPE_HEADERS = ["סוג מוצר", "סוג קופה", "סוג חשבון", "סוג נכס", "סוג תוכנית", "סוג תכנית", "סוג", "product type", "asset kind", "asset type", "kind", "type", "wrapper", "category"];
-const NAME_HEADERS = ["שם מוצר", "שם קופה", "שם הקופה", "שם תוכנית", "שם התוכנית", "שם תכנית", "שם מסלול", "מסלול", "שם נכס", "שם חשבון", "מוצר", "קופה", "תוכנית", "תכנית", "פוליסה", "product name", "product", "account name", "asset name", "fund name", "fund", "plan", "name", "account", "asset"];
-const PROVIDER_HEADERS = ["גוף מוסדי", "שם גוף מוסדי", "חברה מנהלת", "שם חברה מנהלת", "יצרן", "שם יצרן", "שם גוף", "שם חברה", "בית השקעות", "חברה", "גוף", "מוסד", "ספק", "מנהל", "provider", "institution", "company", "manager", "custodian", "broker", "issuer"];
-const BALANCE_HEADERS = ["יתרה צבורה", "סך צבירה", "סהכ צבירה", "סהכ יתרה", "סך יתרה", "יתרה בשח", "יתרה בש ח", "יתרה כוללת", "יתרת חיסכון", "יתרת חסכון", "שווי נכסים", "שווי שוק", "יתרה", "צבירה", "שווי", "סכום", "ערך", "balance", "market value", "current value", "valuation", "value", "amount", "total balance", "savings", "accumulation"];
+const PRODUCT_TYPE_HEADERS = [
+  "סוג מוצר",
+  "סוג קופה",
+  "סוג חשבון",
+  "סוג נכס",
+  "סוג תוכנית",
+  "סוג תכנית",
+  "סוג",
+  "product type",
+  "asset kind",
+  "asset type",
+  "kind",
+  "type",
+  "wrapper",
+  "category",
+];
+const NAME_HEADERS = [
+  "שם מוצר",
+  "שם קופה",
+  "שם הקופה",
+  "שם תוכנית",
+  "שם התוכנית",
+  "שם תכנית",
+  "שם מסלול",
+  "מסלול",
+  "שם נכס",
+  "שם חשבון",
+  "מוצר",
+  "קופה",
+  "תוכנית",
+  "תכנית",
+  "פוליסה",
+  "product name",
+  "product",
+  "account name",
+  "asset name",
+  "fund name",
+  "fund",
+  "plan",
+  "name",
+  "account",
+  "asset",
+];
+const PROVIDER_HEADERS = [
+  "גוף מוסדי",
+  "שם גוף מוסדי",
+  "חברה מנהלת",
+  "שם חברה מנהלת",
+  "יצרן",
+  "שם יצרן",
+  "שם גוף",
+  "שם חברה",
+  "בית השקעות",
+  "חברה",
+  "גוף",
+  "מוסד",
+  "ספק",
+  "מנהל",
+  "provider",
+  "institution",
+  "company",
+  "manager",
+  "custodian",
+  "broker",
+  "issuer",
+];
+const BALANCE_HEADERS = [
+  "יתרה צבורה",
+  "סך צבירה",
+  "סהכ צבירה",
+  "סהכ יתרה",
+  "סך יתרה",
+  "יתרה בשח",
+  "יתרה בש ח",
+  "יתרה כוללת",
+  "יתרת חיסכון",
+  "יתרת חסכון",
+  "שווי נכסים",
+  "שווי שוק",
+  "יתרה",
+  "צבירה",
+  "שווי",
+  "סכום",
+  "ערך",
+  "balance",
+  "market value",
+  "current value",
+  "valuation",
+  "value",
+  "amount",
+  "total balance",
+  "savings",
+  "accumulation",
+];
 const CURRENCY_HEADERS = ["מטבע", "currency", "ccy", "curr"];
-const DATE_HEADERS = ["נכון לתאריך", "תאריך נכונות", "תאריך עדכון", "תאריך דוח", "תאריך יתרה", "תאריך הפקה", "תאריך", "מועד", "valuation date", "report date", "balance date", "as of", "as of date", "updated", "date"];
-const ACCOUNT_NUM_HEADERS = ["מספר חשבון", "מספר פוליסה", "מספר קופה", "מספר עמית", "מספר אוצר", "מס חשבון", "מס פוליסה", "policy number", "account number", "fund number", "policy"];
+const DATE_HEADERS = [
+  "נכון לתאריך",
+  "תאריך נכונות",
+  "תאריך עדכון",
+  "תאריך דוח",
+  "תאריך יתרה",
+  "תאריך הפקה",
+  "תאריך",
+  "מועד",
+  "valuation date",
+  "report date",
+  "balance date",
+  "as of",
+  "as of date",
+  "updated",
+  "date",
+];
+const ACCOUNT_NUM_HEADERS = [
+  "מספר חשבון",
+  "מספר פוליסה",
+  "מספר קופה",
+  "מספר עמית",
+  "מספר אוצר",
+  "מס חשבון",
+  "מס פוליסה",
+  "policy number",
+  "account number",
+  "fund number",
+  "policy",
+];
 const TOTAL_WORDS = new Set(["סהכ", "סך הכל", "סך הכול", "סיכום", "סה כ", "total", "grand total", "sum", "subtotal"]);
 
 const matchHeader = (cell: string, patterns: readonly string[]) => {
@@ -290,7 +409,10 @@ const KIND_RULES: readonly [AssetKind, readonly string[]][] = [
 
 /** Infer AssetKind from explicit kind/type text and product name (Hebrew + English). */
 export function inferAssetKind(...texts: (string | undefined)[]): AssetKind {
-  const joined = texts.filter(Boolean).map((x) => cleanHeader(x!)).join(" ");
+  const joined = texts
+    .filter(Boolean)
+    .map((x) => cleanHeader(x!))
+    .join(" ");
   if (!joined) return "other";
   for (const t of texts) {
     const c = cleanHeader(t ?? "").replace(/\s+/g, "-");

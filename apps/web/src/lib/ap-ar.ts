@@ -39,8 +39,7 @@ export function appliedOf<D>(
 }
 
 /** What is left of a transaction's money to apply (0 when fully applied). */
-export const remaining = (t: Pick<Txn, "id" | "amount">, taken: ReadonlyMap<string, number>) =>
-  Math.max(0, r2(Math.abs(t.amount) - (taken.get(t.id) ?? 0)));
+export const remaining = (t: Pick<Txn, "id" | "amount">, taken: ReadonlyMap<string, number>) => Math.max(0, r2(Math.abs(t.amount) - (taken.get(t.id) ?? 0)));
 
 /** Append a payment capped at both `maxOwed` and what remains of `txn` (when linked). Returns `have` unchanged if nothing can be applied. */
 export function applyPayment(

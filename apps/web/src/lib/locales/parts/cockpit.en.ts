@@ -220,27 +220,13 @@ export default {
 
   // ---- Surface 1: Cross-Rail Payout Provenance Explorer (/provenance) ----
 
-
-
-
-
-
   // ---- Surface 2: "Money Sauce" Opportunity & Pre-Tax Simulator (/taxximizer & /home) ----
-
 
   // Studio simulator
 
   // IDF 36m Shield & Wrapper Optimizer
 
   // 9 Arbitrage & Grant Cards
-
-
-
-
-
-
-
-
 
   // ---- Surface 3: Zero-CPA Self-Filing & Audit Bundle Hub (/filings) ----
   "zcpa.title": "Zero-CPA Self-Filing & Audit Bundle Wizard",
@@ -321,7 +307,6 @@ export default {
   "cockpit.more": "{n} more items",
 
   // ---- /leverage (Perks, Benefits & Opportunities) ----
-
 
   // ---- Clean Workspace Tabs (Filings, Tax, Taxximizer, Provenance, You) ----
   "filings.tab.timeline": "Deadlines",

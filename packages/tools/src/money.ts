@@ -368,8 +368,7 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
     const conv = (a: number, f: string, t: string, d: string) => (f === t ? a : convert(table, a, f, t, d));
 
     const { matches, dedupRefs } = detectMergedTransfers(allTransferRows, decidedDocs, { convert: conv });
-    const isCardPayoff = (m: { out: TransferRow; in: TransferRow }) =>
-      m.out.entity === m.in.entity && (isCard(m.out.account) || isCard(m.in.account));
+    const isCardPayoff = (m: { out: TransferRow; in: TransferRow }) => m.out.entity === m.in.entity && (isCard(m.out.account) || isCard(m.in.account));
     // Card autopay within the same business is the card bill, not money moving between accounts.
     // Keep matched card-payoff legs in dedupRefs so an uncategorized autopay never leaks into txns as fake spending/income.
     const legs = [
