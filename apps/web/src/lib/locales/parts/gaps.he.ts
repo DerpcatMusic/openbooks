@@ -80,22 +80,4 @@ export default {
 
   // home metrics
   "home.m.title": "מספרים מרכזיים",
-  "home.m.netCash": "תזרים מזומנים נטו",
-  "home.m.netCashHint": "כסף שנכנס פחות כסף שיצא מחשבונות הבנק והכרטיסים (ללא העברות פנימיות, פירעון כרטיס ומשיכות בעלים).",
-  "home.m.vsAbs": "{amount} לעומת התקופה הקודמת",
-  "home.m.burn": "שריפה חודשית",
-  "home.m.build": "צבירה חודשית",
-  "home.m.burnHint": "ממוצע 3 החודשים המלאים האחרונים.",
-  "home.m.runway": "אורך נשימה",
-  "home.m.runwayHint": "כמה חודשי מזומן נותרו בקצב הזה.",
-  "home.m.coverage": "כיסוי הוצאות",
-  "home.m.coverageHint": "כמה חודשי הוצאות המזומן מכסה.",
-  "home.m.mo": "{n} חו׳",
-  "home.m.lt1": "<1 חו׳",
-  "home.m.needHistory": "נדרשים 3 חודשים מלאים של היסטוריה.",
-  "home.m.netMargin": "שולי רווח נקי",
-  "home.m.netMarginHint": "ההכנסות שנשארות אחרי הוצאות.",
-  "home.m.expenseRatio": "יחס הוצאות",
-  "home.m.expenseRatioHint": "ההוצאות כשיעור מההכנסות.",
-  "home.m.needRevenue": "אין הכנסות בתקופה.",
 };

@@ -201,7 +201,7 @@ export const suggest = (ts: readonly Txn[]) => (S.data ? coreSuggest(ts, S.data.
 export { monthsIn };
 
 // ---------- formatting: every amount on screen goes through fmt/parts (privacy mode, LTR in Hebrew) ----------
-export const sym = () => (({ ILS: "₪", USD: "$", EUR: "€" }) as Record<string, string>)[ent().currency ?? ""] ?? "";
+export const sym = () => ({ ILS: "₪", USD: "$", EUR: "€" } as Record<string, string>)[ent().currency ?? ""] ?? "";
 /** "−₪1,234" in the entity's currency; in Hebrew wrapped LRI…PDI so it keeps its order inside right-to-left text. */
 export const fmt = (n: number, d = 0) => {
   const v = scramble(n ?? 0),

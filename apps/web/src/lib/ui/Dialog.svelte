@@ -5,6 +5,7 @@
   import type { Snippet } from "svelte";
   import { t } from "../i18n.svelte.ts";
   import IconButton from "./IconButton.svelte";
+  import { surface } from "./styles.ts";
   let {
     open = $bindable(false),
     title,
@@ -42,7 +43,7 @@
   oncancel={e => !dismissible && e.preventDefault()}
   onclick={e => dismissible && e.target === d && (open = false)}
   class={[
-    "outline-none m-auto max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] flex-col overflow-hidden rounded-2xl border border-line-strong bg-panel p-0 text-ink shadow-[var(--shadow)] open:flex",
+    `outline-none m-auto max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] flex-col overflow-hidden rounded-2xl p-0 open:flex ${surface}`,
     "backdrop:bg-black/40 transition-[opacity,translate] duration-200 starting:open:translate-y-2 starting:open:opacity-0 motion-reduce:transition-none",
     widths[size],
   ]}>

@@ -2,7 +2,9 @@
 // Port of books.py mercury_json / mercury_csv, bit-identical.
 import type { StatementCheck, StatementRow } from "@openbooks/schema";
 import { intAmount, parseJson, uidAmount } from "../uid.ts";
-import { pyCsv, pyFloat, round2 } from "./csv.ts";
+import { pyCsv, round2 } from "./csv.ts";
+import { num } from "./onezero.ts";
+import { extractDescriptor, extractPartnerRef, extractTextLink, extractTransferId, extractUetr } from "./ref-extract.ts";
 
 type File = { name: string; bytes: Uint8Array; text?: string };
 type Json = Record<string, unknown>;
@@ -39,6 +41,42 @@ export function pySum(xs: readonly number[], isInt: (i: number) => boolean): num
   return lo && Number.isFinite(lo) ? hi + lo : hi;
 }
 
+export interface MercuryAttachmentRef {
+  id: string;
+  fileName: string;
+  attachmentType: string;
+}
+
+export interface MercuryTxnMeta {
+  relatedTransactionIds: string[];
+  compliantWithReceiptPolicy?: boolean;
+  hasGeneratedReceipt?: boolean;
+  attachments: MercuryAttachmentRef[];
+}
+
+/** Extract typed receipt-policy, attachment filename/ID, and related-transaction metadata from a raw Mercury JSON row. */
+export function extractMercuryMeta(t: Json): MercuryTxnMeta {
+  const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const relatedTransactionIds = Array.isArray(t.relatedTransactions)
+    ? (t.relatedTransactions as unknown[]).map((x) => (typeof x === "string" ? x.trim() : s((x as Json | null)?.id))).filter(Boolean)
+    : [];
+  const attachments = Array.isArray(t.attachments)
+    ? (t.attachments as Json[])
+        .map((a) => ({
+          id: s(a?.id),
+          fileName: s(a?.fileName),
+          attachmentType: s(a?.attachmentType),
+        }))
+        .filter((a) => a.id || a.fileName || a.attachmentType)
+    : [];
+  return {
+    relatedTransactionIds,
+    ...(typeof t.compliantWithReceiptPolicy === "boolean" ? { compliantWithReceiptPolicy: t.compliantWithReceiptPolicy } : {}),
+    ...(typeof t.hasGeneratedReceipt === "boolean" ? { hasGeneratedReceipt: t.hasGeneratedReceipt } : {}),
+    attachments,
+  };
+}
+
 /** What Mercury says about where a payment went: the converted amount of an international wire, the memo the other side sees, its fee. */
 function mercuryLink(t: Json): StatementRow["link"] {
   const s = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -52,13 +90,14 @@ function mercuryLink(t: Json): StatementRow["link"] {
     fx && typeof fx.convertedToAmount === "number" && /^[A-Z]{3}$/.test(s(fx.convertedToCurrency)) && s(fx.convertedToCurrency) !== "USD"
       ? { amount: Math.abs(fx.convertedToAmount), currency: s(fx.convertedToCurrency) }
       : undefined;
-  const receipts = Array.isArray(t.attachments) ? (t.attachments as Json[]).filter((a) => a.attachmentType === "receipt").length : 0;
+  const meta = extractMercuryMeta(t);
+  const receipts = meta.attachments.filter((a) => a.attachmentType === "receipt").length;
   const party = [s(t.counterpartyName), bank].filter(Boolean).join(" · ");
   const traceId = s(t.trackingNumber) || s(ach?.traceNumber) || s(domWire?.imad) || s(domWire?.omad);
-  const uetr = s(t.uetr) || s(intlWire?.uetr);
-  const combinedMemo = `${s(t.externalMemo)} ${s(t.bankDescription)} ${s(t.note)}`.trim();
-  const partnerMatch = /\b(OB-[A-Za-z0-9-]+|TRANSFER-\d+|[PT]\d{7,12})\b/i.exec(combinedMemo);
-  const descMatch = /\b(POLAR|STRIPE|TIPALTI|ASCAP|SYMPHONIC|PAYPAL|WISE)\b/i.exec(s(t.bankDescription));
+  const uetr = s(t.uetr) || s(intlWire?.uetr) || extractUetr(s(t.externalMemo), s(t.bankDescription), s(t.note));
+  const partnerRef = extractPartnerRef(s(t.externalMemo), s(t.bankDescription), s(t.note));
+  const transferId = extractTransferId(s(t.externalMemo), s(t.bankDescription), s(t.note));
+  const descriptor = extractDescriptor(s(t.bankDescription));
   const link = {
     ...(to ? { to } : {}),
     ...(s(t.externalMemo) ? { ref: s(t.externalMemo) } : {}),
@@ -69,8 +108,10 @@ function mercuryLink(t: Json): StatementRow["link"] {
     ...(/^\d{4}-\d{2}-\d{2}/.test(s(t.estimatedDeliveryDate)) ? { eta: s(t.estimatedDeliveryDate).slice(0, 10) } : {}),
     ...(traceId ? { traceId } : {}),
     ...(uetr ? { uetr } : {}),
-    ...(partnerMatch ? { partnerRef: partnerMatch[1]!.toUpperCase() } : {}),
-    ...(descMatch ? { descriptor: descMatch[1]!.toUpperCase() } : {}),
+    ...(transferId ? { transferId } : {}),
+    ...(partnerRef ? { partnerRef } : {}),
+    ...(descriptor ? { descriptor } : {}),
+    ...(meta.relatedTransactionIds.length ? { batchItemIds: meta.relatedTransactionIds } : {}),
   };
   return Object.keys(link).length ? link : undefined;
 }
@@ -87,11 +128,21 @@ export function mercuryJson(file: File): { rows: StatementRow[]; checks: Stateme
     if (["cancelled", "failed", "reversed", "blocked"].includes(t.status as string)) return;
     const s = (k: string) => (t[k] as string | null | undefined) || "";
     const link = mercuryLink(t);
+    const meta = extractMercuryMeta(t);
+    const attTags = meta.attachments.map((a) => [a.id, a.fileName].filter(Boolean).join(":")).filter(Boolean);
+    const memoParts = [
+      s("bankDescription"),
+      s("note"),
+      s("externalMemo"),
+      ...(attTags.length ? [`att=${attTags.join(",")}`] : []),
+      ...(meta.hasGeneratedReceipt === true ? ["generated_receipt=true"] : []),
+      ...(meta.compliantWithReceiptPolicy === false ? ["receipt_policy=missing"] : []),
+    ].filter(Boolean);
     const r: StatementRow = {
       date: head(t.postedAt || need(t, "createdAt"), 10),
       amount: need(t, "amount") as number,
       desc: s("counterpartyName") || s("bankDescription"),
-      memo: [s("bankDescription"), s("note"), s("externalMemo")].filter(Boolean).join(" "),
+      memo: memoParts.join(" "),
       mcat: s("mercuryCategory"),
       kind: need(t, "kind") as string,
       currency: "USD", // Mercury accounts are dollar accounts; ingest drops it on dollar books
@@ -104,13 +155,13 @@ export function mercuryJson(file: File): { rows: StatementRow[]; checks: Stateme
     };
     rows.push(intAmount(r, t, "amount"));
   });
-  const dates = rows.map((r) => r.date).sort();
   const checks = accounts.map((a): StatementCheck => {
     const mine = rows.filter((r) => r.account === a.name);
+    const ds = mine.map((r) => r.date).sort();
     return {
       file: file.name,
       label: a.name as string,
-      period: dates.length ? [dates[0]!, dates.at(-1)!] : ["", ""],
+      period: ds.length ? [ds[0]!, ds.at(-1)!] : ["", ""],
       parsed: round2(
         pySum(
           mine.map((r) => r.amount),
@@ -123,12 +174,6 @@ export function mercuryJson(file: File): { rows: StatementRow[]; checks: Stateme
   });
   return { rows, checks };
 }
-
-const num = (s: unknown): number => {
-  const v = pyFloat(String(s).replaceAll(",", ""));
-  if (v === null) throw new Error(`could not convert string to float: '${String(s)}'`);
-  return v;
-};
 
 /** Mercury "Export transactions" CSV (utf-8-sig, universal newlines, csv.DictReader). */
 export function mercuryCsv(file: File): { rows: StatementRow[]; checks: StatementCheck[] } {
@@ -150,12 +195,16 @@ export function mercuryCsv(file: File): { rows: StatementRow[]; checks: Statemen
     if (parts.length !== 3) throw new Error("ValueError: date needs three parts");
     const [m, d, y] = parts as [string, string, string];
     if (!r.has("Amount")) throw new Error("KeyError: 'Amount'");
+    const desc = get("Description") ?? "";
+    const memo = get("Bank Description") ?? "";
+    const ref = get("Reference") ?? "";
+    const link = extractTextLink(desc, memo, ref);
     rows.push({
       date: `${head(y, 4)}-${m.padStart(2, "0")}-${d.padStart(2, "0")}`,
-      amount: num(r.get("Amount")),
+      amount: num(String(r.get("Amount"))),
       // ponytail: a short row's missing cell is None in Python (desc "None" in the uid); Mercury exports are rectangular, so "" here
-      desc: get("Description") ?? "",
-      memo: get("Bank Description") ?? "",
+      desc,
+      memo,
       mcat: get("Mercury Category") ?? "",
       kind: "",
       currency: "USD",
@@ -163,7 +212,8 @@ export function mercuryCsv(file: File): { rows: StatementRow[]; checks: Statemen
       account: get("Source Account") || "Mercury",
       file: file.name,
       page: n,
-      key: get("Reference") || get("Timestamp") || `${n}`,
+      key: ref || get("Timestamp") || `${n}`,
+      ...(link ? { link } : {}),
     });
   }
   return { rows, checks: [] };

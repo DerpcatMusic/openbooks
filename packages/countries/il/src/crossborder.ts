@@ -5,6 +5,7 @@
 import {
   deductions,
   group,
+  round2 as r2,
   type CrossBorder,
   type DeductionResult,
   type EntityYear,
@@ -191,6 +192,7 @@ const DEFAULT_FOREIGN_ACCOUNT_RULES: Readonly<Record<string, string>> = {
 };
 
 const VEHICLE_RULES = new Set(["il.vehicle.running", "il.vehicle.purchase", "il.parking-tolls"]);
+const STANDALONE_TRAVEL_RULES = new Set(["il.travel.lodging", "il.travel.perdiem", "il.travel.car-rental"]);
 
 export interface RecharacterizeForeignExpensesOptions {
   /** Native currency of `txns` (default "USD"). */
@@ -215,8 +217,6 @@ export interface RecharacterizedForeignExpenses {
   readonly deductionResult: DeductionResult;
   readonly missingFx: readonly { readonly currency: string; readonly date: string }[];
 }
-
-const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * Re-evaluate a foreign transparent LLC's expense transactions under Israeli ITO §§17, 31 & 32 regulations
@@ -314,7 +314,7 @@ export function recharacterizeForeignExpenses(
       row.capped = true;
       continue;
     }
-    if (!row.trip && row.rule && (row.rule === "il.travel.lodging" || row.rule === "il.travel.perdiem" || row.rule === "il.travel.car-rental")) {
+    if (!row.trip && row.rule && STANDALONE_TRAVEL_RULES.has(row.rule)) {
       const ruleDef = byRuleId.get(row.rule);
       const usdCapUnit = ruleDef?.cap?.amount;
       const usdRate = fxFn("USD", row.date);
@@ -446,29 +446,20 @@ export function foreignTaxCreditByBasket(input: {
   const ordIncome = Math.max(0, input.ordinaryIncome);
 
   // Aggregate input items by basket (preserving Israeli-source separation when performedInIsrael is true)
-  const grouped = new Map<
-    FtcBasket,
-    {
-      foreignIncome: number;
-      foreignTaxPaid: number;
-      creditableForeignTax: number;
-      disallowedExcessWithholding: number;
-      disallowedIsraeliSourceTax: number;
-      specialCeiling: number;
-    }
-  >();
+  const emptyBasket = () => ({
+    foreignIncome: 0,
+    foreignTaxPaid: 0,
+    creditableForeignTax: 0,
+    disallowedExcessWithholding: 0,
+    disallowedIsraeliSourceTax: 0,
+    specialCeiling: 0,
+  });
+  const grouped = new Map<FtcBasket, ReturnType<typeof emptyBasket>>();
 
   for (const item of input.baskets) {
     const isIlSource = Boolean(item.performedInIsrael) || item.basket === "israeli_source";
     const key: FtcBasket = isIlSource ? "israeli_source" : item.basket;
-    const g = grouped.get(key) ?? {
-      foreignIncome: 0,
-      foreignTaxPaid: 0,
-      creditableForeignTax: 0,
-      disallowedExcessWithholding: 0,
-      disallowedIsraeliSourceTax: 0,
-      specialCeiling: 0,
-    };
+    const g = grouped.get(key) ?? emptyBasket();
 
     const inc = Math.max(0, item.foreignIncome);
     const grossInc = Math.max(inc, item.grossForeignIncome ?? inc);
@@ -519,14 +510,7 @@ export function foreignTaxCreditByBasket(input: {
   const breakdowns: BasketCreditBreakdown[] = [];
 
   for (const basket of allBaskets) {
-    const g = grouped.get(basket) ?? {
-      foreignIncome: 0,
-      foreignTaxPaid: 0,
-      creditableForeignTax: 0,
-      disallowedExcessWithholding: 0,
-      disallowedIsraeliSourceTax: 0,
-      specialCeiling: 0,
-    };
+    const g = grouped.get(basket) ?? emptyBasket();
 
     if (basket === "israeli_source") {
       breakdowns.push({
@@ -710,26 +694,19 @@ export function ilCrossBorder(
   const basketInputs: ForeignBasketInput[] = [];
   let useBasketEngine = Boolean(opts.priorExcessFtc?.length);
 
+  const convOne = (currency: string, amount: number, date: string): number => {
+    if (!amount) return 0;
+    const c = convert(currency, [{ date, amount }], fx);
+    missing.push(...c.missing);
+    return c.total;
+  };
+
   for (const e of flows) {
     let entityIncomeIls = 0;
     if (e.lines.length > 0) {
       const c = convert(e.currency, e.lines, fx);
       entityIncomeIls += c.total;
       missing.push(...c.missing);
-      if (e.txns?.length) {
-        const rechar = recharacterizeForeignExpenses(e.txns, opts.deductionTable ?? DEFAULT_IL_DEDUCTION_TABLE, fx, {
-          currency: e.currency,
-          year: y,
-          tags: e.tags,
-          accountRules: e.accountRules,
-          trips: e.trips,
-          carPrice: e.carPrice,
-          unverifiedCar: e.unverifiedCar,
-        });
-        entityIncomeIls += rechar.disallowedExpensesIls;
-        disallowedForeignExpensesIls += rechar.disallowedExpensesIls;
-        missing.push(...rechar.missingFx);
-      }
     } else if (e.txns?.length) {
       const revTxns = e.txns.filter((t) => t.amount > 0 && +t.date.slice(0, 4) === y && group(t.category) === "business");
       const revConv = convert(
@@ -737,6 +714,10 @@ export function ilCrossBorder(
         revTxns.map((t) => ({ date: t.date, amount: t.amount })),
         fx,
       );
+      entityIncomeIls += revConv.total;
+      missing.push(...revConv.missing);
+    }
+    if (e.txns?.length) {
       const rechar = recharacterizeForeignExpenses(e.txns, opts.deductionTable ?? DEFAULT_IL_DEDUCTION_TABLE, fx, {
         currency: e.currency,
         year: y,
@@ -746,56 +727,49 @@ export function ilCrossBorder(
         carPrice: e.carPrice,
         unverifiedCar: e.unverifiedCar,
       });
-      entityIncomeIls += revConv.total - rechar.deductibleExpensesIls;
+      entityIncomeIls += e.lines.length > 0 ? rechar.disallowedExpensesIls : -rechar.deductibleExpensesIls;
       disallowedForeignExpensesIls += rechar.disallowedExpensesIls;
-      missing.push(...revConv.missing, ...rechar.missingFx);
+      missing.push(...rechar.missingFx);
     }
 
     if (e.disallowedExpenses && e.disallowedExpenses > 0) {
-      const dConv = convert(e.currency, [{ date: e.disallowedExpensesDate || defaultTaxDate, amount: e.disallowedExpenses }], fx);
-      entityIncomeIls += dConv.total;
-      disallowedForeignExpensesIls += dConv.total;
-      missing.push(...dConv.missing);
+      const disIls = convOne(e.currency, e.disallowedExpenses, e.disallowedExpensesDate || defaultTaxDate);
+      entityIncomeIls += disIls;
+      disallowedForeignExpensesIls += disIls;
     }
 
-    let entityTaxIls = 0;
-    if (e.foreignTaxPaid > 0) {
-      const tConv = convert(e.currency, [{ date: e.foreignTaxDate || defaultTaxDate, amount: e.foreignTaxPaid }], fx);
-      entityTaxIls = tConv.total;
-      missing.push(...tConv.missing);
-    }
-
+    const entityTaxIls = e.foreignTaxPaid > 0 ? convOne(e.currency, e.foreignTaxPaid, e.foreignTaxDate || defaultTaxDate) : 0;
     attributedIncome += entityIncomeIls;
     foreignTax += entityTaxIls;
+
+    const pushBasket = (
+      basket: FtcBasket,
+      inc: number,
+      taxPaid: number,
+      extra?: { gross?: number; performedInIsrael?: boolean; treatyMaxRate?: number | null },
+    ) => {
+      basketInputs.push({
+        basket,
+        foreignIncome: Math.max(0, inc),
+        ...(extra?.gross !== undefined ? { grossForeignIncome: Math.max(0, extra.gross) } : {}),
+        foreignTaxPaid: Math.max(0, taxPaid),
+        country: e.country,
+        performedInIsrael: extra?.performedInIsrael ?? e.performedInIsrael,
+        ...(extra?.treatyMaxRate !== undefined ? { treatyMaxRate: extra.treatyMaxRate } : {}),
+      });
+    };
 
     if (e.basketsNative?.length) {
       useBasketEngine = true;
       for (const b of e.basketsNative) {
         const d = b.date || defaultTaxDate;
-        const incC = b.income ? convert(e.currency, [{ date: d, amount: b.income }], fx) : { total: 0, missing: [] };
-        const grossC = b.grossIncome ? convert(e.currency, [{ date: d, amount: b.grossIncome }], fx) : incC;
-        const taxC = b.taxPaid ? convert(e.currency, [{ date: d, amount: b.taxPaid }], fx) : { total: 0, missing: [] };
-        missing.push(...incC.missing, ...taxC.missing);
-        basketInputs.push({
-          basket: b.basket,
-          foreignIncome: Math.max(0, incC.total),
-          grossForeignIncome: Math.max(0, grossC.total),
-          foreignTaxPaid: Math.max(0, taxC.total),
-          country: e.country,
-          performedInIsrael: b.performedInIsrael ?? e.performedInIsrael,
-          ...(b.treatyMaxRate !== undefined ? { treatyMaxRate: b.treatyMaxRate } : {}),
-        });
+        const inc = convOne(e.currency, b.income, d);
+        const gross = b.grossIncome ? convOne(e.currency, b.grossIncome, d) : inc;
+        pushBasket(b.basket, inc, convOne(e.currency, b.taxPaid, d), { gross, performedInIsrael: b.performedInIsrael, treatyMaxRate: b.treatyMaxRate });
       }
     } else {
       if (e.basket || e.performedInIsrael || e.treatyMaxRate !== undefined) useBasketEngine = true;
-      basketInputs.push({
-        basket: e.basket ?? "business",
-        foreignIncome: Math.max(0, entityIncomeIls),
-        foreignTaxPaid: Math.max(0, entityTaxIls),
-        country: e.country,
-        performedInIsrael: e.performedInIsrael,
-        ...(e.treatyMaxRate !== undefined ? { treatyMaxRate: e.treatyMaxRate } : {}),
-      });
+      pushBasket(e.basket ?? "business", entityIncomeIls, entityTaxIls, { treatyMaxRate: e.treatyMaxRate });
     }
   }
 

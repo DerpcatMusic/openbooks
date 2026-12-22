@@ -50,7 +50,6 @@ export default {
   "bills.match.payer": "Vendor",
   "bills.paidOn": "Paid on",
   "bills.paidOther": "Paid outside the books",
-  "bills.paidFrom": "Paid {date} · {who}",
   "bills.paidOutside": "Paid {date}, not from a bank transaction",
   "bills.openTxn": "Open transaction",
   "bills.cancel": "Cancel bill",

@@ -15,6 +15,7 @@ import type { DeductionRule, Txn } from "@openbooks/schema";
 import { daysBetween } from "./accrual.ts";
 import { isIsoDate } from "./journal.ts";
 import { haystack } from "./rules.ts";
+import { round2 as r2 } from "./py.ts";
 
 export type TripRole = "transport" | "lodging" | "meals" | "carRental" | "companion" | "other";
 export const TRIP_ROLES: readonly TripRole[] = ["transport", "lodging", "meals", "carRental", "companion", "other"];
@@ -108,7 +109,6 @@ export interface TripResult {
   lines: Record<string, { role: TripRole; gross: number; deductible: number }>;
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const sum = (xs: readonly number[]) => xs.reduce((a, b) => a + b, 0);
 /** The rule-table value for the year (2025/2026 columns): the year's, else the latest column. */
 const byYear = (v: unknown, y: number, d: number) => {

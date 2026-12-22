@@ -241,4 +241,61 @@ describe("IRS 26 CFR § 1.6038A-3(c) Recordkeeping Safe-Harbor Compiler (sec6038
     expect(pack.issues.some((i) => i.includes("EIN"))).toBe(true);
     expect(pack.issues.some((i) => i.includes("uncategorized"))).toBe(true);
   });
+
+  test("wires filingReceipts into index JSON and enriches 06-related-party-and-fx-ledger.csv with multi-hop provenance", () => {
+    const pack = buildSec6038ASafeHarborPack({
+      taxYear: 2026,
+      profile: {
+        legalName: "Dolmen Gate Media LLC",
+        ein: "98-1234567",
+        state: "WY",
+        formed: "2026-03-11",
+        ownerLegalName: "Daniel Refael Elmaliah",
+        ownerTin: "322554411",
+        hasSignedOperatingAgreement: true,
+      },
+      ledgerTxns: [
+        {
+          id: "us-dist-1",
+          date: "2026-10-01",
+          amount: -1000,
+          currency: "USD",
+          desc: "Wire to Wise OB-2026-77 TRANSFER-999",
+          memo: "rate=3.65",
+          account: "Mercury Checking",
+          category: "equity:owner",
+          why: "manual",
+          source: "mercury",
+          file: "mercury.json",
+          page: 1,
+          link: { traceId: "TRACE1234567890", partnerRef: "OB-2026-77", fee: 5.5, to: { amount: 3630, currency: "ILS" } },
+        },
+      ],
+      ilLedgerTxns: [
+        {
+          id: "il-in-1",
+          date: "2026-10-03",
+          amount: 3630,
+          currency: "ILS",
+          desc: "Wise OB-2026-77",
+          account: "One Zero",
+          category: "equity:llc",
+          why: "manual",
+          source: "bank",
+          file: "oz.json",
+          page: 1,
+        },
+      ],
+      filingReceipts: [
+        { year: 2026, form: "7004", status: "completed", pdfSha256: "wrong-7004-sha" },
+        { year: 2026, form: "5472+1120", status: "completed", pdfSha256: "real-5472-sha", providerFaxId: "fax-42" },
+      ],
+      fxUsdToIls: () => 3.65,
+    });
+    const idx = JSON.parse(pack.files["00-sec6038a-safe-harbor-index.json"]!);
+    expect(idx.filingReceipts).toMatchObject({ totalForYear: 2, form5472Completed: true, form5472FaxSha256: "real-5472-sha", form5472FaxId: "fax-42" });
+    const csv = pack.files["06-related-party-and-fx-ledger.csv"]!;
+    expect(csv).toContain("ob_token,mercury_trace_id,wise_transfer_id,wise_fx_rate,wise_fee_usd,il_txn_id,il_landed_ils,receipt_sha256,receipt_status");
+    expect(csv).toContain('"OB-2026-77","TRACE1234567890","TRANSFER-999","3.65","5.50","il-in-1","3630.00","real-5472-sha","completed"');
+  });
 });

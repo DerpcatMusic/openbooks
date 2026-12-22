@@ -71,6 +71,9 @@ export function scraperJson(file: ReaderFile): ReaderOut {
       if (inst) memo.push(`installment ${pyS(inst.number, isInt(inst, "number"))}/${pyS(inst.total, isInt(inst, "total"))}`);
       const oc = t.originalCurrency;
       if (oc && !["ILS", "₪", t.chargedCurrency || "ILS"].includes(oc)) memo.push(`${pyS(t.originalAmount, isInt(t, "originalAmount"))} ${pyS(oc)}`);
+      if (typeof t.exchangeRate === "number" && Number.isFinite(t.exchangeRate) && t.exchangeRate > 0 && !/\brate=/.test(memo.join(" "))) {
+        memo.push(`rate=${t.exchangeRate}`);
+      }
       let k = t.identifier ? pyS(t.identifier, isInt(t, "identifier")) : "";
       if (!k) {
         // same day, amount and text twice (two coffees) stays two rows

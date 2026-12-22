@@ -3,6 +3,8 @@
 import type { EntityMeta, StatementCheck, StatementRow } from "@openbooks/schema";
 import { pyRound } from "@openbooks/core";
 import { intAmount, parseJson, pyFloatStr, uidAmount } from "../uid.ts";
+import { pyFloat as csvPyFloat } from "./csv.ts";
+import { extractTextLink } from "./ref-extract.ts";
 
 export type ReaderFile = { name: string; bytes: Uint8Array; text?: string };
 export type ReaderOut = { rows: StatementRow[]; checks: StatementCheck[] };
@@ -15,15 +17,11 @@ const edges = new RegExp(`^[${PYWS}]+|[${PYWS}]+$`, "g");
 export const pyWords = (s: string): string => s.split(wsRun).filter(Boolean).join(" ");
 export const pyStrip = (s: string): string => s.replace(edges, "");
 
-const FLOAT = /^[+-]?(?:\d(?:_?\d)*(?:\.(?:\d(?:_?\d)*)?)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?$/;
-const SPECIAL = /^([+-]?)(?:(inf|infinity)|nan)$/i;
 /** Python float(s) for a str: throws where Python raises ValueError (JS Number("") would be 0, Number("0x1") 1). */
 export function pyFloat(s: string): number {
-  const t = pyStrip(s);
-  if (FLOAT.test(t)) return Number(t.replaceAll("_", ""));
-  const m = SPECIAL.exec(t);
-  if (m) return m[2] ? (m[1] === "-" ? -Infinity : Infinity) : NaN;
-  throw new Error(`could not convert string to float: '${s}'`);
+  const v = csvPyFloat(s);
+  if (v === null) throw new Error(`could not convert string to float: '${s}'`);
+  return v;
 }
 /** books.py num(): "1,234.50" → 1234.5 */
 export const num = (s: string): number => pyFloat(s.replaceAll(",", ""));
@@ -117,37 +115,41 @@ export function onezeroJson(file: ReaderFile, ctx: { meta: EntityMeta; siblingPd
   const rows: StatementRow[] = [];
   const checks: StatementCheck[] = [];
   for (const a of data.accounts) {
-    const acctRows: StatementRow[] = [];
-    for (const t of a.txns ?? []) {
+    const allTxns = a.txns ?? [];
+    for (const t of allTxns) {
       const date: string = t.date.slice(0, 10),
         amt: number = t.chargedAmount;
+      // PDFs only import credits (never debits), so keep credits strictly after `cut` and all debits when `import === "all"`.
       if ((amt > 0 && date > cut) || (amt < 0 && ctx.meta.import === "all")) {
+        const desc: string = t.description ?? "";
+        const memo: string = typeof t.memo === "string" ? t.memo.trim() : "";
+        const rawText = t.rawTransaction ? JSON.stringify(t.rawTransaction) : "";
+        const link = extractTextLink(desc, memo, rawText);
         const r: StatementRow = {
           date,
           amount: amt,
-          desc: t.description ?? "",
+          desc,
+          ...(memo ? { memo } : {}),
           source: "bank",
           account: "One Zero",
           file: file.name,
           page: rows.length + 1,
           key: "identifier" in t ? pyS(t.identifier, isInt(t, "identifier")) : "",
+          ...(link ? { link } : {}),
         };
-        const row = intAmount(r, t, "chargedAmount");
-        rows.push(row);
-        acctRows.push(row);
+        rows.push(intAmount(r, t, "chargedAmount"));
       }
     }
     // When full-bank import ("all") is enabled and One Zero returned a live balance, emit a balance anchor
-    // so Net Worth and Reconciliation track the true One Zero balance automatically.
-    if (ctx.meta.import === "all" && typeof a.balance === "number" && Number.isFinite(a.balance) && acctRows.length > 0) {
-      const ds = acctRows.map((r) => r.date).sort();
-      // the live balance includes every row of the account (PDF-covered credits too), so the anchor sits at its latest activity
-      const last = (a.txns ?? []).reduce((m: string, t: { date: string }) => (t.date.slice(0, 10) > m ? t.date.slice(0, 10) : m), ds.at(-1)!);
+    // summing every row of the account (including PDF-covered rows <= cut) so it matches a.balance without drift.
+    if (ctx.meta.import === "all" && typeof a.balance === "number" && Number.isFinite(a.balance) && allTxns.length > 0) {
+      const allDates = allTxns.map((t: { date: string }) => t.date.slice(0, 10)).sort();
+      const allParsed = pyRound(allTxns.reduce((s: number, t: { chargedAmount: number }) => s + t.chargedAmount, 0));
       checks.push({
         file: file.name,
         label: "One Zero",
-        period: [ds[0]!, last],
-        parsed: pyRound(acctRows.reduce((s, r) => s + r.amount, 0)),
+        period: [allDates[0]!, allDates.at(-1)!],
+        parsed: allParsed,
         total: a.balance,
         balance: true,
       });

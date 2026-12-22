@@ -17,8 +17,6 @@ import {
 } from "./crossborder.ts";
 import type { IlTable } from "./schema.ts";
 
-export * from "./withholding.ts";
-
 export interface Profile {
   first?: string;
   last?: string;

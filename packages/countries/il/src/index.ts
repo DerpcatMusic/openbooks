@@ -38,7 +38,6 @@ export * from "./calc.ts";
 export * from "./crossborder.ts";
 export * from "./form150.ts";
 export * from "./forms.ts";
-export * from "./withholding.ts";
 export * from "./schema.ts";
 export * from "./poster.ts";
 export * from "./catalog.ts";

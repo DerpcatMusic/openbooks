@@ -132,6 +132,28 @@ export interface ForeignReturnCrossRefInput {
   readonly domesticIsraeliNetProfitIls?: number;
 }
 
+export interface Sec6038AFilingReceiptRef {
+  readonly id?: string;
+  readonly year: number;
+  readonly form: string;
+  readonly status: string;
+  readonly pdfSha256?: string | null;
+  readonly providerFaxId?: string | null;
+  readonly completedAt?: string | null;
+}
+
+export interface Sec6038ARelatedPartyProvenance {
+  readonly obToken?: string | null;
+  readonly mercuryTraceId?: string | null;
+  readonly wiseTransferId?: string | null;
+  readonly wiseFxRate?: number | null;
+  readonly wiseFeeUsd?: number | null;
+  readonly ilTxnId?: string | null;
+  readonly ilLandedIls?: number | null;
+  readonly receiptSha256?: string | null;
+  readonly receiptStatus?: string | null;
+}
+
 export interface Sec6038ASafeHarborInput {
   readonly taxYear: number;
   readonly accountingBasis?: "cash" | "accrual";
@@ -146,6 +168,12 @@ export interface Sec6038ASafeHarborInput {
   };
   /** Full-year U.S. LLC ledger rows (revenues, COGS, operating expenses, equity contributions/distributions, transfers). */
   readonly ledgerTxns: readonly Txn[];
+  /** Optional Israeli ledger rows for automatic multi-hop owner-distribution matching (`il_txn_id`, `il_landed_ils`). */
+  readonly ilLedgerTxns?: readonly Txn[];
+  /** Optional explicit per-transaction multi-hop provenance overrides keyed by transaction `id`. */
+  readonly provenanceByTxnId?: Readonly<Record<string, Sec6038ARelatedPartyProvenance>>;
+  /** Optional IRS Form 5472 / 7004 fax transmission receipts for `00-sec6038a-safe-harbor-index.json` and `06-related-party-and-fx-ledger.csv`. */
+  readonly filingReceipts?: readonly Sec6038AFilingReceiptRef[];
   /** Reportable owner & related-party transactions (Part IV & Part V: contributions, distributions, formation costs, reimbursements, services, royalties). */
   readonly relatedPartyTxns?: readonly IrsTxn[];
   /** Additional related parties beyond the 100% foreign owner, if any. */
@@ -189,6 +217,15 @@ export interface Sec6038ARelatedPartyLedgerRow {
   readonly equivalentIls: number | null;
   readonly description: string;
   readonly evidence: string;
+  readonly obToken: string | null;
+  readonly mercuryTraceId: string | null;
+  readonly wiseTransferId: string | null;
+  readonly wiseFxRate: number | null;
+  readonly wiseFeeUsd: number | null;
+  readonly ilTxnId: string | null;
+  readonly ilLandedIls: number | null;
+  readonly receiptSha256: string | null;
+  readonly receiptStatus: string | null;
 }
 
 export interface Sec6038ASafeHarborPack {
@@ -249,7 +286,37 @@ export interface Sec6038ASafeHarborPack {
   readonly files: Readonly<Record<string, string>>;
 }
 
-const csvEsc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+export const csvEsc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+
+const OB_TOKEN_RE = /\b(OB-[A-Za-z0-9-]+)\b/i;
+const WISE_TRANSFER_RE = /\b(TRANSFER-\d+)\b/i;
+const WISE_FX_RATE_RE = /\brate=(\d+(?:\.\d+)?)\b/i;
+const daysApart = (a: string, b: string) => Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+
+const hasExactToken = (text: string, token: string): boolean => {
+  const esc = token.toUpperCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^A-Z0-9-])${esc}(?:$|[^A-Z0-9-])`).test(text);
+};
+
+function findMatchedIlTxn(
+  ilTxns: readonly Txn[],
+  used: Set<string>,
+  tokens: { obToken: string | null; wiseTransferId: string | null; uetr: string | null; targetIls: number | null; date: string },
+): Txn | undefined {
+  const hay = (x: Txn) =>
+    `${x.desc} ${x.memo ?? ""} ${x.link?.ref ?? ""} ${x.link?.partnerRef ?? ""} ${x.link?.transferId ?? ""} ${x.link?.uetr ?? ""}`.toUpperCase();
+  const avail = ilTxns.filter((x) => !used.has(x.id) && x.amount > 0);
+  const byToken =
+    (tokens.obToken ? avail.find((x) => hasExactToken(hay(x), tokens.obToken!)) : undefined) ??
+    (tokens.wiseTransferId ? avail.find((x) => hasExactToken(hay(x), tokens.wiseTransferId!)) : undefined) ??
+    (tokens.uetr ? avail.find((x) => hasExactToken(hay(x), tokens.uetr!)) : undefined);
+  if (byToken) return byToken;
+  if (tokens.targetIls !== null && tokens.targetIls > 0) {
+    const exact = avail.filter((x) => Math.abs(x.amount - tokens.targetIls!) <= 0.01 && daysApart(x.date, tokens.date) <= 7);
+    if (exact.length === 1) return exact[0];
+  }
+  return undefined;
+}
 
 /**
  * Compiles all 6 statutory `26 CFR § 1.6038A-3(c)(2)(i)–(vi)` Safe-Harbor record categories + `§ 1.6038A-3(f)(2)` non-U.S.
@@ -321,6 +388,13 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
   );
 
   const partyById = new Map((input.relatedParties ?? []).map((p) => [p.id, p]));
+  const ledgerById = new Map(yearTxns.map((x) => [x.id, x]));
+  const ilYearTxns = (input.ilLedgerTxns ?? []).filter((x) => x.date.startsWith(`${taxYear}-`));
+  const usedIlIds = new Set<string>();
+  const yearReceipts = (input.filingReceipts ?? []).filter((r) => r.year === taxYear);
+  const completed5472 = yearReceipts.find((r) => r.form === "5472+1120" && r.status === "completed") ?? null;
+  const defaultReceiptSha = completed5472?.pdfSha256 ?? null;
+  const defaultReceiptStatus = completed5472?.status ?? yearReceipts[0]?.status ?? "missing";
   const nonmonetaryList = input.nonmonetaryTxns ?? profile.nonmonetaryTransactions ?? [];
   const ipArr = input.ipLicenseArrangement ?? profile.ipLicenseArrangement;
 
@@ -359,9 +433,31 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
     if (fx && (boiRate == null || !Number.isFinite(boiRate))) missingFxDates.add(t.date);
     const eqIls = boiRate != null && Number.isFinite(boiRate) ? round2(absAmt * boiRate) : null;
 
+    const rowId = t.id ?? `rp-${rowIdx + 1}`;
+    const srcTxn = t.id ? ledgerById.get(t.id) : undefined;
+    const prov = input.provenanceByTxnId?.[rowId];
+    const srcHay = `${t.desc} ${t.evidence ?? ""} ${srcTxn?.memo ?? ""} ${srcTxn?.link?.ref ?? ""} ${srcTxn?.link?.partnerRef ?? ""} ${srcTxn?.link?.transferId ?? ""}`;
+    const obToken =
+      prov?.obToken ??
+      (srcTxn?.link?.partnerRef?.toUpperCase().startsWith("OB-") ? srcTxn.link.partnerRef.toUpperCase() : null) ??
+      OB_TOKEN_RE.exec(srcHay)?.[1]?.toUpperCase() ??
+      null;
+    const mercuryTraceId = prov?.mercuryTraceId ?? srcTxn?.link?.traceId ?? (srcTxn?.source === "mercury" ? (srcTxn.link?.uetr ?? null) : null);
+    const wiseTransferId = prov?.wiseTransferId ?? WISE_TRANSFER_RE.exec(srcHay)?.[1]?.toUpperCase() ?? null;
+    const fxRateMatch = srcTxn?.memo ? WISE_FX_RATE_RE.exec(srcTxn.memo) : null;
+    const wiseFxRate = prov?.wiseFxRate ?? (fxRateMatch ? Number(fxRateMatch[1]) : null);
+    const wiseFeeUsd = prov?.wiseFeeUsd ?? (typeof srcTxn?.link?.fee === "number" ? round2(srcTxn.link.fee) : null);
+    const targetIls = srcTxn?.link?.to?.currency === "ILS" ? srcTxn.link.to.amount : eqIls;
+    const matchedIl = !prov?.ilTxnId
+      ? findMatchedIlTxn(ilYearTxns, usedIlIds, { obToken, wiseTransferId, uetr: srcTxn?.link?.uetr ?? null, targetIls, date: t.date })
+      : undefined;
+    if (matchedIl) usedIlIds.add(matchedIl.id);
+    const ilTxnId = prov?.ilTxnId ?? matchedIl?.id ?? null;
+    const ilLandedIls = prov?.ilLandedIls ?? (matchedIl ? round2(matchedIl.amount) : null);
+
     rpRows.push({
       index: ++rowIdx,
-      id: t.id ?? `rp-${rowIdx}`,
+      id: rowId,
       date: t.date,
       partyName: pName,
       partyReferenceId: pRef,
@@ -375,6 +471,15 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
       equivalentIls: eqIls,
       description: t.desc,
       evidence: t.evidence ?? "Ledger / Bank Statement",
+      obToken,
+      mercuryTraceId,
+      wiseTransferId,
+      wiseFxRate,
+      wiseFeeUsd,
+      ilTxnId,
+      ilLandedIls,
+      receiptSha256: prov?.receiptSha256 ?? defaultReceiptSha,
+      receiptStatus: prov?.receiptStatus ?? defaultReceiptStatus,
     });
   }
 
@@ -397,6 +502,15 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
       equivalentIls: fx && fx("USD", dt) != null && nm.estimatedValueUsd ? round2(nm.estimatedValueUsd * fx("USD", dt)!) : null,
       description: nm.description,
       evidence: nm.consideration ?? "Written Part VI IP / Services Schedule",
+      obToken: null,
+      mercuryTraceId: null,
+      wiseTransferId: null,
+      wiseFxRate: null,
+      wiseFeeUsd: null,
+      ilTxnId: null,
+      ilLandedIls: null,
+      receiptSha256: defaultReceiptSha,
+      receiptStatus: defaultReceiptStatus,
     });
   }
 
@@ -658,6 +772,15 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
         "equivalent_ils",
         "description",
         "evidence",
+        "ob_token",
+        "mercury_trace_id",
+        "wise_transfer_id",
+        "wise_fx_rate",
+        "wise_fee_usd",
+        "il_txn_id",
+        "il_landed_ils",
+        "receipt_sha256",
+        "receipt_status",
       ].join(","),
       ...rpRows.map((r) =>
         [
@@ -676,6 +799,15 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
           r.equivalentIls != null ? r.equivalentIls.toFixed(2) : "",
           r.description,
           r.evidence,
+          r.obToken ?? "",
+          r.mercuryTraceId ?? "",
+          r.wiseTransferId ?? "",
+          r.wiseFxRate != null ? String(r.wiseFxRate) : "",
+          r.wiseFeeUsd != null ? r.wiseFeeUsd.toFixed(2) : "",
+          r.ilTxnId ?? "",
+          r.ilLandedIls != null ? r.ilLandedIls.toFixed(2) : "",
+          r.receiptSha256 ?? "",
+          r.receiptStatus ?? "",
         ]
           .map(csvEsc)
           .join(","),
@@ -762,6 +894,20 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
         totalPartIVReceivedUsd: totalPart4Recv,
         totalPartIVPaidUsd: totalPart4Paid,
         nonmonetaryCount: nonmonetaryList.length,
+      },
+      filingReceipts: {
+        totalForYear: yearReceipts.length,
+        form5472Completed: completed5472 !== null,
+        form5472FaxSha256: completed5472?.pdfSha256 ?? null,
+        form5472FaxId: completed5472?.providerFaxId ?? null,
+        form5472CompletedAt: completed5472?.completedAt ?? null,
+        receipts: yearReceipts.map((r) => ({
+          form: r.form,
+          status: r.status,
+          pdfSha256: r.pdfSha256 ?? null,
+          providerFaxId: r.providerFaxId ?? null,
+          completedAt: r.completedAt ?? null,
+        })),
       },
     },
     null,

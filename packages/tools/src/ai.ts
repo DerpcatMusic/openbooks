@@ -6,6 +6,7 @@
 import { ConnectionStore, type Conn } from "@openbooks/importers";
 import { Vault } from "@openbooks/storage";
 import { Cause, Data, Effect, Exit } from "effect";
+import { todayIso } from "./money.ts";
 import type { Lang, Needs } from "./registry.ts";
 import { aiTools, entityOf, runTool, toolByName } from "./tools.ts";
 
@@ -64,6 +65,7 @@ const T = {
 } as const;
 export const langOf = (v: unknown): Lang => (v === "he" ? "he" : "en");
 const fail = (message: string) => new AIError({ message });
+const errName = (x: unknown) => (x as { _tag?: string; name?: string })?._tag ?? (x as Error)?.name ?? "error";
 
 // ---------- settings ----------
 type Cfg = { provider?: string; model?: string; base?: string; keys?: Record<string, string> };
@@ -131,9 +133,9 @@ export const configureAi = (b: Record<string, unknown>, lang: Lang) =>
 // ---------- HTTP ----------
 /** POST JSON (GET without a body); yields the response's lines. Errors carry the provider's message, never our headers. */
 async function* lines(url: string, headers: Record<string, string>, body: unknown, signal: AbortSignal, lang: Lang, idle = IDLE): AsyncGenerator<string> {
-  const host = new URL(url).hostname;
-  const ac = new AbortController();
-  const stop = () => ac.abort();
+  const host = new URL(url).hostname,
+    ac = new AbortController(),
+    stop = () => ac.abort();
   signal.addEventListener("abort", stop);
   let timer = setTimeout(stop, idle);
   try {
@@ -193,6 +195,7 @@ const argsOf = (s: string): Record<string, unknown> => {
 
 // ---------- providers: provider-neutral messages in, (text, calls) out ----------
 type Call = { id: string; name: string; args: Record<string, unknown> };
+type PendingCall = { id: string; name: string; json: string };
 type Msg = { role: "user" | "assistant"; content: string; calls?: Call[] } | { role: "tool"; id: string; name: string; content: string; error: boolean };
 type AiTool = ReturnType<typeof aiTools>[number];
 type Chat = (
@@ -205,6 +208,9 @@ type Chat = (
   signal: AbortSignal,
   maxTokens?: number,
 ) => Promise<[string, Call[]]>;
+
+const finishCalls = (m: Map<number, PendingCall>, fallbackId = false): Call[] =>
+  [...m.entries()].sort(([a], [b]) => a - b).map(([i, c]) => ({ id: c.id || (fallbackId ? `call${i}` : ""), name: c.name, args: argsOf(c.json) }));
 
 const anthropic: Chat = async (cfg, system, msgs, tools, onText, lang, signal, maxTokens = 4096) => {
   const out: { role: string; content: unknown }[] = [];
@@ -222,10 +228,9 @@ const anthropic: Chat = async (cfg, system, msgs, tools, onText, lang, signal, m
       out.push({ role: "assistant", content: c.length ? c : [{ type: "text", text: "…" }] });
     } else out.push({ role: "user", content: m.content });
   }
-  const body: Record<string, unknown> = { model: cfg.model, max_tokens: maxTokens, system, messages: out, stream: true };
-  if (tools.length) body.tools = tools;
+  const body = { model: cfg.model, max_tokens: maxTokens, system, messages: out, stream: true, ...(tools.length ? { tools } : {}) };
   let text = "";
-  const blocks = new Map<number, { id: string; name: string; json: string }>();
+  const blocks = new Map<number, PendingCall>();
   for await (const ev of sse(lines(`${cfg.base}/messages`, { "x-api-key": cfg.key, "anthropic-version": "2023-06-01" }, body, signal, lang))) {
     if (ev.type === "error") throw fail(ev.error?.message || T[lang].providerError);
     if (ev.type === "content_block_start" && ev.content_block?.type === "tool_use")
@@ -238,28 +243,29 @@ const anthropic: Chat = async (cfg, system, msgs, tools, onText, lang, signal, m
       } else if (d.type === "input_json_delta" && blocks.has(ev.index)) blocks.get(ev.index)!.json += d.partial_json ?? "";
     }
   }
-  return [text, [...blocks.entries()].sort(([a], [b]) => a - b).map(([, b]) => ({ id: b.id, name: b.name, args: argsOf(b.json) }))];
+  return [text, finishCalls(blocks)];
 };
 
 const openai: Chat = async (cfg, system, msgs, tools, onText, lang, signal, maxTokens) => {
   const out: Record<string, unknown>[] = [{ role: "system", content: system }];
   for (const m of msgs) {
     if (m.role === "tool") out.push({ role: "tool", tool_call_id: m.id, content: m.content });
-    else if (m.role === "assistant")
-      out.push({
-        role: "assistant",
-        content: m.content || null,
-        ...(m.calls?.length
-          ? { tool_calls: m.calls.map((x) => ({ id: x.id, type: "function", function: { name: x.name, arguments: JSON.stringify(x.args) } })) }
-          : {}),
-      });
-    else out.push({ role: "user", content: m.content });
+    else if (m.role === "user") out.push({ role: "user", content: m.content });
+    else {
+      const tc = m.calls?.map((x) => ({ id: x.id, type: "function", function: { name: x.name, arguments: JSON.stringify(x.args) } }));
+      out.push({ role: "assistant", content: m.content || null, ...(tc?.length ? { tool_calls: tc } : {}) });
+    }
   }
-  const body: Record<string, unknown> = { model: cfg.model, messages: out, stream: true };
-  if (maxTokens) body.max_completion_tokens = maxTokens;
-  if (tools.length) body.tools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+  const fnTools = tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.input_schema } }));
+  const body = {
+    model: cfg.model,
+    messages: out,
+    stream: true,
+    ...(maxTokens ? { max_completion_tokens: maxTokens } : {}),
+    ...(tools.length ? { tools: fnTools } : {}),
+  };
   let text = "";
-  const calls = new Map<number, { id: string; name: string; json: string }>();
+  const calls = new Map<number, PendingCall>();
   for await (const ev of sse(lines(`${cfg.base}/chat/completions`, cfg.key ? { Authorization: `Bearer ${cfg.key}` } : {}, body, signal, lang))) {
     if (ev.error) throw fail(String(typeof ev.error === "object" ? ev.error.message : ev.error));
     for (const ch of ev.choices ?? []) {
@@ -271,14 +277,11 @@ const openai: Chat = async (cfg, system, msgs, tools, onText, lang, signal, maxT
       for (const tc of d.tool_calls ?? []) {
         const i = tc.index ?? 0;
         const c = calls.get(i) ?? { id: "", name: "", json: "" };
-        calls.set(i, c);
-        c.id = tc.id || c.id;
-        c.name += tc.function?.name ?? "";
-        c.json += tc.function?.arguments ?? "";
+        calls.set(i, Object.assign(c, { id: tc.id || c.id, name: c.name + (tc.function?.name ?? ""), json: c.json + (tc.function?.arguments ?? "") }));
       }
     }
   }
-  return [text, [...calls.entries()].sort(([a], [b]) => a - b).map(([i, c]) => ({ id: c.id || `call${i}`, name: c.name, args: argsOf(c.json) }))];
+  return [text, finishCalls(calls, true)];
 };
 const API = { anthropic, openai };
 
@@ -286,7 +289,7 @@ const API = { anthropic, openai };
 const chat = (cfg: Active, lang: Lang, ...a: [string, Msg[], AiTool[], (t: string) => void, number?]) =>
   Effect.tryPromise({
     try: (signal) => API[cfg.api](cfg, a[0], a[1], a[2], a[3], lang, signal, a[4]),
-    catch: (x) => (x instanceof AIError ? fail(scrub(x.message, cfg)) : fail(T[lang].failed((x as Error)?.name ?? "error"))),
+    catch: (x) => (x instanceof AIError ? fail(scrub(x.message, cfg)) : fail(T[lang].failed(errName(x)))),
   });
 
 /** The saved settings answer "OK" (Settings → AI → Test). */
@@ -308,7 +311,7 @@ export const ollamaModels = (base: unknown, lang: Lang) =>
       for await (const l of lines(`${b}/api/tags`, {}, undefined, signal, lang, 5000)) s += l;
       return { models: ((JSON.parse(s || "{}").models ?? []) as { name: string }[]).map((m) => m.name) };
     },
-    catch: (x) => (x instanceof AIError ? x : fail(T[lang].failed((x as Error)?.name ?? "error"))),
+    catch: (x) => (x instanceof AIError ? x : fail(T[lang].failed(errName(x)))),
   });
 
 // ---------- prompts ----------
@@ -321,7 +324,6 @@ const bizType = (m: Meta, year: number) => {
 };
 const PAGES =
   "home, transactions, invoices, bills, vendors, review, reports, counterparties, rules, accounts, reconciliation, journal, documents, connections, tax, planner, settings";
-const ymd = () => new Date().toLocaleDateString("sv-SE");
 
 export function systemPrompt(e: { id: string; meta: Meta }, year: number, lang: Lang) {
   const m = e.meta,
@@ -329,7 +331,7 @@ export function systemPrompt(e: { id: string; meta: Meta }, year: number, lang: 
     bt = bizType(m, year);
   if (lang === "he")
     return (
-      `אתה העוזר בתוך OpenBooks, אפליקציית הנהלת חשבונות מקומית. היום ${ymd()}.\n` +
+      `אתה העוזר בתוך OpenBooks, אפליקציית הנהלת חשבונות מקומית. היום ${todayIso()}.\n` +
       `העסק הנוכחי: ${name} (מזהה עסק "${e.id}"), סוג ${m.kind}, סוג העסק ב-${year}: ${bt || "לא הוגדר"}, מטבע ${m.currency}. שנת המס שנבחרה: ${year}.\n` +
       "השתמש בכלים כדי לבדוק מספרים; לעולם אל תנחש או תמציא סכומים. כלים שכותבים מבקשים מהמשתמש אישור קודם; אמור מה תשנה לפני שאתה קורא לאחד מהם.\n" +
       "היה תמציתי. ענה בשפת המשתמש (עברית או אנגלית). ממשק האפליקציה בעברית: ענה בעברית אלא אם המשתמש כותב בשפה אחרת. " +
@@ -339,7 +341,7 @@ export function systemPrompt(e: { id: string; meta: Meta }, year: number, lang: 
       "זו עזרה בהנהלת חשבונות, לא ייעוץ מס או ייעוץ משפטי: אמור זאת כשאתה נותן נתוני מס, והצע לפנות לאיש מקצוע בהחלטות על הגשת דוחות."
     );
   return (
-    `You are the assistant inside OpenBooks, a local bookkeeping app. Today is ${ymd()}.\n` +
+    `You are the assistant inside OpenBooks, a local bookkeeping app. Today is ${todayIso()}.\n` +
     `Current business: ${name} (entity id "${e.id}"), kind ${m.kind}, business type in ${year}: ${bt || "not set"}, currency ${m.currency}. Selected tax year: ${year}.\n` +
     "Use the tools to look up numbers; never guess or invent amounts. Tools that write ask the user to approve first; say what you will change before calling one.\n" +
     "Be concise. Answer in the user's language (Hebrew or English). The app's interface is in English: use English unless the user writes in another language. " +
@@ -352,14 +354,15 @@ export function systemPrompt(e: { id: string; meta: Meta }, year: number, lang: 
 
 /** One line for the Approve/Deny card, in the app's language. */
 export function describe(name: string, a: Record<string, unknown>, lang: Lang): string {
-  const n = (k: string) => (Array.isArray(a[k]) ? (a[k] as unknown[]).length : 0);
+  const n = (k: string) => (Array.isArray(a[k]) ? a[k].length : 0);
   const v = (k: string) => (typeof a[k] === "string" || typeof a[k] === "number" ? String(a[k]) : "");
   const he = lang === "he";
+  const rule = v("rule");
   switch (name) {
     case "classify":
       return he
-        ? `לסווג ${n("ids")} תנועות כ-${v("category")}` + (v("rule") ? `, ולהוסיף את הכלל "${v("rule")}"` : "")
-        : `Set ${v("category")} on ${n("ids")} transaction(s)` + (v("rule") ? `, and add the rule "${v("rule")}"` : "");
+        ? `לסווג ${n("ids")} תנועות כ-${v("category")}` + (rule ? `, ולהוסיף את הכלל "${rule}"` : "")
+        : `Set ${v("category")} on ${n("ids")} transaction(s)` + (rule ? `, and add the rule "${rule}"` : "");
     case "set_rules":
       return he ? `להחליף את כל כללי הסיווג ב-${n("rules")} כללים` : `Replace all categorization rules with ${n("rules")} rule(s)`;
     case "add_journal_entry":
@@ -391,18 +394,18 @@ export const pendingCount = () => PENDING.size;
 const askUser = (emit: (ev: AiEvent) => void, name: string, args: Record<string, unknown>, lang: Lang) =>
   Effect.callback<boolean>((resume) => {
     const id = crypto.randomUUID().replaceAll("-", "");
-    const done = (ok: boolean) => {
+    const cleanup = () => {
       clearTimeout(t);
       PENDING.delete(id);
+    };
+    const done = (ok: boolean) => {
+      cleanup();
       resume(Effect.succeed(ok));
     };
     const t = setTimeout(() => done(false), CONFIRM_WAIT);
     PENDING.set(id, done);
     emit({ type: "confirm", id, name, summary: describe(name, args, lang), args });
-    return Effect.sync(() => {
-      clearTimeout(t);
-      PENDING.delete(id);
-    });
+    return Effect.sync(cleanup);
   });
 
 export type AiEvent =
@@ -428,8 +431,7 @@ export const ask = (body: Record<string, unknown>, emit: (ev: AiEvent) => void) 
     const found = yield* Effect.exit(entityOf({}, { entity: typeof body.entity === "string" && body.entity ? body.entity : "-" }));
     if (Exit.isFailure(found)) return emit({ type: "error", error: t.unknownEntity });
     const e = found.value;
-    const history = Array.isArray(body.messages) ? body.messages.slice(-30) : [];
-    const msgs: Msg[] = history.flatMap((m: { role?: unknown; content?: unknown }) =>
+    const msgs: Msg[] = (Array.isArray(body.messages) ? body.messages.slice(-30) : []).flatMap((m: { role?: unknown; content?: unknown }) =>
       m && (m.role === "user" || m.role === "assistant") && m.content
         ? [{ role: m.role, content: (typeof m.content === "string" ? m.content : JSON.stringify(m.content)).slice(0, 20000) }]
         : [],
@@ -454,7 +456,7 @@ export const ask = (body: Record<string, unknown>, emit: (ev: AiEvent) => void) 
           if (Exit.isSuccess(x)) res = x.value;
           else {
             const f = Cause.squash(x.cause) as { _tag?: string; message?: string; name?: string };
-            err = f?._tag === "ToolError" ? f.message : `${c.name} failed (${f?._tag ?? f?.name ?? "error"})`; // never the message of unknown errors
+            err = f?._tag === "ToolError" ? f.message : `${c.name} failed (${errName(f)})`; // never the message of unknown errors
           }
         }
         const r = (res ?? {}) as { transactions?: { id?: string }[]; transaction?: { id?: string } };
@@ -473,6 +475,6 @@ export const ask = (body: Record<string, unknown>, emit: (ev: AiEvent) => void) 
     Effect.catchCause((c) =>
       Cause.hasInterruptsOnly(c)
         ? Effect.failCause(c)
-        : Effect.sync(() => emit({ type: "error", error: T[langOf(body.lang)].failed((Cause.squash(c) as Error)?.name ?? "error") })),
+        : Effect.sync(() => emit({ type: "error", error: T[langOf(body.lang)].failed(errName(Cause.squash(c))) })),
     ),
   ) as Effect.Effect<void, never, Needs>;

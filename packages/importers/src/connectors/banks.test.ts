@@ -289,19 +289,69 @@ describe("Wise", () => {
     // Transfer lookup called only ONCE for the principal row, NEVER for the FLAT fee row
     expect(calls.filter((c) => c.url.pathname === "/v1/transfers/88")).toHaveLength(1);
 
-    const { rows } = rowsOf("wise-sync.json");
+    const { rows, checks } = rowsOf("wise-sync.json");
+    // Sibling `type=FLAT` fee row (-4.5 for TRANSFER-88) is folded into parent `link.fee` AND retained as an unlinked fee row
+    // so bank fees stay on P&L and the account balance reconciles cleanly (-1000 + -4.5 + -200 = -1204.5).
     expect(rows.map((r) => [r.amount, r.desc, r.link ?? null])).toEqual([
       [
         -1000,
         "Sent money to One Zero",
-        { to: { amount: 3720, currency: "ILS" }, ref: "Wise FLAT wire", party: "One Zero", fee: 4.5, eta: "2026-10-08", transferId: "TRANSFER-88" },
+        {
+          to: { amount: 3720, currency: "ILS" },
+          ref: "Wise FLAT wire",
+          party: "One Zero",
+          fee: 4.5,
+          eta: "2026-10-08",
+          transferId: "TRANSFER-88",
+          descriptor: "WISE",
+        },
       ],
       [-4.5, "Wise Charges for: TRANSFER-88", null],
       [-200, "Converted 200 EUR to 216 USD", { to: { amount: 216, currency: "USD" } }],
     ]);
+    const eurCheck = checks.find((c) => c.total === -1204.5);
+    expect(eurCheck).toBeDefined();
+    expect(eurCheck!.parsed).toBe(-1204.5);
+    expect(eurCheck!.balance).toBe(true);
+    expect(inbox("wise-sync.json").accounts[0].txns[0].exchangeRate).toBe(3.72);
+    expect(inbox("wise-sync.json").accounts[0].txns[2].exchangeRate).toBe(1.08);
     expect(rows[0]!.memo).toContain("fx=1000_EUR->3720_ILS");
     expect(rows[0]!.memo).toContain("rate=3.72");
     expect(rows[2]!.memo).toContain("rate=1.08");
+  });
+
+  it("ignores isolated 404 delivery estimates, preserves standalone un-folded fee rows, and trips breaker after 3 consecutive 5xx errors", async () => {
+    const s = memStore();
+    const seen: Record<string, number> = {};
+    const calls = fakeFetch((c) => {
+      if (c.url.pathname === "/v1/transfers/101") return { targetValue: 100, targetCurrency: "ILS", details: { reference: "R1" } };
+      if (c.url.pathname === "/v1/delivery-estimates/101") return 404; // isolated 404 must NOT stop later estimates
+      if (c.url.pathname === "/v1/transfers/102") return { targetValue: 200, targetCurrency: "ILS", details: { reference: "R2" } };
+      if (c.url.pathname === "/v1/delivery-estimates/102") return { estimatedDeliveryDate: "2026-10-09T00:00:00Z" };
+      if (/^\/v1\/transfers\/(201|202|203|204)$/.test(c.url.pathname)) return 500;
+      return route((c2) => {
+        if (seen[c2.url.pathname] || !c2.url.pathname.includes("/balance-statements/1/")) return stmt([], 0);
+        seen[c2.url.pathname] = 1;
+        return stmt(
+          [
+            tx("TRANSFER-101", -10, "Sent money to A"),
+            tx("TRANSFER-102", -20, "Sent money to B"),
+            tx("TRANSFER-201", -1, "Sent money to C"),
+            tx("TRANSFER-202", -2, "Sent money to D"),
+            tx("TRANSFER-203", -3, "Sent money to E"),
+            tx("TRANSFER-204", -4, "Sent money to F"),
+            { ...tx("FEE-ORPHAN", -1.5, "Monthly Fee", "DEBIT"), details: { type: "FEE", description: "Monthly Fee" } },
+          ],
+          -41.5,
+        );
+      })(c);
+    });
+    expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-breaker" } }), s.layer)).toEqual({});
+    expect(calls.filter((c) => c.url.pathname === "/v1/delivery-estimates/102")).toHaveLength(1);
+    expect(calls.filter((c) => c.url.pathname === "/v1/transfers/204")).toHaveLength(0); // tripped after 3 consecutive 5xx (201, 202, 203)
+    const { rows } = rowsOf("wise-sync.json");
+    expect(rows.find((r) => r.desc === "Sent money to B")?.link?.eta).toBe("2026-10-09");
+    expect(rows.find((r) => r.desc === "Monthly Fee")?.amount).toBe(-1.5); // un-folded standalone fee preserved
   });
 
   it("a refused token is rejected before anything is saved", async () => {

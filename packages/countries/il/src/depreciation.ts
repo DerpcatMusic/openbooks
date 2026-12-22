@@ -5,6 +5,8 @@
 // ponytail: the month of purchase stands for the month of first use and counts as a full month; immediate expensing of low-value items and
 // accelerated rates are not applied (the rule marks them unverified). The asset class is guessed from the description unless the user sets it.
 
+import { round2 as r2 } from "@openbooks/core";
+
 export type AssetClass = "computersPersonal" | "computersOther" | "electronicEquipment" | "furnitureGeneral" | "privateCar";
 export const ASSET_CLASSES: readonly AssetClass[] = ["computersPersonal", "computersOther", "electronicEquipment", "furnitureGeneral", "privateCar"];
 
@@ -47,7 +49,6 @@ export interface DepRow {
   accumulated: number;
   remaining: number;
 }
-const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /** Depreciation of every asset bought on or before the end of `year`, for that year. */
 export function depreciation(

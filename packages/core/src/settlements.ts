@@ -3,8 +3,7 @@
 // tied to the matching bank deposit without double-counting revenue. Re-importing the same settlement is idempotent.
 import type { SplitLine, SplitsDoc } from "@openbooks/schema";
 import { cleanSplit, remaining, splitProblem } from "./splits.ts";
-
-const r2 = (n: number) => Math.round(n * 100) / 100;
+import { round2 as r2 } from "./py.ts";
 
 export interface SettlementAccounts {
   /** Gross income ledger account (e.g. "revenue:music-royalties" or "revenue:plugin-sales"). */

@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import { buildZeroCpaAuditBundle, readStoredZipEntries } from "./bundle.ts";
@@ -117,6 +120,7 @@ describe("Zero-CPA Deterministic Cryptographic Audit Bundle, Endpoint & MCP Tool
     const entries = readStoredZipEntries(run1.zip);
     expect(entries.has("MANIFEST.sha256.json")).toBe(true);
     expect(entries.has("01-portal-playbooks/form-1301-full-online-playbook.json")).toBe(true);
+    expect(entries.has("01-portal-playbooks/form-150-online-wizard-schema.json")).toBe(false);
     expect(entries.has("01-portal-playbooks/עדכון סכמה טופס 150.json")).toBe(true);
     expect(entries.has("01-portal-playbooks/btl-form-672-quarterly-schedule.json")).toBe(true);
     expect(entries.has("01-portal-playbooks/ita-year-round-self-service.json")).toBe(true);
@@ -154,6 +158,78 @@ describe("Zero-CPA Deterministic Cryptographic Audit Bundle, Endpoint & MCP Tool
       expect(actualBytes, `Missing ${mf.path}`).toBeDefined();
       expect(actualBytes!.byteLength).toBe(mf.bytes);
       expect(sha256(actualBytes!)).toBe(mf.sha256);
+    }
+  });
+
+  test("excludes non-completed/7004 receipts from irs5472FaxSha256 and bundles proofs/attachments with MANIFEST hashes", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "ob-bundle-att-"));
+    try {
+      const usDir = join(tmp, "us");
+      mkdirSync(join(usDir, "proofs", "2026"), { recursive: true });
+      mkdirSync(join(usDir, "attachments", "tx-1"), { recursive: true });
+      writeFileSync(join(usDir, "proofs", "2026", "stmt.pdf"), "%PDF-stmt");
+      writeFileSync(join(usDir, "attachments", "tx-1", "receipt.pdf"), "%PDF-rec");
+      const res = buildZeroCpaAuditBundle({
+        taxYear: 2026,
+        primaryEntityId: "us",
+        generatedAt: "2027-01-15T12:00:00.000Z",
+        usEntity: {
+          id: "us",
+          name: "Dolmen Gate Media LLC",
+          country: "us",
+          businessType: "llc-disregarded",
+          currency: "USD",
+          dir: usDir,
+          txns: [],
+          filingReceipts: [
+            {
+              id: "r1",
+              entity: "us",
+              year: 2026,
+              form: "7004",
+              provider: "dry-run",
+              providerFaxId: "fx-7004",
+              recipient: "+18558877737",
+              pdfSha256: "bad-7004-sha",
+              pageCount: 1,
+              status: "completed",
+              remoteCsid: null,
+              queuedAt: "2027-01-01T00:00:00Z",
+              completedAt: "2027-01-01T00:01:00Z",
+              rawReceipt: {},
+            },
+            {
+              id: "r2",
+              entity: "us",
+              year: 2026,
+              form: "5472+1120",
+              provider: "dry-run",
+              providerFaxId: "fx-5472",
+              recipient: "+18558877737",
+              pdfSha256: "failed-5472-sha",
+              pageCount: 2,
+              status: "failed",
+              remoteCsid: null,
+              queuedAt: "2027-01-02T00:00:00Z",
+              completedAt: null,
+              rawReceipt: {},
+            },
+          ],
+        },
+      });
+      const entries = readStoredZipEntries(res.zip);
+      const dossier = JSON.parse(new TextDecoder().decode(entries.get("04-third-party-income-proofs/zero-cpa-income-and-aml-dossier.json")!));
+      expect(dossier.usLlc?.irs5472FaxSha256 ?? null).toBeNull();
+      const idx = JSON.parse(new TextDecoder().decode(entries.get("02-us-6038a3-safe-harbor/00-sec6038a-safe-harbor-index.json")!));
+      expect(idx.filingReceipts.form5472Completed).toBe(false);
+      expect(idx.filingReceipts.form5472FaxSha256).toBeNull();
+      expect(entries.has("02-us-6038a3-safe-harbor/proofs/us/stmt.pdf")).toBe(true);
+      expect(entries.has("02-us-6038a3-safe-harbor/attachments/us/tx-1/receipt.pdf")).toBe(true);
+      const manifest = JSON.parse(new TextDecoder().decode(entries.get("MANIFEST.sha256.json")!));
+      const attEntry = manifest.files.find((f: J) => f.path === "02-us-6038a3-safe-harbor/attachments/us/tx-1/receipt.pdf");
+      expect(attEntry?.sha256).toBe(sha256(entries.get(attEntry.path)!));
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
   });
 

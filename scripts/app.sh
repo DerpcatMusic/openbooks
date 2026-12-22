@@ -61,7 +61,7 @@ fi
 # 2. rebuild when the commit changed since the last build
 rev=$(git rev-parse HEAD)
 if [[ $rev != "$(cat "$state/built" 2>/dev/null)" || ! -f apps/web/build/index.html ]]; then
-  bun install --silent
+  PUPPETEER_SKIP_DOWNLOAD=1 bun install --silent
   (cd apps/web && bunx vp build) >"$state/build.log" 2>&1 || { echo "openbooks: build failed, see $state/build.log" >&2; exit 1; }
   echo "$rev" >"$state/built"
 fi

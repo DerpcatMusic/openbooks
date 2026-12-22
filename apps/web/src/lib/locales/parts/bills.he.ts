@@ -50,7 +50,6 @@ export default {
   "bills.match.payer": "ספק",
   "bills.paidOn": "תאריך התשלום",
   "bills.paidOther": "שולם מחוץ לספרים",
-  "bills.paidFrom": "שולם ב־{date} · {who}",
   "bills.paidOutside": "שולם ב־{date}, לא מתנועת בנק",
   "bills.openTxn": "פתיחת התנועה",
   "bills.cancel": "ביטול החשבון",

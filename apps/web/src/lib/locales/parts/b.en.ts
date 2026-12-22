@@ -44,7 +44,6 @@ export default {
   "invoices.createInvoice": "Create invoice",
   "invoices.createReceipt": "Create receipt",
   "invoices.printPdf": "Print / PDF",
-  "invoices.forBill": "for חשבון עסקה {ref}",
   "invoices.noVat": "פטור ממע״מ (no VAT)",
   "invoices.document": "Document",
   "invoices.billHint": "A payment demand. Not a receipt and not a tax invoice.",
@@ -54,7 +53,6 @@ export default {
   "invoices.address": "Address",
   "invoices.addressId": "Address / ID",
   "invoices.qty": "Qty",
-  "invoices.quantity": "Quantity",
   "invoices.unitPrice": "Unit price",
   "invoices.removeLine": "Remove line",
   "invoices.addLine": "Add line",
@@ -83,9 +81,6 @@ export default {
   "invoices.issue.receipt": "Issue receipt",
   "invoices.saveDraft": "Save draft",
   "invoices.draftSaved": "Draft saved",
-  "invoices.saveNotes": "Save notes",
-  "invoices.saved": "Saved",
-  "invoices.lockedHint": "Issued documents keep their number and lines.",
 
   // ---- printed document: screen-only toolbar ----
   "invoiceDoc.print": "Print / Save as PDF",

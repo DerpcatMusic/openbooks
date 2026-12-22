@@ -140,13 +140,15 @@ test("combined /api/flow merges multi-entity inflows/outflows at daily BoI FX ra
   expect(flow.totals.in).toBeGreaterThanOrEqual(7400);
   expect(flow.totals.byEntity).toHaveLength(2);
   expect(flow.monthly.length).toBeGreaterThan(0);
-  // the confirmed owner transfer shows up as a journey, not as income or spending
-  expect(flow.transfers.journeys.length).toBeGreaterThan(0);
+  // the confirmed owner transfer shows up as a single deduplicated journey (not doubled across both entities' docs)
+  expect(flow.transfers.journeys).toHaveLength(1);
+  expect(flow.transfers.moved).toBeCloseTo(3700, 1);
+  expect(flow.transfers.fees).toBeCloseTo(60, 1);
   expect(flow.transfers.journeys.every((j: J) => j.legs.length > 0 && j.sent > 0)).toBe(true);
   expect(flow.monthly.reduce((a: number, m: J) => a + m.moved, 0)).toBeCloseTo(flow.transfers.moved, 1);
   // any move that cost something is booked as a fee and counted as money out
   const fees = flow.txns.filter((t: J) => t.id.startsWith("fee~")).reduce((a: number, t: J) => a - t.amount, 0);
-  expect(fees).toBeCloseTo(flow.transfers.fees, 1);
+  expect(fees).toBeCloseTo(60, 1);
 });
 
 test("/api/laws returns cataloged official government law sources", async () => {
@@ -154,4 +156,54 @@ test("/api/laws returns cataloged official government law sources", async () => 
   expect(laws.summary.primary).toBeGreaterThan(0);
   expect(laws.sources.length).toBe(laws.summary.primary);
   expect(laws.sources.every((src: J) => src.primary === true)).toBe(true);
+});
+
+test("combined /api/flow keeps uncategorized same-entity Mercury Credit autopay out of journeys and out of totals", async () => {
+  const cardHome = mkdtempSync(join(tmpdir(), "openbooks-card-autopay-"));
+  let cardServer: Running | undefined;
+  try {
+    mkdirSync(join(cardHome, "llc", "inbox"), { recursive: true });
+    writeFileSync(join(cardHome, "llc", "entity.json"), JSON.stringify({ name: "LLC", kind: "us-llc", currency: "USD" }));
+    writeFileSync(
+      join(cardHome, "llc", "inbox", "mercury.json"),
+      JSON.stringify({
+        accounts: [
+          { id: "chk", name: "Mercury Checking", currentBalance: 5000 },
+          { id: "crd", name: "Mercury Credit", currentBalance: 0, kind: "credit" },
+        ],
+        transactions: [
+          // Real spending on the credit card
+          { id: "c1", accountId: "crd", amount: -120, postedAt: "2026-04-02T12:00:00Z", status: "sent", counterpartyName: "Fastmail", kind: "other" },
+          // Uncategorized same-entity autopay pair 5 days apart (beyond ledger autoPairs' 4-day window, within detectMergedTransfers' 7-day window; both stay category: "ask")
+          {
+            id: "p-out",
+            accountId: "chk",
+            amount: -500,
+            postedAt: "2026-04-10T12:00:00Z",
+            status: "sent",
+            counterpartyName: "Statement Settlement",
+            kind: "other",
+          },
+          { id: "p-in", accountId: "crd", amount: 500, postedAt: "2026-04-15T12:00:00Z", status: "sent", counterpartyName: "Monthly Balance", kind: "other" },
+        ],
+      }),
+    );
+    cardServer = await startTs(cardHome, { OPENBOOKS_BOI_API: `http://127.0.0.1:${(boi.address() as { port: number }).port}/EXR` });
+    const state = (await http(cardServer.port, "GET", "/api/state?e=llc")).json() as J;
+    const pOut = state.txns.find((t: J) => t.id.includes("p-out") || t.amount === -500);
+    const pIn = state.txns.find((t: J) => t.id.includes("p-in") || t.amount === 500);
+    expect(pOut?.category).toBe("ask");
+    expect(pIn?.category).toBe("ask");
+
+    const flow = (await http(cardServer.port, "GET", "/api/flow?currency=USD&from=2026-04-01&to=2026-04-30")).json() as J;
+    expect(flow.transfers.journeys).toEqual([]);
+    expect(flow.transfers.moved).toBe(0);
+    expect(flow.transfers.pending).toBe(0);
+    expect(flow.txns.some((t: J) => Math.abs(t.amount) === 500)).toBe(false);
+    expect(flow.totals.in).toBe(0);
+    expect(flow.totals.out).toBe(120);
+  } finally {
+    cardServer?.stop();
+    rmSync(cardHome, { recursive: true, force: true });
+  }
 });

@@ -4,7 +4,6 @@
 export default {
   // ---- /home Active Compliance Cockpit & Spendable Cash Ring-Fence ----
   "cockpit.title": "Spendable cash & compliance radar",
-  "cockpit.sub": "Ring-fences unpaid taxes, Bituach Leumi, mandatory pension, VAT and state fees from free cash.",
   "cockpit.totalCash": "Total cash",
   "cockpit.taxReserve": "Tax & statutory reserve",
   "cockpit.spendableCash": "Spendable after-tax cash",
@@ -26,8 +25,6 @@ export default {
   "cockpit.status.all": "All",
   "cockpit.status.blocked": "Blocked",
   "cockpit.status.must_do": "Must do",
-  "cockpit.status.done": "Done",
-  "cockpit.fixNow": "Open",
 
   // Osek Patur ₪122,833 gauge
   "cockpit.patur.breachTitle": "Osek Patur ceiling breached ({pct}%)",
@@ -46,8 +43,6 @@ export default {
   "cockpit.cb.unresolvedDetail": "Choose transparent look-through (§204 FTC) vs opaque company treatment and attach Form 150.",
   "cockpit.cb.form150Title": "Attach Form 150 for {y} foreign LLC holding",
   "cockpit.cb.form150Detail": "Mandatory annual declaration of foreign entity holdings alongside Form 1301.",
-  "cockpit.cb.okTitle": "Cross-border Circular 5/2004 & Form 150 aligned",
-  "cockpit.cb.okDetail": "Israeli classification set and Form 150 marked filed.",
 
   // Bituach Leumi 15% drift & Dec 31 Pension/KH
   "cockpit.btl.offTitle": "Bituach Leumi advances turned off",
@@ -62,10 +57,6 @@ export default {
 
   "cockpit.pension.dueTitle": "Dec 31 mandatory pension deposit ({days}d left)",
   "cockpit.pension.dueDetail": "₪{pension} mandatory pension still unfunded (plus ₪{kh} Keren Hishtalmut tax-shelter room).",
-  "cockpit.pension.khTitle": "Year-end Keren Hishtalmut window ({days}d left)",
-  "cockpit.pension.khDetail": "₪{kh} deductible §17(5א) Keren Hishtalmut headroom open until Dec 31.",
-  "cockpit.pension.okTitle": "Mandatory self-employed pension funded",
-  "cockpit.pension.okDetail": "Statutory pension requirement covered for the year.",
 
   // US Form 5472 + Pro-Forma 1120 & State standing
   "cockpit.us5472.doneTitle": "Form 5472 + Pro-Forma 1120 filed ({y})",
@@ -75,15 +66,12 @@ export default {
   "cockpit.us5472.readyTitle": "Fax Form 5472 + Pro-Forma 1120 for {y}",
   "cockpit.us5472.readyDetail": "Due {due} ($25,000 penalty under IRC §6038A). Fax packet to IRS Ogden at {fax} and keep confirmation.",
 
-  "cockpit.wy.doneTitle": "Wyoming Annual Report filed ({y})",
-  "cockpit.wy.doneDetail": "Good standing maintained (${fee} license tax).",
   "cockpit.wy.missingDateTitle": "Set Wyoming LLC formation date",
   "cockpit.wy.missingDateDetail": "Annual report (${fee} min) is due the 1st day of the formation anniversary month.",
   "cockpit.wy.overdueTitle": "Wyoming Annual Report past due ({due})",
   "cockpit.wy.dueTitle": "Wyoming Annual Report due {due}",
   "cockpit.wy.dueDetail": "${fee} minimum license fee due on the 1st day of formation anniversary month ({due}) at wyobiz.wyo.gov.",
 
-  "cockpit.de.doneTitle": "Delaware Annual Tax filed ({y})",
   "cockpit.de.dueTitle": "Delaware LLC Annual Tax due {due}",
   "cockpit.de.detail": "${fee} flat annual tax due {due}.",
   "cockpit.state.missingTitle": "Set US state of formation",
@@ -92,14 +80,10 @@ export default {
   // Bookkeeping hygiene
   "cockpit.hygiene.unreviewedTitle": "{n} uncategorized transactions",
   "cockpit.hygiene.unreviewedDetail": "Assign ledger accounts so P&L and tax reserves stay exact.",
-  "cockpit.hygiene.reviewedOkTitle": "Review queue clear",
-  "cockpit.hygiene.reviewedOkDetail": "Every imported bank row is categorized.",
   "cockpit.hygiene.transfersTitle": "{n} unlinked cross-entity transfers",
   "cockpit.hygiene.transfersDetail": "Confirm LLC ↔ personal transfers so internal moves never inflate income.",
   "cockpit.hygiene.receiptsTitle": "{n} business items missing receipts/docs",
   "cockpit.hygiene.receiptsDetail": "Attach vendor invoices or issue receipts for audit readiness.",
-  "cockpit.hygiene.receiptsOkTitle": "Receipts & vouchers matched",
-  "cockpit.hygiene.receiptsOkDetail": "No unmatched business vouchers detected.",
 
   // ---- /reports: Pro-Forma & ROI + Form 1219 Net-Worth Bridge ----
   "reports.tab.proforma": "Pro-Forma & ROI",
@@ -147,7 +131,6 @@ export default {
 
   "pf.ue.title": "Unit Economics & Capital Return Calculator",
   "pf.ue.sub": "First-principles LTV, CAC payback, break-even revenue, ROI, ROIC, NPV and annualized IRR.",
-  "pf.ue.in.mrr": "Current MRR",
   "pf.ue.in.arpu": "ARPU / license price",
   "pf.ue.in.varCost": "Extra variable cost (%)",
   "pf.ue.in.cac": "CAC per customer",
@@ -236,183 +219,14 @@ export default {
     "B2B tax invoice exceeds ₪5,000 before VAT (post-2026-06-01): enter a 9-digit SHAAM allocation number (מספר הקצאה) before issuing.",
 
   // ---- Surface 1: Cross-Rail Payout Provenance Explorer (/provenance) ----
-  "nav.provenance": "Payout Provenance",
-  "prov.openBtn": "Payout provenance",
-  "prov.title": "Cross-Rail Payout Provenance Explorer",
-  "prov.sub": "End-to-end lineage from customer order or royalty statement → payout batch → Mercury ••3295 → Wise / IBKR FX → Israeli bank MASAV.",
-  "prov.mode.live": "Live books",
-  "prov.mode.blueprints": "Reference rail blueprints",
-  "prov.kpi.retention": "Weighted net retention",
-  "prov.kpi.gross": "Gross origin volume",
-  "prov.kpi.landed": "Net landed in ₪",
-  "prov.kpi.leakage": "Total fee + FX drag",
-  "prov.kpi.tiers": "Tier 3: {t3} · Tier 2: {t2} · Tier 1: {t1}",
-
-  "prov.tier.3": "Tier 3 · Cryptographic / 15-Digit ACH Trace / UETR / Payout FK",
-  "prov.tier.2": "Tier 2 · Injected Reference (OB-… / P… / POLAR Descriptor)",
-  "prov.tier.1": "Tier 1 · Fee-Adjusted Window (Tipalti -$5.32 / MASAV Exact Agorot)",
-  "prov.tierShort.3": "Tier 3 · Trace / FK",
-  "prov.tierShort.2": "Tier 2 · Ref Token",
-  "prov.tierShort.1": "Tier 1 · Fee Window",
-
-  "prov.stage.origin": "1. Order / Royalty",
-  "prov.stage.payout_batch": "2. Payout Batch",
-  "prov.stage.us_bank": "3. US Bank (Mercury)",
-  "prov.stage.fx_bridge": "4. FX Bridge (Wise/IBKR)",
-  "prov.stage.il_bank": "5. Israeli Bank (MASAV)",
-
-  "prov.token.title": "1-Click Reference Token Generator (Tier 2/3 Auto-Match)",
-  "prov.token.sub": "Paste this 16-char token into Mercury external memo and Wise payment reference so every USD → ILS draw links deterministically.",
-  "prov.token.copy": "Copy {token}",
-  "prov.token.copied": "Copied reference token {token}",
-  "prov.token.wiseHint": "Also matches Wise P… / TRANSFER-… IDs and 15-digit NACHA trace numbers automatically.",
-
-  "prov.waterfall.title": "Per-Hop Fee & FX Spread Waterfall (₪10,000 Standardized Customer Charge)",
-  "prov.waterfall.sub": "Compares Polar USD (94%+ retention) and domestic Grow/SUMIT (98.8%) against the US-Stripe ILS B2C double-FX trap (~9.8% drag).",
-  "prov.col.rail": "Rail & settlement path",
-  "prov.col.procFee": "Processor / WHT",
-  "prov.col.fxSpread": "FX spread",
-  "prov.col.wireFixed": "Wire / payout",
-  "prov.col.netIls": "Landed (₪10k)",
-  "prov.col.retention": "Retained",
-  "prov.bench.growIl": "Domestic IL Clearing (Grow / SUMIT ₪)",
-  "prov.bench.polarUsd": "Polar.sh MoR (USD → Mercury → Wise/IBKR → IL)",
-  "prov.bench.stripeUsd": "Stripe USD (Foreign cards → Mercury → Wise → IL)",
-  "prov.bench.royalty": "ASCAP / Too Lost (§862 split → Tipalti -$5.32 → IL)",
-  "prov.bench.stripeDoubleFx": "US Stripe ILS B2C Double-FX Trap (₪ → $ → ₪)",
-  "prov.verdict.optimal": "Optimal",
-  "prov.verdict.good": "Solid",
-  "prov.verdict.leak_alert": "9.8% Double-FX Leak",
-
-  "prov.chains.title": "Traced Payout Lineage Chains",
-  "prov.chains.blueprintNote": "Showing canonical multi-rail blueprints — import or sync Mercury + Wise + Israeli bank statements to trace live payouts.",
-  "prov.chains.fee": "Fee: −{fee}",
-  "prov.chains.spread": "FX spread: −{spread}",
-  "prov.chains.retained": "{pct}% retained ({drag}% drag)",
-  "prov.chains.upgradeTier": "Copy {token} for next transfer → Tier 2/3",
 
   // ---- Surface 2: "Money Sauce" Opportunity & Pre-Tax Simulator (/taxximizer & /home) ----
-  "sauce.home.title": "Money Left on the Table — Top 3 High-Gain Plays",
-  "sauce.home.sub": " Ranked unexecuted legal tax, VAT, treasury & payment-rail plays for your structure.",
-  "sauce.home.all": "All plays & simulator →",
-  "sauce.markDone": "Mark done",
-  "sauce.undoDone": "Undo",
-  "sauce.gainYr": "+₪{ils}/yr",
-  "sauce.gainUsdYr": "(~+${usd}/yr)",
-
-  "sauce.title": "Money Left on the Table (+₪ / +$ / yr)",
-  "sauce.sub": "Concrete pre-tax lifestyle deductions, IDF 36-month wrapper sequencing, US LLC treasury/FX arbitrage, and non-dilutive R&D grants.",
-  "sauce.totalOpen": "Open annual upside",
-  "sauce.tab.plays": "Arbitrage & Grant Plays ({n})",
-  "sauce.tab.studio": "Home Studio & Hardware Sim",
-  "sauce.tab.idf": "36m IDF Shield & Wrappers",
 
   // Studio simulator
-  "sauce.studio.title": "Home Studio & Hardware Pre-Tax Calculator",
-  "sauce.studio.sub":
-    "Models 25%–33.3% apartment studio share, 33% Mac/PC/GPU & 15% audio depreciation, mobile >₪230/mo marginal rule, and $214/$171 overseas per-diem.",
-  "sauce.studio.rooms": "Apartment rooms",
-  "sauce.studio.share": "Recognized studio share ({pct}%)",
-  "sauce.studio.arnona": "Arnona (₪/mo, 0% VAT)",
-  "sauce.studio.elec": "Electricity (₪/mo)",
-  "sauce.studio.water": "Water (₪/mo)",
-  "sauce.studio.vaad": "Vaad Bait (₪/mo, 0% VAT)",
-  "sauce.studio.fiber": "Fiber internet (₪/mo)",
-  "sauce.studio.comp": "Computer / Mac / GPU CapEx (₪/yr · 33% dep.)",
-  "sauce.studio.audio": "Audio / studio gear CapEx (₪/yr · 15% dep.)",
-  "sauce.studio.mobile": "Mobile plan (₪/mo · 100% marginal >₪230)",
-  "sauce.studio.days": "Overseas conference days / yr",
-  "sauce.studio.hotelToggle": "Claim separate hotel receipts ($171/d instead of $214/d hotel-waiver)",
-  "sauce.studio.rate": "Marginal IT + BTL rate (%)",
-  "sauce.studio.out.ded": "Annual recognized deduction",
-  "sauce.studio.out.taxSaved": "Income tax + BTL saved",
-  "sauce.studio.out.vatBack": "18% input VAT refunded",
-  "sauce.studio.out.totalGain": "Total annual cash gain",
-  "sauce.studio.bd.utils": "Utilities ({pct}% share)",
-  "sauce.studio.bd.comp": "33% Computer/GPU dep.",
-  "sauce.studio.bd.audio": "15% Audio gear dep.",
-  "sauce.studio.bd.mobile": "Mobile (>₪230/mo rule)",
-  "sauce.studio.bd.perDiem": "Overseas per-diem (${rate}/d)",
-  "sauce.guard.rentTitle": "BLOCKED: Residential Rent Deduction (35% Withholding Trap)",
-  "sauce.guard.rentDetail":
-    "Never deduct residential apartment rent without a commercial lease & landlord ITA withholding exemption — ITO §164 imposes a 35% withholding tax liability on you and voids the landlord's residential tax exemption.",
-  "sauce.guard.shevachTitle": "BLOCKED: Building Structure Depreciation (Mas Shevach Trap)",
-  "sauce.guard.shevachDetail":
-    "Never claim 2%–4% structural building depreciation on an owned apartment — doing so forfeits the Land Appreciation Tax (מס שבח) residential capital-gains exemption on sale.",
 
   // IDF 36m Shield & Wrapper Optimizer
-  "sauce.idf.title": "36-Month IDF Soldier Shield (₪112,191 0% IT) & Wrapper Optimizer",
-  "sauce.idf.sub": "5.25 credit points (2.25 base + 3.00 §39A combat/36m service) wipe out 100% of Income Tax up to ₪112,191/yr through {exp}.",
-  "sauce.idf.profit": "Modeled taxable profit (₪/yr)",
-  "sauce.idf.months": "Service months (§39A)",
-  "sauce.idf.discharge": "Discharge date",
-  "sauce.idf.zeroCeil": "0% Income Tax ceiling",
-  "sauce.idf.headroom": "Unused 0%-IT headroom",
-  "sauce.idf.mandPen": "Mandatory pension floor ONLY",
-  "sauce.idf.volPenWarn": "Voluntary pension IT saved below ₪112,191: ₪0 (locks cash until age 60–67!)",
-  "sauce.idf.khTitle": "1. Keren Hishtalmut (up to ₪{cap}/yr) — Forever 0% CGT",
-  "sauce.idf.khBody":
-    "Compounds 100% exempt from 25% real capital-gains tax forever (liquid after 6 yrs, S&P 500 / IRA), plus 4.5% deduction reducing BTL & post-shield IT.",
-  "sauce.idf.gemelTitle": "2. Kupat Gemel LeHashka'a (up to ₪{cap}/yr) — 100% Liquid",
-  "sauce.idf.gemelBody": "Zero lockup penalty at any age, tax-deferred track switching, and optional 0%-tax pension annuity after age 60.",
-  "sauce.idf.decTitle": "3. December Cash-Basis Timing Before {exp}",
-  "sauce.idf.decBody":
-    "Osek income is taxed on cash receipt: collect open client invoices in December to fill ₪{headroom} of 0%-IT headroom (saving ~₪{save}), and defer discretionary hardware/OpEx into post-{exp} higher brackets.",
 
   // 9 Arbitrage & Grant Cards
-  "sauce.card.tnufa.title": "IIA Tnufa 80% Solo R&D Grant (תנופה)",
-  "sauce.card.tnufa.havenot": "You haven't applied for IIA Tnufa R&D funding → Gain up to +₪{gain} non-dilutive",
-  "sauce.card.tnufa.detail":
-    "Israel Innovation Authority Track #1 funds 80% of an approved ₪{budget} PoC/prototype budget (up to ₪{grant}) for novel DSP, AI, or SaaS IP with 0% equity dilution.",
-  "sauce.card.tnufa.guardrail": "Submit before commercial sales of the new R&D product line; zero royalties owed unless commercialized.",
-
-  "sauce.card.stripeIl.title": "Switch Israeli ₪ B2C Off US Stripe to Domestic Grow / SUMIT",
-  "sauce.card.stripeIl.havenot": "You haven't moved ₪{vol} IL B2C off US Stripe → Gain +₪{gain}/yr",
-  "sauce.card.stripeIl.detail":
-    "Charging Israeli ₪ cards on a US LLC Stripe triggers 4.4% card+intl fees + 2% ₪→$ FX + ~3% $→₪ repatriation (~8.1%–9.8% total). Domestic Grow/SUMIT clears Shva ₪→₪ at ~1.0%–1.3%.",
-  "sauce.card.stripeIl.guardrail": "Keep global USD/EUR SaaS & plugin buyers on Polar.sh MoR; route only domestic Israeli ₪ consumers locally.",
-
-  "sauce.card.studio.title": "Home Studio (25%–33.3%) + 33% Computer & 15% Audio Shield",
-  "sauce.card.studio.havenot": "You haven't claimed {pct}% home studio & hardware depreciation → Gain +₪{gain}/yr",
-  "sauce.card.studio.detail":
-    "Recognizes ₪{ded}/yr in studio Arnona, electricity, fiber, 33% Mac/GPU & 15% audio depreciation, mobile >₪230/mo, and $214/d overseas per-diem (plus ₪{vat} VAT refund).",
-  "sauce.card.studio.guardrail": "Never claim residential rent (35% WHT trap) or building structure depreciation (Mas Shevach forfeiture).",
-
-  "sauce.card.exportVat.title": "Osek Murshe 18% Export Hardware & Input VAT Refund",
-  "sauce.card.exportVat.havenot": "You haven't unlocked 18% input VAT refunds on ₪{spend} spend → Gain +₪{gain}/yr",
-  "sauce.card.exportVat.detail":
-    "Foreign SaaS/plugin payouts (Polar.sh, Stripe USD, royalties) qualify for 0% export VAT (§30(a)) while refunding 100% of 18% VAT paid on Macs, GPUs, audio gear & studio bills.",
-  "sauce.card.exportVat.guardrail": "Requires bi-monthly VAT filings and foreign-currency export settlement documentation.",
-
-  "sauce.card.royalty862.title": "IRC §862(a)(4) Non-US Music Royalty Stream Split",
-  "sauce.card.royalty862.havenot": "You haven't split non-US streaming royalties → Gain +₪{gain}/yr (+${usd})",
-  "sauce.card.royalty862.detail":
-    "On ${grossUsd}/yr global streams, non-US listeners (~80%+) are foreign-source under IRC §862(a)(4) = 0% US WHT, while US streams drop from 30% to 10% under US-IL Treaty Art. 13 (~3.8% blended).",
-  "sauce.card.royalty862.guardrail": "File W-8BEN claiming US-Israel Treaty Art. 13 and verify distributor separates US vs non-US plays.",
-
-  "sauce.card.tbills.title": "Direct IBKR US T-Bills (IRC §871(h) 0% US Withholding)",
-  "sauce.card.tbills.havenot": "You haven't swept ${cashUsd} idle USD into §871(h) T-Bills → Gain +₪{gain}/yr (+${usd})",
-  "sauce.card.tbills.detail":
-    "Direct US Treasury Bills / SGOV on Interactive Brokers yield ~4.45% exempt from 30% US federal withholding under IRC §871(h) Portfolio Interest Exemption.",
-  "sauce.card.tbills.guardrail": "Avoid Mercury Treasury: requires a $250,000 minimum and excludes foreign-owned Single-Member Disregarded LLCs.",
-
-  "sauce.card.kh.title": "Keren Hishtalmut (₪20,566) + Gemel LeHashka'a Stack",
-  "sauce.card.kh.havenot": "You haven't funded ₪{room} Keren Hishtalmut room → Gain +₪{gain}/yr tax-free alpha",
-  "sauce.card.kh.detail":
-    "Fund Keren Hishtalmut up to ₪{khCap}/yr (0% CGT forever) + Gemel LeHashka'a up to ₪{gemelCap}/yr instead of locking voluntary pension inside the ₪{shield} 0%-IT IDF shield.",
-  "sauce.card.kh.guardrail": "Deposit before Dec 31 to lock in calendar-year seniority and §17(5A) deduction.",
-
-  "sauce.card.ibkrFx.title": "IBKR 0.002% ($2) Spot USD.ILS FX vs Retail Wires",
-  "sauce.card.ibkrFx.havenot": "You haven't switched ${volUsd} FX to IBKR spot USD.ILS → Gain +₪{gain}/yr (+${usd})",
-  "sauce.card.ibkrFx.detail":
-    "Interactive Brokers converts USD→ILS at interbank spot for 0.2 bps ($2 minimum) with free MASAV ₪ withdrawal, beating 0.65%–2.2% bank/wire FX spreads.",
-  "sauce.card.ibkrFx.guardrail": "Keep trade confirmations + MASAV withdrawal receipts to preserve Tier 2/3 Form 1219 provenance.",
-
-  "sauce.card.mercuryIo.title": "Mercury IO 1.5% USD Cashback + 0% FX Card Routing",
-  "sauce.card.mercuryIo.havenot": "You haven't routed ${spendUsd} USD SaaS/cloud spend to Mercury IO → Gain +₪{gain}/yr (+${usd})",
-  "sauce.card.mercuryIo.detail":
-    "Earns 1.5% unlimited USD cashback (treated as non-taxable purchase price rebate) while eliminating 2.8% Israeli credit-card foreign-currency fees.",
-  "sauce.card.mercuryIo.guardrail": "Use strictly for business SaaS, cloud, DSP hardware, and ad spend on the LLC ledger.",
 
   // ---- Surface 3: Zero-CPA Self-Filing & Audit Bundle Hub (/filings) ----
   "zcpa.title": "Zero-CPA Self-Filing & Audit Bundle Wizard",
@@ -454,7 +268,6 @@ export default {
   "zcpa.150.downloadJson": "Download עדכון סכמה טופס 150.json",
   "zcpa.150.copyJson": "Copy JSON",
   "zcpa.150.year1Warn": "Year-1 Incorporation Check: attach Articles of Organization + Operating Agreement PDFs to your Form 1301/150 submission.",
-  "zcpa.150.mcStatus": "Management & Control (Circular 4/2002): {risk}",
   "zcpa.150.c5Status": "Circular 5/2004 Look-Through: {status}",
   "zcpa.150.ein": "Foreign EIN / TIN",
   "zcpa.150.profitIls": "Attributed profit (₪)",
@@ -490,67 +303,10 @@ export default {
   "zcpa.bundle.p4Desc": "Standardized YTD pre-tax cash generation, operating margin, and tax-reserve summary for Israeli bank underwriting.",
 
   // ---- Navigation, Todo & Sleek Disclosure ----
-  "nav.leverage": "Perks & Leverage",
   "todo.more": "{n} more items",
   "cockpit.more": "{n} more items",
 
   // ---- /leverage (Perks, Benefits & Opportunities) ----
-  "lev.title": "Perks & Leverage",
-  "lev.sub": "Credit lines, startup credits, and liquidity gates evaluated from your live ledger.",
-  "lev.kpi.capacity": "Unlocked capacity",
-  "lev.kpi.unlocked": "Unlocked",
-  "lev.kpi.inProgress": "In progress",
-  "lev.kpi.ofTotal": "of {n} tracked",
-  "lev.kpi.claimed": "{n} claimed",
-  "lev.cat.all": "All",
-  "lev.cat.us_credits": "US Credits",
-  "lev.cat.us_doors": "US Doors",
-  "lev.cat.il_leverage": "IL Leverage",
-  "lev.cat.us_capital": "US Capital",
-  "lev.cat.portfolio_leverage": "Portfolio",
-  "lev.status.claimed": "Claimed",
-  "lev.status.unlocked": "Unlocked",
-  "lev.status.in_progress": "In progress",
-  "lev.status.locked": "Locked",
-  "lev.overrides": "Adjust off-ledger balances & add deal",
-  "lev.overrideKh": "Keren Hishtalmut (ILS)",
-  "lev.overrideBrokerage": "Brokerage portfolio (USD)",
-  "lev.addDeal": "Add custom opportunity",
-  "lev.dealTitle": "Title",
-  "lev.dealUrl": "URL",
-  "lev.dealValue": "Value",
-  "lev.saveDeal": "Save opportunity",
-  "lev.source": "Source",
-  "lev.due": "Due {date}",
-  "lev.gatePct": "{pct}% gate",
-
-  "opp.title": "Perks, Credits & Grants",
-  "opp.summary": "{n} active · {total}+ tracked",
-  "opp.sync": "Sync feeds",
-  "opp.syncing": "Syncing…",
-  "opp.aiToggle": "Find with AI",
-  "opp.aiPlaceholder": "Search startup credits, grants, or OSS perks…",
-  "opp.aiRun": "Search",
-  "opp.aiRunning": "Searching…",
-  "opp.filterAll": "All categories",
-  "opp.filterLive": "Live feeds",
-  "opp.front.ai_credits": "AI & Compute",
-  "opp.front.mercury_perks": "Mercury LLC",
-  "opp.front.oss_freebies": "Open Source",
-  "opp.front.audio": "Audio & Creative",
-  "opp.front.anatome": "Health & SaaS",
-  "opp.front.queue": "B2B & Product",
-  "opp.front.global_perks": "Grants & Funds",
-  "opp.front.compliance": "Tax & Deadlines",
-  "opp.save": "Save",
-  "opp.saved": "Saved",
-  "opp.claim": "Claim",
-  "opp.claimed": "Claimed",
-  "opp.dismiss": "Dismiss",
-  "opp.open": "Open",
-  "opp.daysLeft": "{d}d left",
-  "opp.overdue": "Past due",
-  "opp.empty": "No opportunities match this filter.",
 
   // ---- Clean Workspace Tabs (Filings, Tax, Taxximizer, Provenance, You) ----
   "filings.tab.timeline": "Deadlines",
@@ -566,7 +322,5 @@ export default {
   "txm.tab.compare": "Compare & chart",
   "txm.tab.moves": "Moves & savings",
   "txm.tab.rules": "Laws & assumptions",
-  "prov.tab.chains": "Payout chains",
-  "prov.tab.tools": "Fee waterfall & lookup",
   "you.cb.rulesToggle": "Calculation notes & rules",
 };

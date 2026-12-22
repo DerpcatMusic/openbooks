@@ -86,6 +86,20 @@ describe("scrape command checks (scrape.mjs)", () => {
     expect(viaBridge).toEqual(viaDirect);
     expect(viaBridge.errorMessage).toBe("missing login fields: num");
   }, 30_000);
+
+  it("explains One Zero HTML/Cloudflare 403 responses instead of surfacing raw JSON parse errors", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () => new Response("<!DOCTYPE html><title>Attention Required! | Cloudflare</title>", { status: 403, headers: { "content-type": "text/html" } }),
+      ),
+    );
+    const r = await run({ action: "trigger", companyId: "oneZero", phoneNumber: "+972501234567" });
+    expect(r.success).toBe(false);
+    expect(r.name).toBe("One Zero");
+    expect(r.errorMessage).toContain("Cloudflare");
+    expect(r.errorMessage).toContain("Inbox");
+  });
 });
 
 describe("connect, sync, disconnect", () => {
@@ -275,6 +289,8 @@ describe("Mercury", () => {
           accounts: [
             { id: "A", accountNumber: "9876543210", kind: "checking", currentBalance: 10.5 },
             { id: "B", nickname: "Ops" },
+            { id: "DEL", nickname: "Deleted", status: "deleted" },
+            { id: "ARC", nickname: "Archived", status: "archived" },
           ],
         };
       if (p === "/account/A/transactions") {
@@ -591,12 +607,19 @@ describe("Stripe & Polar.sh live HTTP connectors (real node:http fake servers)",
         return;
       }
       if (u.pathname === "/v1/payouts") {
-        res.writeHead(200, { "Content-Type": "application/json" }).end(
-          JSON.stringify({
-            object: "list",
-            data: [{ id: "po_live_1", object: "payout", amount: 5000, currency: "usd", arrival_date: 1763259200 }],
-          }),
-        );
+        const after = u.searchParams.get("starting_after");
+        const body = !after
+          ? {
+              object: "list",
+              has_more: true,
+              data: [{ id: "po_live_1", object: "payout", amount: 5000, currency: "usd", arrival_date: 1763259200 }],
+            }
+          : {
+              object: "list",
+              has_more: false,
+              data: [{ id: "po_live_2", object: "payout", amount: 2000, currency: "usd", arrival_date: 1763345600 }],
+            };
+        res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(body));
         return;
       }
       res.writeHead(404).end("{}");
@@ -622,6 +645,8 @@ describe("Stripe & Polar.sh live HTTP connectors (real node:http fake servers)",
       "/v1/balance_transactions?limit=100",
       "/v1/balance_transactions?limit=100&starting_after=txn_p1",
     ]);
+    expect(reqUrls.filter((u) => u.startsWith("/v1/payouts"))).toEqual(["/v1/payouts?limit=100", "/v1/payouts?limit=100&starting_after=po_live_1"]);
+    expect(inbox("stripe-sync.json").payouts.map((p: { id: string }) => p.id)).toEqual(["po_live_1", "po_live_2"]);
     expect(fs.readdirSync(path.join(dir, "archive"))).toEqual(["stripe-manual-old.json"]);
 
     const st = await go(status("t"), ...L);

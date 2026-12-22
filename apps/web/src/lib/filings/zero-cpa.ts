@@ -1,13 +1,22 @@
 // Zero-CPA Self-Filing & Audit Bundle View-Model (`apps/web/src/lib/filings/zero-cpa.ts`).
-// Pure, deterministic helpers powering `/filings`:
+// Thin client adapter over `@openbooks/country-il` canonical statutory constants & Form 150 builders:
 //  1. Form 1301 Full-Online (`דו"ח שנתי מלא ליחיד`) portal box checklist + Osek Zair vs Box 030 mutual-exclusion guardrail
-//  2. ITA Online Form 150 JSON (`עדכון סכמה טופס 150.json` under Circular 04/2026) + Year-1 Articles/OA check
+//  2. ITA Online Form 150 JSON (`ONLINE_FORM_150_SCHEMA_NAME` under Circular 04/2026) + Year-1 Articles/OA check
 //  3. Bituach Leumi Form 672 4x/year quarterly amendment slot scheduler (`Mar 20`, `Jun 20`, `Sep 20`, `Dec 10`) + Box `030` guide
 //  4. Client-side deterministic ZIP compiler fallback for `/api/zero-cpa-bundle` (`26 CFR §1.6038A-3(c)` 6-folder IRS defense +
 //     ITA `OPENFRMT 1.31` + Landlord/Bank AML Dossier + Mortgage Underwriting 1-Pager)
 
 import { pl, zip, type ZipFile } from "@openbooks/core";
-import { buildForm150, iso88598, toForm150Json, type Form150HoldingInput, type Form150Report } from "@openbooks/country-il";
+import {
+  BTL_MAX_AMENDMENTS_PER_YEAR,
+  BTL_MIN_INCOME_CHANGE_RATIO,
+  ONLINE_FORM_150_SCHEMA_NAME,
+  buildForm150,
+  iso88598,
+  toForm150Json,
+  type Form150HoldingInput,
+  type Form150Report,
+} from "@openbooks/country-il";
 import type { Txn } from "@openbooks/schema";
 
 export interface Form1301PortalBox {
@@ -51,13 +60,29 @@ export interface ZeroCpaBundleManifest {
     deCarveOutNote: string;
     folders: readonly string[];
   };
-  itaOpenFormat: {
-    spec: "OPENFRMT 1.31";
-    included: boolean;
-  };
+  itaOpenFormat: { spec: "OPENFRMT 1.31"; included: boolean };
   form150Count: number;
   dossiers: readonly string[];
 }
+
+const BOX030_DEDUCT_RATIO = 0.52;
+const roundInt = (n: number) => Math.round(n);
+const box = (
+  id: string,
+  screen: 1 | 2 | 3 | 4,
+  heOfficial: string,
+  numericValue: number,
+  opts?: { value?: string; noteKey?: string; blocked?: boolean },
+): Form1301PortalBox => ({
+  box: id,
+  screen,
+  labelKey: `zcpa.b1301.${id.toLowerCase()}`,
+  heOfficial,
+  value: opts?.value ?? String(roundInt(numericValue)),
+  numericValue: roundInt(numericValue),
+  noteKey: opts?.noteKey ?? `zcpa.b1301.${id.toLowerCase()}Note`,
+  ...(opts?.blocked !== undefined ? { blocked: opts.blocked } : {}),
+});
 
 export function build1301PortalBoxes(input: {
   year: number;
@@ -77,98 +102,46 @@ export function build1301PortalBoxes(input: {
 }): { boxes: Form1301PortalBox[]; zairBox030Conflict: boolean } {
   const rawBox030 =
     input.box030Override != null && input.box030Override !== ""
-      ? Math.round(Number(input.box030Override) || 0)
+      ? roundInt(Number(input.box030Override) || 0)
       : input.zair
         ? 0
-        : Math.round(Math.max(0, input.btlPaidAnnualIls) * 0.52);
+        : roundInt(Math.max(0, input.btlPaidAnnualIls) * BOX030_DEDUCT_RATIO);
 
   // Guardrail: Osek Zair 30% deemed-expense track cannot simultaneously claim Box 030 / business deductions on Zair turnover
   const zairBox030Conflict = input.zair && rawBox030 > 0;
   const effectiveBox030 = input.zair ? 0 : rawBox030;
 
   const boxes: Form1301PortalBox[] = [
-    {
-      box: "TRACK",
-      screen: 1,
-      labelKey: "zcpa.b1301.track",
-      heOfficial: "מסלול הגשה מקוונת מלאה (ללא נייר)",
+    box("TRACK", 1, "מסלול הגשה מקוונת מלאה (ללא נייר)", input.zair ? 30 : 100, {
       value: input.zair ? "עוסק זעיר (30% ניכוי נורמטיבי)" : "דוח שנתי מלא ליחיד (הוצאות בפועל)",
-      numericValue: input.zair ? 30 : 100,
       noteKey: input.zairExcluded ? "zcpa.b1301.trackZairBlocked" : "zcpa.b1301.trackNote",
-    },
-    {
-      box: "238",
-      screen: 2,
-      labelKey: "zcpa.b1301.238",
-      heOfficial: "שדה 238 — מחזור עסקאות מעסק / משלח יד (ללא מע״מ)",
-      value: String(Math.round(input.turnoverIls)),
-      numericValue: Math.round(input.turnoverIls),
-      noteKey: "zcpa.b1301.238Note",
-    },
-    {
-      box: "150",
-      screen: 2,
-      labelKey: "zcpa.b1301.150",
-      heOfficial: "שדה 150 — הכנסה חייבת מעסק / משלח יד",
-      value: String(Math.round(input.netProfitIls)),
-      numericValue: Math.round(input.netProfitIls),
-      noteKey: "zcpa.b1301.150Note",
-    },
-    {
-      box: "290",
-      screen: 3,
-      labelKey: "zcpa.b1301.290",
-      heOfficial: "נספח ד׳ (טופס 1324) / שדה 290 — הכנסה מחו״ל (ייחוס שקוף חוזר 5/2004)",
-      value: String(Math.round(input.foreignIncomeIls)),
-      numericValue: Math.round(input.foreignIncomeIls),
-      noteKey: "zcpa.b1301.290Note",
-    },
-    {
-      box: "030",
-      screen: 4,
-      labelKey: "zcpa.b1301.030",
-      heOfficial: "שדה 030 — ניכוי בגין תשלומים לביטוח לאומי (52% ששולם עד 31.12)",
-      value: String(effectiveBox030),
-      numericValue: effectiveBox030,
+    }),
+    box("238", 2, "שדה 238 — מחזור עסקאות מעסק / משלח יד (ללא מע״מ)", input.turnoverIls),
+    box("150", 2, "שדה 150 — הכנסה חייבת מעסק / משלח יד", input.netProfitIls),
+    box("290", 3, "נספח ד׳ (טופס 1324) / שדה 290 — הכנסה מחו״ל (ייחוס שקוף חוזר 5/2004)", input.foreignIncomeIls),
+    box("030", 4, "שדה 030 — ניכוי בגין תשלומים לביטוח לאומי (52% ששולם עד 31.12)", effectiveBox030, {
       noteKey: input.zair ? "zcpa.b1301.030ZairGuard" : "zcpa.b1301.030Note",
       blocked: zairBox030Conflict,
-    },
-    {
-      box: "135",
-      screen: 4,
-      labelKey: "zcpa.b1301.135",
-      heOfficial: "שדה 135 / 268 — הפקדות לקופת גמל לקצבה כעצמאי",
-      value: String(Math.round(input.pension135Ils)),
-      numericValue: Math.round(input.pension135Ils),
-      noteKey: "zcpa.b1301.135Note",
-    },
-    {
-      box: "136",
-      screen: 4,
-      labelKey: "zcpa.b1301.136",
-      heOfficial: "שדה 136 — הפקדה לקרן השתלמות לעצמאים (סעיף 17(5א))",
-      value: String(Math.round(input.kh136Ils)),
-      numericValue: Math.round(input.kh136Ils),
-      noteKey: "zcpa.b1301.136Note",
-    },
-    {
-      box: "037",
-      screen: 4,
-      labelKey: "zcpa.b1301.037",
-      heOfficial: "שדה 037 — תרומות למוסדות ציבור מוכרים (סעיף 46)",
-      value: String(Math.round(input.donations037Ils)),
-      numericValue: Math.round(input.donations037Ils),
-      noteKey: "zcpa.b1301.037Note",
-    },
+    }),
+    box("135", 4, "שדה 135 / 268 — הפקדות לקופת גמל לקצבה כעצמאי", input.pension135Ils),
+    box("136", 4, "שדה 136 — הפקדה לקרן השתלמות לעצמאים (סעיף 17(5א))", input.kh136Ils),
+    box("037", 4, "שדה 037 — תרומות למוסדות ציבור מוכרים (סעיף 46)", input.donations037Ils),
   ];
 
   return { boxes, zairBox030Conflict };
 }
 
+const BTL_SLOT_DEFS: readonly [1 | 2 | 3 | 4, "Q1" | "Q2" | "Q3" | "Q4", string, string, boolean][] = [
+  [1, "Q1", "Mar 20", "03-20", false],
+  [2, "Q2", "Jun 20", "06-20", false],
+  [3, "Q3", "Sep 20", "09-20", false],
+  [4, "Q4", "Dec 10", "12-10", true],
+];
+
 /**
  * Bituach Leumi Form 672 (`תיקון מקדמות`) 4x/year statutory slot scheduler:
  * - Slots: Q1 (`Mar 20`), Q2 (`Jun 20`), Q3 (`Sep 20`), Q4 (`Dec 10` — cash-basis cutoff for Dec 31 Box `030`!)
- * - Max 4 amendments per calendar year, max 1 per quarter, requires `>=10%` income drift.
+ * - Max `BTL_MAX_AMENDMENTS_PER_YEAR` (4) per calendar year, requires `>= BTL_MIN_INCOME_CHANGE_RATIO` (10%) income drift.
  */
 export function buildBtl672Schedule(input: {
   year: number;
@@ -180,56 +153,33 @@ export function buildBtl672Schedule(input: {
 }): Btl672Model {
   const { year, todayIso } = input;
   const used = new Set(input.usedSlots ?? []);
-  const defs: { slot: 1 | 2 | 3 | 4; code: "Q1" | "Q2" | "Q3" | "Q4"; label: string; mmdd: string; dec?: boolean }[] = [
-    { slot: 1, code: "Q1", label: "Mar 20", mmdd: "03-20" },
-    { slot: 2, code: "Q2", label: "Jun 20", mmdd: "06-20" },
-    { slot: 3, code: "Q3", label: "Sep 20", mmdd: "09-20" },
-    { slot: 4, code: "Q4", label: "Dec 10", mmdd: "12-10", dec: true },
-  ];
+  const todayMs = Date.parse(`${todayIso.slice(0, 10)}T00:00:00Z`);
 
   let openAssigned = false;
-  const slots: Btl672Slot[] = defs.map((d) => {
-    const cutoffIso = `${year}-${d.mmdd}`;
-    const daysLeft = Math.round((Date.parse(`${cutoffIso}T00:00:00Z`) - Date.parse(`${todayIso.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
-    let status: Btl672Slot["status"];
-    if (used.has(d.slot)) {
-      status = "used";
-    } else if (daysLeft < 0) {
-      status = "closed";
-    } else if (!openAssigned) {
-      status = "open_now";
-      openAssigned = true;
-    } else {
-      status = "upcoming";
-    }
-    return {
-      slot: d.slot,
-      code: d.code,
-      label: d.label,
-      cutoffIso,
-      status,
-      daysLeft,
-      isDecCashCutoff: Boolean(d.dec),
-    };
+  const slots: Btl672Slot[] = BTL_SLOT_DEFS.map(([slot, code, label, mmdd, isDecCashCutoff]) => {
+    const cutoffIso = `${year}-${mmdd}`;
+    const daysLeft = roundInt((Date.parse(`${cutoffIso}T00:00:00Z`) - todayMs) / 86_400_000);
+    const status: Btl672Slot["status"] = used.has(slot) ? "used" : daysLeft < 0 ? "closed" : !openAssigned ? ((openAssigned = true), "open_now") : "upcoming";
+    return { slot, code, label, cutoffIso, status, daysLeft, isDecCashCutoff };
   });
 
   const base = Math.max(1, input.declaredMonthlyIls || input.actualMonthlyIls);
-  const driftPct = Math.round((Math.abs(input.actualMonthlyIls - input.declaredMonthlyIls) / base) * 1000) / 10;
+  const driftPct = roundInt((Math.abs(input.actualMonthlyIls - input.declaredMonthlyIls) / base) * 1000) / 10;
   const usedCount = slots.filter((s) => s.status === "used").length;
 
   return {
     year,
     slots,
     usedCount,
-    remainingAmendments: Math.max(0, 4 - usedCount),
+    remainingAmendments: Math.max(0, BTL_MAX_AMENDMENTS_PER_YEAR - usedCount),
     driftPct,
-    meets10PctThreshold: driftPct >= 10,
-    estimatedBox030DeductionIls: Math.round(Math.max(0, input.btlPaidYtdIls) * 0.52),
+    meets10PctThreshold: driftPct >= BTL_MIN_INCOME_CHANGE_RATIO * 100,
+    estimatedBox030DeductionIls: roundInt(Math.max(0, input.btlPaidYtdIls) * BOX030_DEDUCT_RATIO),
   };
 }
 
 /**
- * Build ITA Circular 04/2026 Online Form 150 JSON payload (`עדכון סכמה טופס 150.json`)
+ * Build ITA Circular 04/2026 Online Form 150 JSON payload (`ONLINE_FORM_150_SCHEMA_NAME`)
  * and Year-1 Articles / Operating Agreement attachment status.
  */
 export function buildOnlineForm150Payload(input: { year: number; ownerId: string; ownerName: string; holding: Form150HoldingInput; usdIls: number }): {
@@ -241,12 +191,11 @@ export function buildOnlineForm150Payload(input: { year: number; ownerId: string
   const fx = (cur: string) => (cur === "ILS" ? 1 : input.usdIls > 0 ? input.usdIls : 3.65);
   const report = buildForm150(input.holding, { id: input.ownerId, name: input.ownerName, residence: "il" }, input.year, fx);
   const formedYear = input.holding.formationDate ? Number(input.holding.formationDate.slice(0, 4)) : null;
-  const isYearOneIncorporation = formedYear === input.year;
   return {
-    filename: "עדכון סכמה טופס 150.json",
+    filename: ONLINE_FORM_150_SCHEMA_NAME,
     report,
     json: toForm150Json(report),
-    isYearOneIncorporation,
+    isYearOneIncorporation: formedYear === input.year,
   };
 }
 
@@ -261,8 +210,7 @@ export const IRS_6038A_SAFE_HARBOR_FOLDERS = [
 
 /**
  * Deterministic browser-side compiler for the Zero-CPA Audit & Self-Filing Bundle (`.zip`).
- * Used seamlessly when `/api/zero-cpa-bundle` is offline (demo / local IndexedDB / standalone dev)
- * so the 1-Click Download button ALWAYS delivers a complete, verifiable ZIP archive.
+ * Used seamlessly when `/api/zero-cpa-bundle` is offline (demo / local IndexedDB / standalone dev).
  */
 export function buildClientZeroCpaBundleZip(input: {
   year: number;
@@ -279,162 +227,104 @@ export function buildClientZeroCpaBundleZip(input: {
   openfrmt?: { dir: string; ini: string; data: string; readme: string } | null;
 }): Uint8Array {
   const enc = new TextEncoder();
+  const txt = (name: string, body: string): ZipFile => ({ name, data: enc.encode(body) });
+  const json = (name: string, data: unknown): ZipFile => txt(name, JSON.stringify(data, null, 2) + "\n");
+  const md = (name: string, lines: readonly string[]): ZipFile => txt(name, lines.join("\n") + "\n");
+  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+
   const y = input.year;
   const yTxns = input.txns.filter((t) => t.date.startsWith(`${y}-`));
   const summaryPl = pl(yTxns);
-  const nowIso = new Date().toISOString();
-
-  const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const f = IRS_6038A_SAFE_HARBOR_FOLDERS;
   const ledgerCsv =
     [
-      ["id", "date", "account", "category", "amount", "currency", "desc", "memo", "source"].join(","),
+      "id,date,account,category,amount,currency,desc,memo,source",
       ...yTxns.map((t) => [t.id, t.date, t.account, t.category, t.amount.toFixed(2), t.currency ?? "", t.desc, t.memo ?? "", t.source].map(esc).join(",")),
     ].join("\n") + "\n";
-
-  const files: ZipFile[] = [
-    // 1. US 26 CFR § 1.6038A-3(c) 6-Category Safe-Harbor Defense
-    {
-      name: `${IRS_6038A_SAFE_HARBOR_FOLDERS[0]}/general-ledger-${y}.csv`,
-      data: enc.encode("\ufeff" + ledgerCsv),
-    },
-    {
-      name: `${IRS_6038A_SAFE_HARBOR_FOLDERS[1]}/material-profit-and-loss-${y}.json`,
-      data: enc.encode(
-        JSON.stringify(
-          {
-            statute: "26 CFR § 1.6038A-3(c)(2)(ii)",
-            year: y,
-            entity: input.entityName,
-            ein: input.ein || "PENDING-EIN",
-            revenue: summaryPl.revenue,
-            cogs: summaryPl.cogs,
-            operatingExpenses: summaryPl.opex,
-            netProfit: summaryPl.net,
-          },
-          null,
-          2,
-        ) + "\n",
-      ),
-    },
-    {
-      name: `${IRS_6038A_SAFE_HARBOR_FOLDERS[2]}/form-5472-part-v-related-party-${y}.json`,
-      data: enc.encode(
-        JSON.stringify(
-          {
-            statute: "26 CFR § 1.6038A-3(c)(2)(iii) & T.D. 9796",
-            note: "Foreign-owned US Disregarded Entities are explicitly carved out of the §1.6038A-1(h) small-corporation ($10M) and §1.6038A-1(i) de-minimis exemptions; all 6 safe-harbor record categories are maintained here.",
-            capitalContributionsRows: yTxns.filter((t) => t.category === "equity:owner" && t.amount > 0).length,
-            ownerDistributionsRows: yTxns.filter((t) => t.category === "equity:owner" && t.amount < 0).length,
-          },
-          null,
-          2,
-        ) + "\n",
-      ),
-    },
-    {
-      name: `${IRS_6038A_SAFE_HARBOR_FOLDERS[3]}/foreign-return-1301-crossref-${y}.json`,
-      data: enc.encode(JSON.stringify({ year: y, boxes: input.boxes1301 }, null, 2) + "\n"),
-    },
-    {
-      name: `${IRS_6038A_SAFE_HARBOR_FOLDERS[4]}/ownership-and-articles-index.md`,
-      data: enc.encode(
-        [
-          `# Category 5 — Ownership & Governance Records (26 CFR § 1.6038A-3(c)(2)(v))`,
-          `- Reporting Entity: ${input.entityName} (EIN: ${input.ein || "on file"})`,
-          `- 100% Foreign Beneficial Owner: ${input.ownerName || "Sole Member"} (IL TIN: ${input.ownerId || "on file"})`,
-          `- Required Attachments: Articles of Organization, Single-Member Operating Agreement, IRS CP575 EIN Confirmation, W-8BEN.`,
-        ].join("\n") + "\n",
-      ),
-    },
-    {
-      name: `${IRS_6038A_SAFE_HARBOR_FOLDERS[5]}/material-rail-and-mor-agreements.md`,
-      data: enc.encode(
-        [
-          `# Category 6 — Material Agreements & Processor Contracts (26 CFR § 1.6038A-3(c)(2)(vi))`,
-          `- Merchant-of-Record / Processor Terms: Polar.sh, Stripe Connect, ASCAP, Music Distributor Payout Agreements`,
-          `- Banking & FX Agreements: Mercury Business Checking, Wise Business, Israeli Receiving Bank`,
-        ].join("\n") + "\n",
-      ),
-    },
-
-    // 2. ITA Form 1301 + Online Form 150 JSON (Circular 04/2026)
-    {
-      name: `03-ita-1301-and-form150/form-1301-online-boxes-${y}.json`,
-      data: enc.encode(JSON.stringify(input.boxes1301, null, 2) + "\n"),
-    },
-    {
-      name: `03-ita-1301-and-form150/עדכון סכמה טופס 150.json`,
-      data: enc.encode(input.form150Json + "\n"),
-    },
-
-    // 3. Landlord & Israeli Bank Foreign-Wire AML Source-of-Funds Dossier
-    {
-      name: `04-bank-aml-and-landlord-dossier/aml-source-of-funds-dossier-${y}.md`,
-      data: enc.encode(
-        [
-          `# Israeli Bank AML & Landlord Verification Dossier (${y})`,
-          `## Beneficial Owner & Tax Compliance Attestation`,
-          `- Taxpayer: ${input.ownerName || "Owner"} (Israeli ID / VAT: ${input.vatId || input.ownerId || "on file"})`,
-          `- Wholly Owned US Pass-Through Entity: ${input.entityName} (EIN: ${input.ein || "on file"})`,
-          `- Israeli Tax Reporting: 100% transparent look-through elected under ITA Circular 5/2004; reported on Form 1301 + Form 150 (Circular 04/2026).`,
-          `- Payout Provenance Trail: Customer/Royalty Platform -> Mercury Checking -> Wise / IBKR Spot FX -> Israeli Bank (MASAV / Wire).`,
-          `- Annual Gross Revenue (${y}): ${summaryPl.revenue.toFixed(2)} | Operating Profit: ${summaryPl.net.toFixed(2)}`,
-        ].join("\n") + "\n",
-      ),
-    },
-
-    // 4. Mortgage Underwriting Interim Income 1-Pager
-    {
-      name: `05-mortgage-1-pager/self-employed-income-1pager-${y}.md`,
-      data: enc.encode(
-        [
-          `# Self-Employed Interim Income & Tax Summary (Mortgage Underwriting 1-Pager — ${y})`,
-          `- Applicant: ${input.ownerName || "Owner"} | Entity: ${input.entityName}`,
-          `- ${y} Gross Revenue: ${summaryPl.revenue.toFixed(2)}`,
-          `- ${y} Operating Expenses: ${(summaryPl.cogs + summaryPl.opex).toFixed(2)}`,
-          `- ${y} Net Pre-Tax Profit: ${summaryPl.net.toFixed(2)}`,
-          `- Average Monthly Pre-Tax Cash Generation: ${(summaryPl.net / 12).toFixed(2)}`,
-          `- USD/ILS Reference Rate: ${input.usdIls.toFixed(4)}`,
-        ].join("\n") + "\n",
-      ),
-    },
-  ];
-
-  // 5. ITA OPENFRMT 1.31 (`INI.TXT` + `BKMVDATA.TXT`) when available
-  if (input.openfrmt) {
-    files.push(
-      { name: `02-ita-openfrmt-1.31/${input.openfrmt.dir}/INI.TXT`, data: iso88598(input.openfrmt.ini) },
-      { name: `02-ita-openfrmt-1.31/${input.openfrmt.dir}/BKMVDATA.TXT`, data: iso88598(input.openfrmt.data) },
-      { name: `02-ita-openfrmt-1.31/${input.openfrmt.dir}/README.TXT`, data: iso88598(input.openfrmt.readme) },
-    );
-  } else {
-    files.push({
-      name: `02-ita-openfrmt-1.31/README.md`,
-      data: enc.encode(`Set your 9-digit Israeli VAT/ID number on /filings to embed ISO-8859-8 INI.TXT + BKMVDATA.TXT (OPENFRMT 1.31).\n`),
-    });
-  }
 
   const manifest: ZeroCpaBundleManifest = {
     schema: "openbooks-zero-cpa-bundle/v1",
     year: y,
-    generatedAt: nowIso,
+    generatedAt: new Date().toISOString(),
     irsSafeHarbor6038A: {
       statute: "26 CFR § 1.6038A-3(c)",
       deCarveOutNote: "Foreign-owned US Disregarded Entities are carved out of §1.6038A-1(h)/(i) exemptions under T.D. 9796.",
-      folders: IRS_6038A_SAFE_HARBOR_FOLDERS,
+      folders: f,
     },
-    itaOpenFormat: {
-      spec: "OPENFRMT 1.31",
-      included: Boolean(input.openfrmt),
-    },
+    itaOpenFormat: { spec: "OPENFRMT 1.31", included: Boolean(input.openfrmt) },
     form150Count: 1,
     dossiers: ["04-bank-aml-and-landlord-dossier/aml-source-of-funds-dossier", "05-mortgage-1-pager/self-employed-income-1pager"],
   };
 
-  files.push({
-    name: "MANIFEST.json",
-    data: enc.encode(JSON.stringify(manifest, null, 2) + "\n"),
-  });
+  const files: ZipFile[] = [
+    // 1. US 26 CFR § 1.6038A-3(c) 6-Category Safe-Harbor Defense
+    txt(`${f[0]}/general-ledger-${y}.csv`, "\ufeff" + ledgerCsv),
+    json(`${f[1]}/material-profit-and-loss-${y}.json`, {
+      statute: "26 CFR § 1.6038A-3(c)(2)(ii)",
+      year: y,
+      entity: input.entityName,
+      ein: input.ein || "PENDING-EIN",
+      revenue: summaryPl.revenue,
+      cogs: summaryPl.cogs,
+      operatingExpenses: summaryPl.opex,
+      netProfit: summaryPl.net,
+    }),
+    json(`${f[2]}/form-5472-part-v-related-party-${y}.json`, {
+      statute: "26 CFR § 1.6038A-3(c)(2)(iii) & T.D. 9796",
+      note: "Foreign-owned US Disregarded Entities are explicitly carved out of the §1.6038A-1(h) small-corporation ($10M) and §1.6038A-1(i) de-minimis exemptions; all 6 safe-harbor record categories are maintained here.",
+      capitalContributionsRows: yTxns.filter((t) => t.category === "equity:owner" && t.amount > 0).length,
+      ownerDistributionsRows: yTxns.filter((t) => t.category === "equity:owner" && t.amount < 0).length,
+    }),
+    json(`${f[3]}/foreign-return-1301-crossref-${y}.json`, { year: y, boxes: input.boxes1301 }),
+    md(`${f[4]}/ownership-and-articles-index.md`, [
+      `# Category 5 — Ownership & Governance Records (26 CFR § 1.6038A-3(c)(2)(v))`,
+      `- Reporting Entity: ${input.entityName} (EIN: ${input.ein || "on file"})`,
+      `- 100% Foreign Beneficial Owner: ${input.ownerName || "Sole Member"} (IL TIN: ${input.ownerId || "on file"})`,
+      `- Required Attachments: Articles of Organization, Single-Member Operating Agreement, IRS CP575 EIN Confirmation, W-8BEN.`,
+    ]),
+    md(`${f[5]}/material-rail-and-mor-agreements.md`, [
+      `# Category 6 — Material Agreements & Processor Contracts (26 CFR § 1.6038A-3(c)(2)(vi))`,
+      `- Merchant-of-Record / Processor Terms: Polar.sh, Stripe Connect, ASCAP, Music Distributor Payout Agreements`,
+      `- Banking & FX Agreements: Mercury Business Checking, Wise Business, Israeli Receiving Bank`,
+    ]),
+    // 2. ITA Form 1301 + Online Form 150 JSON (Circular 04/2026)
+    json(`03-ita-1301-and-form150/form-1301-online-boxes-${y}.json`, input.boxes1301),
+    txt(`03-ita-1301-and-form150/${ONLINE_FORM_150_SCHEMA_NAME}`, input.form150Json + "\n"),
+    // 3. Landlord & Israeli Bank Foreign-Wire AML Source-of-Funds Dossier
+    md(`04-bank-aml-and-landlord-dossier/aml-source-of-funds-dossier-${y}.md`, [
+      `# Israeli Bank AML & Landlord Verification Dossier (${y})`,
+      `## Beneficial Owner & Tax Compliance Attestation`,
+      `- Taxpayer: ${input.ownerName || "Owner"} (Israeli ID / VAT: ${input.vatId || input.ownerId || "on file"})`,
+      `- Wholly Owned US Pass-Through Entity: ${input.entityName} (EIN: ${input.ein || "on file"})`,
+      `- Israeli Tax Reporting: 100% transparent look-through elected under ITA Circular 5/2004; reported on Form 1301 + Form 150 (Circular 04/2026).`,
+      `- Payout Provenance Trail: Customer/Royalty Platform -> Mercury Checking -> Wise / IBKR Spot FX -> Israeli Bank (MASAV / Wire).`,
+      `- Annual Gross Revenue (${y}): ${summaryPl.revenue.toFixed(2)} | Operating Profit: ${summaryPl.net.toFixed(2)}`,
+    ]),
+    // 4. Mortgage Underwriting Interim Income 1-Pager
+    md(`05-mortgage-1-pager/self-employed-income-1pager-${y}.md`, [
+      `# Self-Employed Interim Income & Tax Summary (Mortgage Underwriting 1-Pager — ${y})`,
+      `- Applicant: ${input.ownerName || "Owner"} | Entity: ${input.entityName}`,
+      `- ${y} Gross Revenue: ${summaryPl.revenue.toFixed(2)}`,
+      `- ${y} Operating Expenses: ${(summaryPl.cogs + summaryPl.opex).toFixed(2)}`,
+      `- ${y} Net Pre-Tax Profit: ${summaryPl.net.toFixed(2)}`,
+      `- Average Monthly Pre-Tax Cash Generation: ${(summaryPl.net / 12).toFixed(2)}`,
+      `- USD/ILS Reference Rate: ${input.usdIls.toFixed(4)}`,
+    ]),
+    // 5. ITA OPENFRMT 1.31 (`INI.TXT` + `BKMVDATA.TXT`) when available
+    ...(input.openfrmt
+      ? [
+          { name: `02-ita-openfrmt-1.31/${input.openfrmt.dir}/INI.TXT`, data: iso88598(input.openfrmt.ini) },
+          { name: `02-ita-openfrmt-1.31/${input.openfrmt.dir}/BKMVDATA.TXT`, data: iso88598(input.openfrmt.data) },
+          { name: `02-ita-openfrmt-1.31/${input.openfrmt.dir}/README.TXT`, data: iso88598(input.openfrmt.readme) },
+        ]
+      : [
+          txt(
+            "02-ita-openfrmt-1.31/README.md",
+            "Set your 9-digit Israeli VAT/ID number on /filings to embed ISO-8859-8 INI.TXT + BKMVDATA.TXT (OPENFRMT 1.31).\n",
+          ),
+        ]),
+    json("MANIFEST.json", manifest),
+  ];
 
   return zip(files);
 }

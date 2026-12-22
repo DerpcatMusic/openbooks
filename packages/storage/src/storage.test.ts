@@ -96,8 +96,9 @@ function books(): string {
   tmps.push(home);
   cpSync(join(ROOT, "examples/demo"), home, { recursive: true });
   const acme = join(home, "acme");
-  mkdirSync(join(acme, "inbox"));
-  mkdirSync(join(acme, "data"));
+  rmSync(join(acme, "inbox"), { recursive: true, force: true });
+  mkdirSync(join(acme, "inbox"), { recursive: true });
+  mkdirSync(join(acme, "data"), { recursive: true });
   writeFileSync(
     join(acme, "data/journal.json"),
     JSON.stringify([
@@ -125,7 +126,8 @@ function books(): string {
   writeFileSync(join(acme, "proofs/2023/cert.pdf"), "");
   mkdirSync(join(acme, "attachments/abc"), { recursive: true });
   writeFileSync(join(acme, "attachments/abc/receipt.pdf"), "");
-  mkdirSync(join(home, "noa/inbox"));
+  rmSync(join(home, "noa/inbox"), { recursive: true, force: true });
+  mkdirSync(join(home, "noa/inbox"), { recursive: true });
   writeFileSync(join(home, "noa/inbox/bit.csv"), BIT);
   return home;
 }

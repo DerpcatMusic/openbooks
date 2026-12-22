@@ -1,0 +1,70 @@
+import { expect, test } from "vite-plus/test";
+import { flowData, foldCardAccounts, hubFlowData, primaryBanks, type HubFlowTxn } from "./flow.ts";
+import type { Txn } from "@openbooks/schema";
+
+const row = (entity: string, account: string, category: string, amount: number, desc = "x"): HubFlowTxn => ({
+  entity,
+  entityName: entity.toUpperCase(),
+  flag: "",
+  account,
+  category,
+  desc,
+  amount,
+});
+
+test("primaryBanks and foldCardAccounts fall back to non-card bank when period only has credit-card rows", () => {
+  const cardOnly = [row("llc", "Mercury Credit", "expense:software", -120, "Fastmail")];
+  const fallback = new Map([["llc", "Mercury Checking"]]);
+
+  expect(primaryBanks(cardOnly).get("llc")).toBeUndefined();
+  expect(primaryBanks(cardOnly, fallback).get("llc")).toBe("Mercury Checking");
+  expect(foldCardAccounts(cardOnly, fallback).map((r) => r.account)).toEqual(["Mercury Checking"]);
+
+  const hub = hubFlowData(cardOnly, {
+    scope: "this",
+    mode: "account",
+    label: (k) => k,
+    other: "Other",
+    expandedEntities: new Set(),
+    entityBankFallback: fallback,
+  });
+  expect(hub.hubs.map((h) => h.label)).toEqual(["Mercury Checking"]);
+});
+
+test("single-bank LLC with Mercury Checking + Mercury Credit folds to one distinct account", () => {
+  const rows = [row("llc", "Mercury Checking", "revenue:sales", 1000, "Polar"), row("llc", "Mercury Credit", "expense:software", -200, "AWS")];
+  const distinct = new Set(foldCardAccounts(rows).map((r) => `${r.entity}:${r.account}`)).size;
+  expect(distinct).toBe(1);
+
+  const hub = hubFlowData(rows, {
+    scope: "all",
+    mode: "account",
+    label: (k) => k,
+    other: "Other",
+    expandedEntities: new Set(["llc"]),
+  });
+  expect(hub.hubs).toHaveLength(1);
+  expect(hub.hubs[0]?.expandable).toBe(false);
+});
+
+test("flowData and hubFlowData cap targets at 6 slots (top 5 + Other)", () => {
+  const txns = Array.from({ length: 8 }, (_, i) => ({
+    id: `t${i}`,
+    date: "2026-04-01",
+    amount: -(100 - i * 10),
+    category: `expense:cat${i}`,
+    account: "Mercury Checking",
+    desc: `Vendor ${i}`,
+  })) as Txn[];
+
+  const flat = flowData(txns, "account", (k) => k, "Other");
+  expect(flat.targets).toHaveLength(6);
+  expect(flat.targets.at(-1)?.key).toBe("out:~other");
+
+  const multi = hubFlowData(
+    txns.map((t) => row("llc", t.account, t.category, t.amount, t.desc)),
+    { scope: "this", mode: "account", label: (k) => k, other: "Other", expandedEntities: new Set() },
+  );
+  expect(multi.targets).toHaveLength(6);
+  expect(multi.targets.at(-1)?.key).toBe("out:~other");
+});

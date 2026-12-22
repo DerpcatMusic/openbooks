@@ -5,7 +5,7 @@
 //  3. Management & Control (שליטה וניהול — ITO §1 & ITA Circular 4/2002) corporate tax residency assessment
 //  4. Controlled Foreign Corporation (חנ"ז / CFC — ITO §75B): >50% passive income & ≤15% effective foreign tax
 //  5. Foreign Professional Corporation (חמ"ז / FPC — ITO §75B1): ≥75% IL control & ≥50% special-profession income
-import type { EntityYear, FxFn, Person, ResidenceTreatment } from "@openbooks/core";
+import { round2 as r2, type EntityYear, type FxFn, type Person, type ResidenceTreatment } from "@openbooks/core";
 
 export const FORM_150_CIRCULAR = "ITA Circular 04/2026";
 export const FORM_150_SOURCE_URL = "https://www.gov.il/he/service/itc-150";
@@ -208,7 +208,6 @@ export interface Form150Report {
   readonly warnings: readonly string[];
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const clampPct = (n: number | undefined, def: number) => Math.min(100, Math.max(0, n ?? def));
 
 function inferForeignClassification(type: string): ForeignTaxClassification {

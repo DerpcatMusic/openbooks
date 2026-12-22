@@ -31,13 +31,18 @@
     type RelatedParty5472,
     type UsTable,
   } from "@openbooks/country-us";
-  import { S, catLabel, ent, fmt, mdy, saveTags, setProfile, splitsDoc, tagsDoc, taxTable, toast, yearTxns } from "#lib/stores/books.svelte.ts";
   import { brokenSplits, ensureRelatedPartyTag, group, relatedPartyTags } from "@openbooks/core";
+  import { S, catLabel, ent, fmt, mdy, saveTags, setProfile, splitsDoc, tagsDoc, taxTable, toast, yearTxns } from "#lib/stores/books.svelte.ts";
   import { bidi, t } from "#lib/i18n.svelte.ts";
   import { Badge, Button, Card, Icon, IconButton, Input, Money, Segmented, Select, Switch, Table, type Column } from "#lib/ui/index.ts";
   import { corpInput, form5472Doc, irsInput, isCorp, ownerTxns, saveForm5472Doc, totalAssets, usNow, type Form5472Doc } from "#lib/ustax/books.ts";
   import Contractors from "./Contractors.svelte";
   import Deadlines from "./Deadlines.svelte";
+
+  type FieldDef = [key: string, type: string, dir: "auto" | "ltr"];
+  type ExtendedForm5472Doc = Form5472Doc & { forms1042S?: Record<string, Form1042SEntry[]>; w8Line5Audit?: string };
+  type LedgerRow5472 = IrsTxn & { _key: string; _manual?: boolean; _bankId?: string };
+  type Step = { ok: boolean | null; title: string; text: string; href?: string };
 
   let { y }: { y: number } = $props();
   const p = $derived((S.data?.profile ?? {}) as Record<string, any>);
@@ -45,11 +50,6 @@
   const corp = $derived(isCorp(y));
   const yts = $derived(yearTxns(y));
   const owner = $derived(ownerTxns(y));
-
-  type ExtendedForm5472Doc = Form5472Doc & {
-    forms1042S?: Record<string, Form1042SEntry[]>;
-    w8Line5Audit?: string;
-  };
   const fdoc = $derived(form5472Doc() as ExtendedForm5472Doc);
   const saveExtendedDoc = (next: ExtendedForm5472Doc) => saveForm5472Doc(next);
 
@@ -66,79 +66,56 @@
   const ask = $derived(yts.filter((x) => x.category === "ask"));
   const UT = $derived(taxTable(y, "us") as unknown as UsTable);
   const duties = $derived((corp ? ccorpObligations : llcObligations)(y, UT, p));
-  const due = $derived(duties[0]!.due!),
-    ext = $derived(duties[0]!.extendedDue!);
+  const due = $derived(duties[0]!.due!);
+  const ext = $derived(duties[0]!.extendedDue!);
   const ctax = $derived(corp ? corpTax(corpInput(y)) : null);
   const est = $derived(corp ? usNow(y).corp?.estimates : null);
   const ext7004 = $derived(buildForm7004Extension({ ...irsData, de: !corp }));
   const stmtV = $derived(renderPartVStatement(irsData));
   const stmtVI = $derived(renderPartVIStatement(irsData));
 
-  // Grouped profile fields for clean Form 5472 Part I / Part II editing
-  const COMPANY_FIELDS: [string, string, "auto" | "ltr"][] = [
-    ["legalName", "text", "auto"],
-    ["ein", "text", "ltr"],
-    ["state", "text", "auto"],
-    ["formed", "date", "ltr"],
-    ["address", "text", "ltr"],
-    ["cityStateZip", "text", "ltr"],
-    ["business", "text", "auto"],
-    ["naics", "text", "ltr"],
+  const PROFILE_SECTIONS: { id: "company" | "owner" | "countries"; titleKey: string; fields: FieldDef[] }[] = [
+    {
+      id: "company",
+      titleKey: "legal.5472.sectionCompany",
+      fields: [["legalName", "text", "auto"], ["ein", "text", "ltr"], ["state", "text", "auto"], ["formed", "date", "ltr"], ["address", "text", "ltr"], ["cityStateZip", "text", "ltr"], ["business", "text", "auto"], ["naics", "text", "ltr"]],
+    },
+    {
+      id: "owner",
+      titleKey: "legal.5472.sectionOwner",
+      fields: [["owner", "text", "auto"], ["ownerLegalName", "text", "ltr"], ["ownerAddress", "text", "auto"], ["ownerTin", "text", "ltr"], ["ownerReferenceId", "text", "ltr"], ["ownerUsTin", "text", "ltr"]],
+    },
+    {
+      id: "countries",
+      titleKey: "legal.5472.sectionCountries",
+      fields: [["businessCountries", "text", "auto"], ["taxReturnCountry", "text", "auto"], ["ownerCountry", "text", "auto"], ["ownerBusinessCountry", "text", "auto"], ["ownerCitizenship", "text", "auto"], ["ownerResidence", "text", "auto"]],
+    },
   ];
-  const OWNER_FIELDS: [string, string, "auto" | "ltr"][] = [
-    ["owner", "text", "auto"],
-    ["ownerLegalName", "text", "ltr"],
-    ["ownerAddress", "text", "auto"],
-    ["ownerTin", "text", "ltr"],
-    ["ownerReferenceId", "text", "ltr"],
-    ["ownerUsTin", "text", "ltr"],
-  ];
-  const COUNTRY_FIELDS: [string, string, "auto" | "ltr"][] = [
-    ["businessCountries", "text", "auto"],
-    ["taxReturnCountry", "text", "auto"],
-    ["ownerCountry", "text", "auto"],
-    ["ownerBusinessCountry", "text", "auto"],
-    ["ownerCitizenship", "text", "auto"],
-    ["ownerResidence", "text", "auto"],
-  ];
-  const OPTIONAL = new Set([
-    "taxReturnCountry",
-    "ownerLegalName",
-    "ownerBusinessCountry",
-    "ownerCitizenship",
-    "ownerResidence",
-    "ownerReferenceId",
-    "ownerUsTin",
-  ]);
+  const OPTIONAL = new Set(["taxReturnCountry", "ownerLegalName", "ownerBusinessCountry", "ownerCitizenship", "ownerResidence", "ownerReferenceId", "ownerUsTin"]);
+  const HINT_KEYS = new Set(["businessCountries", "taxReturnCountry"]);
   const labelFor = (k: string) =>
     k === "ownerReferenceId" || k === "ownerUsTin"
       ? t(`us.5472.${k}`)
-      : k === "ownerLegalName" || k === "ownerBusinessCountry" || k === "ownerCitizenship" || k === "ownerResidence"
+      : ["ownerLegalName", "ownerBusinessCountry", "ownerCitizenship", "ownerResidence"].includes(k)
         ? t(`legal.5472.${k}`)
         : t(`taxUS.f.${k}`);
 
   const nonAsciiIssues = $derived(issues.filter((i) => i.code === "nonAscii"));
   const invalidIdIssues = $derived(issues.filter((i) => i.code === "invalidReferenceId" || i.code === "invalidIdentifier"));
   const missingIssues = $derived(issues.filter((i) => i.code === "missing"));
-  const partVIIQuestions = $derived(requiredPartVII(!corp, (p.partVII ?? {}) as PartVIIAnswers));
   const partVII = $derived((p.partVII ?? {}) as PartVIIAnswers);
+  const partVIIQuestions = $derived(requiredPartVII(!corp, partVII));
   const setPartVII = (k: keyof PartVIIAnswers, v: boolean) => setProfile({ partVII: { ...partVII, [k]: v } });
   const confirmAllNo = () => {
     const next: PartVIIAnswers = { ...partVII };
     for (const q of requiredPartVII(!corp, { ...partVII, q37: false })) next[q] = false;
     void setProfile({ partVII: next });
   };
-  const assignDefaultRefId = () => {
-    const generated = defaultReferenceId(p.legalName, p.ownerLegalName || p.owner, 1);
-    void setProfile({ ownerReferenceId: generated });
-  };
+  const assignDefaultRefId = () => void setProfile({ ownerReferenceId: defaultReferenceId(p.legalName, p.ownerLegalName || p.owner, 1) });
 
-  // Part VI IP / catalog arrangement
   const ipArr = $derived((p.ipLicenseArrangement ?? { enabled: false }) as IpLicenseArrangement5472);
-  const setIpArr = (patch: Partial<IpLicenseArrangement5472>) =>
-    void setProfile({ ipLicenseArrangement: { ...ipArr, ...patch } });
+  const setIpArr = (patch: Partial<IpLicenseArrangement5472>) => void setProfile({ ipLicenseArrangement: { ...ipArr, ...patch } });
 
-  // W-8BEN sanity check
   const w8Check = $derived(
     validateW8Ben({
       submittedForm: "W-8BEN",
@@ -161,146 +138,81 @@
     }),
   );
 
-  // Per-payer Form 1042-S ledger
+  // Per-payer Form 1042-S ledger & 1040-NR trigger
   const rows1042S = $derived<Form1042SEntry[]>(fdoc.forms1042S?.[String(y)] ?? []);
   const rec1042S = $derived(reconcile1042S(rows1042S, UT.treatyRoyalty ?? 0.1));
   const trigger1040Nr = $derived(
-    evaluate1040NrTrigger({
-      etbus: false,
-      usSourceFdapGrossUsd: rec1042S.totalGrossUsd,
-      usTaxWithheldUsd: rec1042S.totalWithheldUsd,
-      applicableFdapRate: UT.treatyRoyalty ?? 0.1,
-      hasExistingItinOrSsn: !!p.ownerUsTin?.trim(),
-    }),
+    evaluate1040NrTrigger({ etbus: false, usSourceFdapGrossUsd: rec1042S.totalGrossUsd, usTaxWithheldUsd: rec1042S.totalWithheldUsd, applicableFdapRate: UT.treatyRoyalty ?? 0.1, hasExistingItinOrSsn: !!p.ownerUsTin?.trim() }),
   );
   let new1042 = $state({ payer: "", gross: "", withheld: "" });
+  const patchYearBucket = <K extends "forms1042S" | "events">(key: K, bucket: string, items: NonNullable<ExtendedForm5472Doc[K]>[string]) =>
+    void saveExtendedDoc({ ...fdoc, [key]: { ...fdoc[key], [bucket]: items } });
+
   function add1042S() {
-    const gross = Number(new1042.gross);
-    const withheld = Number(new1042.withheld || 0);
+    const gross = Number(new1042.gross), withheld = Number(new1042.withheld || 0);
     if (!new1042.payer.trim() || !Number.isFinite(gross) || gross <= 0 || !Number.isFinite(withheld) || withheld < 0) return;
-    const entry: Form1042SEntry = {
-      id: `s1042-${crypto.randomUUID().slice(0, 8)}`,
-      taxYear: y,
-      withholdingAgentName: new1042.payer.trim(),
-      incomeCode: "12",
-      grossIncomeUsd: gross,
-      federalTaxWithheldUsd: withheld,
-    };
-    const bucket = String(y);
-    void saveExtendedDoc({
-      ...fdoc,
-      forms1042S: { ...fdoc.forms1042S, [bucket]: [...rows1042S, entry] },
-    });
+    const entry: Form1042SEntry = { id: `s1042-${crypto.randomUUID().slice(0, 8)}`, taxYear: y, withholdingAgentName: new1042.payer.trim(), incomeCode: "12", grossIncomeUsd: gross, federalTaxWithheldUsd: withheld };
+    patchYearBucket("forms1042S", String(y), [...rows1042S, entry]);
     new1042 = { payer: "", gross: "", withheld: "" };
   }
-  function remove1042S(id: string | undefined) {
-    if (!id) return;
-    const bucket = String(y);
-    void saveExtendedDoc({
-      ...fdoc,
-      forms1042S: { ...fdoc.forms1042S, [bucket]: rows1042S.filter((x) => x.id !== id) },
-    });
-  }
+  const remove1042S = (id?: string) => id && patchYearBucket("forms1042S", String(y), rows1042S.filter((x) => x.id !== id));
 
-  const TREATMENTS: Part5472Treatment[] = [
-    "contribution",
-    "distribution",
-    "services",
-    "rent",
-    "royalty",
-    "intangible",
-    "commission",
-    "loan",
-    "interest",
-    "other-part4",
-    "formation",
-    "reimbursement",
-    "other-part5",
-  ];
+  const TREATMENTS: Part5472Treatment[] = ["contribution", "distribution", "services", "rent", "royalty", "intangible", "commission", "loan", "interest", "other-part4", "formation", "reimbursement", "other-part5"];
   const treatmentOpts = $derived(TREATMENTS.map((k) => ({ value: k, label: t(`legal.5472.tr.${k}`) })));
-  const partyOpts = $derived([
-    { value: "", label: t("legal.5472.ownerParty") },
-    ...(fdoc.relatedParties ?? []).map((rp) => ({ value: rp.id, label: rp.name || rp.id })),
-  ]);
+  const partyOpts = $derived([{ value: "", label: t("legal.5472.ownerParty") }, ...(fdoc.relatedParties ?? []).map((rp) => ({ value: rp.id, label: rp.name || rp.id }))]);
 
-  type LedgerRow5472 = IrsTxn & { _key: string; _manual?: boolean; _bankId?: string };
-  const rows5472 = $derived<LedgerRow5472[]>([
-    ...owner.map((x) => ({
-      _key: `b:${x.id}`,
-      _bankId: x.id,
-      id: x.id,
-      date: x.date,
-      desc: x.memo ? `${x.desc} · ${x.memo}` : x.desc,
-      amount: x.amount,
-      ...(group(x.category) === "equity" ? {} : { related: true }),
-      treatment: fdoc.treatments?.[x.id],
-      partyId: fdoc.parties?.[x.id],
-    })),
-    ...(fdoc.events?.[String(y)] ?? [])
-      .filter((ev) => !ev.date || ev.date.startsWith(`${y}-`))
-      .map((ev, i) => ({ ...ev, _key: `m:${ev.id ?? i}`, _manual: true })),
-  ].sort((a, b) => (a.date < b.date ? -1 : 1)));
+  const rows5472 = $derived<LedgerRow5472[]>(
+    [
+      ...owner.map((x) => ({
+        _key: `b:${x.id}`,
+        _bankId: x.id,
+        id: x.id,
+        date: x.date,
+        desc: x.memo ? `${x.desc} · ${x.memo}` : x.desc,
+        amount: x.amount,
+        ...(group(x.category) === "equity" ? {} : { related: true }),
+        treatment: fdoc.treatments?.[x.id],
+        partyId: fdoc.parties?.[x.id],
+      })),
+      ...(fdoc.events?.[String(y)] ?? []).filter((ev) => !ev.date || ev.date.startsWith(`${y}-`)).map((ev, i) => ({ ...ev, _key: `m:${ev.id ?? i}`, _manual: true })),
+    ].sort((a, b) => (a.date < b.date ? -1 : 1)),
+  );
 
-  function setRowTreatment(r: LedgerRow5472, tr: Part5472Treatment) {
+  function updateRow(r: LedgerRow5472, field: "treatment" | "partyId", val: string) {
     if (r._bankId) {
-      void saveExtendedDoc({ ...fdoc, treatments: { ...fdoc.treatments, [r._bankId]: tr } });
-    } else {
-      const list = (fdoc.events?.[String(y)] ?? []).map((ev) => (ev.id === r.id ? { ...ev, treatment: tr } : ev));
-      void saveExtendedDoc({ ...fdoc, events: { ...fdoc.events, [String(y)]: list } });
-    }
-  }
-  function setRowParty(r: LedgerRow5472, pid: string) {
-    if (r._bankId) {
-      const next = { ...fdoc.parties };
-      if (pid) next[r._bankId] = pid;
+      const mapKey = field === "treatment" ? "treatments" : "parties";
+      const next = { ...fdoc[mapKey] } as Record<string, string>;
+      if (val) next[r._bankId] = val;
       else delete next[r._bankId];
-      void saveExtendedDoc({ ...fdoc, parties: next });
+      void saveExtendedDoc({ ...fdoc, [mapKey]: next });
     } else {
-      const list = (fdoc.events?.[String(y)] ?? []).map((ev) => (ev.id === r.id ? { ...ev, partyId: pid || undefined } : ev));
-      void saveExtendedDoc({ ...fdoc, events: { ...fdoc.events, [String(y)]: list } });
+      patchYearBucket("events", String(y), (fdoc.events?.[String(y)] ?? []).map((ev) => (ev.id === r.id ? { ...ev, [field]: val || undefined } : ev)));
     }
   }
+
   let newEv = $state({ date: "", desc: "", amount: "", treatment: "formation" as Part5472Treatment, partyId: "" });
   $effect(() => {
-    const targetPrefix = `${y}-`;
-    if (!newEv.date || (!newEv.desc && !newEv.amount && !newEv.date.startsWith(targetPrefix))) {
-      newEv.date = `${y}-01-15`;
-    }
+    if (!newEv.date || (!newEv.desc && !newEv.amount && !newEv.date.startsWith(`${y}-`))) newEv.date = `${y}-01-15`;
   });
   function addEvent() {
-    const amt = Number(newEv.amount);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(newEv.date) || !newEv.desc.trim() || !Number.isFinite(amt) || amt === 0) return;
-    const evYear = Number(newEv.date.slice(0, 4));
-    if (!Number.isInteger(evYear) || evYear < 1990 || evYear > 2100) return;
-    const ev: IrsTxn = {
-      id: `ev-${crypto.randomUUID().slice(0, 8)}`,
-      date: newEv.date,
-      desc: newEv.desc.trim(),
-      amount: amt,
-      treatment: newEv.treatment,
-      ...(newEv.partyId ? { partyId: newEv.partyId } : {}),
-    };
-    const bucket = String(evYear);
-    const prev = fdoc.events?.[bucket] ?? [];
-    void saveExtendedDoc({ ...fdoc, events: { ...fdoc.events, [bucket]: [...prev, ev] } });
+    const amt = Number(newEv.amount), evYear = Number(newEv.date.slice(0, 4));
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(newEv.date) || !newEv.desc.trim() || !Number.isFinite(amt) || amt === 0 || !Number.isInteger(evYear) || evYear < 1990 || evYear > 2100) return;
+    const ev: IrsTxn = { id: `ev-${crypto.randomUUID().slice(0, 8)}`, date: newEv.date, desc: newEv.desc.trim(), amount: amt, treatment: newEv.treatment, ...(newEv.partyId ? { partyId: newEv.partyId } : {}) };
+    patchYearBucket("events", String(evYear), [...(fdoc.events?.[String(evYear)] ?? []), ev]);
     if (evYear !== y) toast(`Saved off-bank event under tax year ${evYear} (matching ${ev.date}).`);
     newEv = { ...newEv, date: `${y}-01-15`, desc: "", amount: "" };
   }
-  function removeEvent(id: string | undefined) {
-    if (!id) return;
-    const list = (fdoc.events?.[String(y)] ?? []).filter((ev) => ev.id !== id);
-    void saveExtendedDoc({ ...fdoc, events: { ...fdoc.events, [String(y)]: list } });
-  }
-  let newParty = $state({ name: "", address: "", tin: "", referenceId: "", residenceCountry: "" });
+  const removeEvent = (id?: string) => id && patchYearBucket("events", String(y), (fdoc.events?.[String(y)] ?? []).filter((ev) => ev.id !== id));
+
+  let newParty = $state({ name: "", address: "", tin: "", residenceCountry: "" });
   function addParty() {
     if (!newParty.name.trim()) return;
-    const cleanRef = newParty.referenceId.trim() || defaultReferenceId(p.legalName, newParty.name.trim(), (fdoc.relatedParties?.length ?? 0) + 2);
     const rp: RelatedParty5472 = {
       id: `rp-${crypto.randomUUID().slice(0, 6)}`,
       name: newParty.name.trim(),
       address: newParty.address.trim() || undefined,
       tin: newParty.tin.trim() || undefined,
-      referenceId: cleanRef,
+      referenceId: defaultReferenceId(p.legalName, newParty.name.trim(), (fdoc.relatedParties?.length ?? 0) + 2),
       businessCountry: newParty.residenceCountry.trim() || undefined,
       residenceCountry: newParty.residenceCountry.trim() || undefined,
       foreign: true,
@@ -308,11 +220,9 @@
       relatedTo25Shareholder: true,
     };
     void saveExtendedDoc({ ...fdoc, relatedParties: [...(fdoc.relatedParties ?? []), rp] });
-    newParty = { name: "", address: "", tin: "", referenceId: "", residenceCountry: "" };
+    newParty = { name: "", address: "", tin: "", residenceCountry: "" };
   }
-  function removeParty(id: string) {
-    void saveExtendedDoc({ ...fdoc, relatedParties: (fdoc.relatedParties ?? []).filter((rp) => rp.id !== id) });
-  }
+  const removeParty = (id: string) => void saveExtendedDoc({ ...fdoc, relatedParties: (fdoc.relatedParties ?? []).filter((rp) => rp.id !== id) });
 
   const code = $derived((p.state ?? "").trim().toUpperCase().slice(0, 2));
   const wyStatus = $derived(code === "WY" && p.formed ? wyomingAnnualReportSchedule(p.formed, y <= +String(p.formed).slice(0, 4) ? +String(p.formed).slice(0, 4) + 1 : y) : null);
@@ -321,12 +231,10 @@
       ? t("us.wy.status", { fee: wyStatus.licenseFeeUsd.toFixed(0), due: mdy(wyStatus.dueDate), delinq: mdy(wyStatus.delinquentDissolutionDate!) })
       : ["WY", "DE", "NM"].includes(code)
         ? t(`taxUS.state.${code}`, { amount: fmt(UT.delawareTax ?? usTable(y).delawareTax) })
-        : p.state
-          ? t("taxUS.state.other", { state: bidi(p.state) })
-          : t("taxUS.state.none"),
+        : p.state ? t("taxUS.state.other", { state: bidi(p.state) }) : t("taxUS.state.none"),
   );
 
-  // auto-fill: the official IRS PDFs filled from the books (pdf-lib is ~1 MB, so it loads on click)
+  // auto-fill: official IRS PDFs loaded on click (pdf-lib is ~1 MB)
   let filling = $state(false);
   let fillErr = $state<string | null>(null);
   async function fill(kind: "packet" | "5472" | "1120") {
@@ -341,12 +249,11 @@
       else irs.download(await irs.fill1120(d), `${name}-${y}-f1120${corp ? "" : "-pro-forma"}.pdf`);
     } catch (e) {
       const irs = await import("./pdf.ts");
-      fillErr =
-        e instanceof irs.UnfilledFields
-          ? t("legal.unfilled", { form: e.form, list: e.fields.join(", ") })
-          : e instanceof irs.NoBlank
-            ? t("legal.noBlank", { form: e.form, y: e.year })
-            : t("taxUS.fillError", { msg: bidi((e as Error).message) });
+      fillErr = e instanceof irs.UnfilledFields
+        ? t("legal.unfilled", { form: e.form, list: e.fields.join(", ") })
+        : e instanceof irs.NoBlank
+          ? t("legal.noBlank", { form: e.form, y: e.year })
+          : t("taxUS.fillError", { msg: bidi((e as Error).message) });
     } finally {
       filling = false;
     }
@@ -354,44 +261,25 @@
 
   const relTags = $derived(relatedPartyTags(tagsDoc()));
   const addRelatedTag = () => saveTags(ensureRelatedPartyTag(tagsDoc(), t("legal.relatedTag")).doc);
+  const summaryTiles = $derived([
+    { label: t("legal.5472.partIVTitle"), value: p4.total },
+    { label: t("legal.5472.partVOnlyTitle"), value: p5.total },
+    { label: `Line 1f / 1h (${formSet.length}× 5472)`, value: p4.total + (corp ? 0 : p5.total) },
+  ]);
 
-  type Step = { ok: boolean | null; title: string; text: string; href?: string };
   const steps: Step[] = $derived([
-    {
-      ok: !issues.length,
-      title: t("taxUS.details"),
-      text: issues.length ? t("legal.5472.blocked", { n: issues.length }) : t("taxUS.detailsOk"),
-    },
-    ...(broken.length
-      ? [{ ok: false as const, title: t("legal.brokenSplits", { n: broken.length }), text: t("legal.brokenSplitsText"), href: "/transactions" }]
-      : []),
-    {
-      ok: !ask.length,
-      title: t("taxUS.categorized"),
-      text: ask.length ? t("taxUS.uncategorized", { n: ask.length, y }) : t("taxUS.allCategorized", { n: yts.length, y }),
-      href: ask.length ? "/review" : undefined,
-    },
+    { ok: !issues.length, title: t("taxUS.details"), text: issues.length ? t("legal.5472.blocked", { n: issues.length }) : t("taxUS.detailsOk") },
+    ...(broken.length ? [{ ok: false as const, title: t("legal.brokenSplits", { n: broken.length }), text: t("legal.brokenSplitsText"), href: "/transactions" }] : []),
+    { ok: !ask.length, title: t("taxUS.categorized"), text: ask.length ? t("taxUS.uncategorized", { n: ask.length, y }) : t("taxUS.allCategorized", { n: yts.length, y }), href: ask.length ? "/review" : undefined },
     ...(corp
       ? [
-          {
-            ok: null,
-            title: t("taxUS.cc.income"),
-            text: t("taxUS.cc.incomeText", { taxable: fmt(ctax!.taxable), rate: Math.round((UT.corpRate ?? 0.21) * 100), tax: fmt(ctax!.tax) }),
-          },
+          { ok: null, title: t("taxUS.cc.income"), text: t("taxUS.cc.incomeText", { taxable: fmt(ctax!.taxable), rate: Math.round((UT.corpRate ?? 0.21) * 100), tax: fmt(ctax!.tax) }) },
           { ok: null, title: t("taxUS.cc.5472"), text: t("taxUS.cc.5472Text", { assets: fmt(assets, 2) }) },
           { ok: null, title: t("taxUS.fileBy", { date: mdy(due) }), text: t("taxUS.cc.fileByText", { date: mdy(due), ext: mdy(ext) }) },
-          {
-            ok: null,
-            title: t("taxUS.cc.dividends"),
-            text: t("taxUS.cc.dividendsText", { rate: Math.round((UT.treatyDividend ?? 0.25) * 100), date: mdy(duties[2]!.due!) }),
-          },
+          { ok: null, title: t("taxUS.cc.dividends"), text: t("taxUS.cc.dividendsText", { rate: Math.round((UT.treatyDividend ?? 0.25) * 100), date: mdy(duties[2]!.due!) }) },
         ]
       : [
-          {
-            ok: true,
-            title: t("taxUS.partV"),
-            text: `${t("legal.5472.partIVTitle")}: ${fmt(p4.total, 2)} · ${t("legal.5472.partVOnlyTitle")}: ${fmt(p5.total, 2)}${p6.active ? " · Part VI ✓" : ""} (${formSet.length}× 5472)`,
-          },
+          { ok: true, title: t("taxUS.partV"), text: `${t("legal.5472.partIVTitle")}: ${fmt(p4.total, 2)} · ${t("legal.5472.partVOnlyTitle")}: ${fmt(p5.total, 2)}${p6.active ? " · Part VI ✓" : ""} (${formSet.length}× 5472)` },
           { ok: null, title: t("taxUS.fill5472"), text: t("taxUS.fill5472Text", { assets: fmt(assets, 2) }) },
           { ok: null, title: t("taxUS.proForma"), text: t("taxUS.proFormaText") },
           { ok: null, title: t("taxUS.fileBy", { date: mdy(due) }), text: t("taxUS.fileByText", { ext: mdy(ext) }) },
@@ -423,12 +311,12 @@
   ]);
 
   let tab = $state<"file" | "entity" | "forms">("file");
-  const tabItems = $derived([
-    { key: "file", label: t("us5472.tab.file") },
-    { key: "entity", label: t("us5472.tab.entity") },
-    ...(!corp ? [{ key: "forms", label: t("us5472.tab.forms") }] : []),
-  ]);
+  const tabItems = $derived([{ key: "file", label: t("us5472.tab.file") }, { key: "entity", label: t("us5472.tab.entity") }, ...(!corp ? [{ key: "forms", label: t("us5472.tab.forms") }] : [])]);
 </script>
+
+{#snippet stmtPre(text: string, cls = "text-ink-2")}
+  <pre class="overflow-x-auto rounded-xl bg-fill p-3 text-[12px] {cls}" dir="ltr">{text}</pre>
+{/snippet}
 
 <div>
   <div class="flex flex-wrap items-center gap-3 rounded-2xl border {issues.length ? 'border-warn/35 bg-warn/8' : 'border-accent/25 bg-accent/6'} px-4 py-4 sm:px-5">
@@ -438,15 +326,10 @@
     <div class="min-w-0 flex-1 basis-56">
       <div class="text-[14px] text-ink">{t("taxUS.autoTitle", { y })}</div>
       <div class="text-[13px] text-sub">
-        {#if issues.length}
-          {t("legal.5472.blocked", { n: issues.length })}
-        {:else if !has1120Blank}
-          {t("legal.5472.no1120Blank", { y })}
-        {:else if blank1120?.proFormaPriorYear}
-          {t("us.5472.proFormaBanner", { y, rev: blank1120.pdf.revision })}
-        {:else}
-          {t(corp ? "taxUS.cc.autoText" : "taxUS.autoText")}
-        {/if}
+        {#if issues.length}{t("legal.5472.blocked", { n: issues.length })}
+        {:else if !has1120Blank}{t("legal.5472.no1120Blank", { y })}
+        {:else if blank1120?.proFormaPriorYear}{t("us.5472.proFormaBanner", { y, rev: blank1120.pdf.revision })}
+        {:else}{t(corp ? "taxUS.cc.autoText" : "taxUS.autoText")}{/if}
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
@@ -462,12 +345,8 @@
     <div role="alert" class="mt-3 flex items-start gap-3 rounded-2xl border border-bad/30 bg-bad/8 px-4 py-3 text-[13px] text-ink">
       <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-bad" />
       <div class="space-y-1">
-        {#each nonAsciiIssues as iss (iss.field)}
-          <div>{t("legal.5472.nonAscii", { field: labelFor(iss.field) })}</div>
-        {/each}
-        {#each invalidIdIssues as iss (iss.field)}
-          <div>{t("us.5472.invalidId", { field: labelFor(iss.field), detail: iss.detail ?? "" })}</div>
-        {/each}
+        {#each nonAsciiIssues as iss (iss.field)}<div>{t("legal.5472.nonAscii", { field: labelFor(iss.field) })}</div>{/each}
+        {#each invalidIdIssues as iss (iss.field)}<div>{t("us.5472.invalidId", { field: labelFor(iss.field), detail: iss.detail ?? "" })}</div>{/each}
       </div>
     </div>
   {/if}
@@ -479,9 +358,7 @@
     </div>
   {/if}
 
-  <div class="mt-4">
-    <Segmented value={tab} onchange={(k) => (tab = k as typeof tab)} size="sm" label={t("taxUS.autoTitle", { y })} items={tabItems} />
-  </div>
+  <div class="mt-4"><Segmented value={tab} onchange={(k) => (tab = k as typeof tab)} size="sm" label={t("taxUS.autoTitle", { y })} items={tabItems} /></div>
 
   <div class="mt-4 space-y-4">
     {#if tab === "file"}
@@ -517,45 +394,25 @@
 
       <Card title={t(corp ? "taxUS.cc.ownerTitle" : "taxUS.partVTitle", { y })} flush>
         <div class="grid gap-3 border-b border-line px-4 py-3 sm:grid-cols-3 sm:px-5">
-          <div class="rounded-xl bg-fill px-3 py-2">
-            <div class="text-[12px] text-sub">{t("legal.5472.partIVTitle")}</div>
-            <div class="mt-0.5 text-[16px] font-medium text-ink"><Money value={p4.total} currency={cur} /></div>
-          </div>
-          <div class="rounded-xl bg-fill px-3 py-2">
-            <div class="text-[12px] text-sub">{t("legal.5472.partVOnlyTitle")}</div>
-            <div class="mt-0.5 text-[16px] font-medium text-ink"><Money value={p5.total} currency={cur} /></div>
-          </div>
-          <div class="rounded-xl bg-fill px-3 py-2">
-            <div class="text-[12px] text-sub">Line 1f / 1h ({formSet.length}× 5472)</div>
-            <div class="mt-0.5 text-[16px] font-medium text-ink"><Money value={p4.total + (corp ? 0 : p5.total)} currency={cur} /></div>
-          </div>
+          {#each summaryTiles as tile (tile.label)}
+            <div class="rounded-xl bg-fill px-3 py-2">
+              <div class="text-[12px] text-sub">{tile.label}</div>
+              <div class="mt-0.5 text-[16px] font-medium text-ink"><Money value={tile.value} currency={cur} /></div>
+            </div>
+          {/each}
         </div>
         <Table columns={cols} rows={rows5472} key={(r) => r._key}>
           {#snippet cell(r, c)}
             {#if c.key === "date"}<span class="text-sub num">{mdy(r.date)}</span>
             {:else if c.key === "desc"}
               <div class="flex items-center gap-2">
-                {#if r._bankId}
-                  <button type="button" class="text-start text-ink hover:underline" dir="auto" onclick={() => (S.drawer = r._bankId!)}>{r.desc}</button>
-                {:else}
-                  <span class="text-ink" dir="auto">{r.desc}</span>
-                  <IconButton icon="x" size="sm" label={t("common.remove")} onclick={() => removeEvent(r.id)} />
-                {/if}
+                {#if r._bankId}<button type="button" class="text-start text-ink hover:underline" dir="auto" onclick={() => (S.drawer = r._bankId!)}>{r.desc}</button>
+                {:else}<span class="text-ink" dir="auto">{r.desc}</span><IconButton icon="x" size="sm" label={t("common.remove")} onclick={() => removeEvent(r.id)} />{/if}
               </div>
             {:else if c.key === "treatment"}
-              <Select
-                variant="pill"
-                label={t("legal.5472.treatment")}
-                value={treatmentOf(r)}
-                options={treatmentOpts}
-                onchange={(v) => setRowTreatment(r, v as Part5472Treatment)} />
+              <Select variant="pill" label={t("legal.5472.treatment")} value={treatmentOf(r)} options={treatmentOpts} onchange={(v) => updateRow(r, "treatment", v)} />
             {:else if c.key === "party"}
-              <Select
-                variant="pill"
-                label={t("legal.5472.party")}
-                value={r.partyId ?? ""}
-                options={partyOpts}
-                onchange={(v) => setRowParty(r, v)} />
+              <Select variant="pill" label={t("legal.5472.party")} value={r.partyId ?? ""} options={partyOpts} onchange={(v) => updateRow(r, "partyId", v)} />
             {:else}<Money value={r.amount} currency={cur} plus />{/if}
           {/snippet}
           {#snippet empty()}<p class="px-4 py-4 text-[14px] text-sub sm:px-5">{t("taxUS.noOwner", { cat: catLabel("equity:owner") })}</p>{/snippet}
@@ -581,23 +438,17 @@
         <div class="space-y-3">
           <Switch label={t("us.5472.ipEnabled")} checked={!!ipArr.enabled} onchange={(v) => setIpArr({ enabled: v })} />
           {#if ipArr.enabled}
-            <Input
-              label={t("us.5472.ipScope")}
-              value={ipArr.scope ?? ""}
-              placeholder="DSP audio plugins, brand IP, and master/publishing music catalog"
-              onchange={(e: Event) => setIpArr({ scope: (e.currentTarget as HTMLInputElement).value })} />
+            <Input label={t("us.5472.ipScope")} value={ipArr.scope ?? ""} placeholder="DSP audio plugins, brand IP, and master/publishing music catalog" onchange={(e: Event) => setIpArr({ scope: (e.currentTarget as HTMLInputElement).value })} />
           {/if}
         </div>
       </Card>
 
       {#if !corp}
         <Card title={t("us.5472.statementsTitle", { y })} description={t("us.5472.ext7004Sub", { fax: ext7004.faxNumberDomestic, due: mdy(ext7004.originalDueDate), ext: mdy(ext7004.extendedDueDate) })}>
-          <div class="space-y-3 text-[12px]">
-            <pre class="overflow-x-auto rounded-xl bg-fill p-3 text-ink-2" dir="ltr">{stmtV.markdown}</pre>
-            {#if stmtVI.active}
-              <pre class="overflow-x-auto rounded-xl bg-fill p-3 text-ink-2" dir="ltr">{stmtVI.markdown}</pre>
-            {/if}
-            <pre class="overflow-x-auto rounded-xl bg-fill p-3 text-sub" dir="ltr">{ext7004.worksheetText}</pre>
+          <div class="space-y-3">
+            {@render stmtPre(stmtV.markdown)}
+            {#if stmtVI.active}{@render stmtPre(stmtVI.markdown)}{/if}
+            {@render stmtPre(ext7004.worksheetText, "text-sub")}
           </div>
         </Card>
       {/if}
@@ -606,84 +457,23 @@
       <Deadlines {y} />
     {:else if tab === "entity"}
       <Card title={t("legal.5472.partVII")} description={t("legal.5472.partVIISub")}>
-        {#snippet actions()}
-          <Button size="sm" variant="ghost" onclick={confirmAllNo}>{t("legal.5472.markAllNo")}</Button>
-        {/snippet}
+        {#snippet actions()}<Button size="sm" variant="ghost" onclick={confirmAllNo}>{t("legal.5472.markAllNo")}</Button>{/snippet}
         <ul class="divide-y divide-line">
           {#each partVIIQuestions as q (q)}
             <li class="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0">
               <span class="min-w-0 flex-1 basis-60 text-[13px] text-ink-2">{t(`legal.5472.${q}`)}</span>
-              <Segmented
-                size="sm"
-                label={t(`legal.5472.${q}`)}
-                value={partVII[q] === true ? "yes" : partVII[q] === false ? "no" : ""}
-                items={[
-                  { key: "yes", label: t("common.yes") },
-                  { key: "no", label: t("common.no") },
-                ]}
-                onchange={(v) => setPartVII(q, v === "yes")} />
+              <Segmented size="sm" label={t(`legal.5472.${q}`)} value={partVII[q] === true ? "yes" : partVII[q] === false ? "no" : ""} items={[{ key: "yes", label: t("common.yes") }, { key: "no", label: t("common.no") }]} onchange={(v) => setPartVII(q, v === "yes")} />
             </li>
           {/each}
         </ul>
       </Card>
 
-    {:else if !corp}
-        <Card title={t("us.w8.title")} description={t("us.w8.sub")}>
-          <div class="space-y-3">
-            <Input
-              label={t("us.w8.line5")}
-              dir="ltr"
-              value={fdoc.w8Line5Audit ?? ""}
-              placeholder="Leave blank if you have no U.S. SSN/ITIN"
-              onchange={(e: Event) => saveExtendedDoc({ ...fdoc, w8Line5Audit: (e.currentTarget as HTMLInputElement).value.trim() })} />
-            {#if w8Check.issues.length}
-              <ul class="space-y-1.5 rounded-xl border border-bad/30 bg-bad/8 p-3 text-[13px] text-ink">
-                {#each w8Check.issues as w (w.code)}
-                  <li><Badge size="sm" tone={w.severity === "P0" ? "bad" : "warn"}>{w.severity}</Badge> <span class="ms-1.5" dir="auto">{w.message}</span></li>
-                {/each}
-              </ul>
-              {#if w8Check.requires30DayChangeNotice}
-                <pre class="overflow-x-auto rounded-xl bg-fill p-3 text-[12px] text-ink-2" dir="ltr">{w8Check.changeInCircumstancesNotice}</pre>
-              {/if}
-            {:else if p.ownerTin}
-              <p class="rounded-xl bg-good/10 px-3 py-2 text-[13px] text-ink">
-                {t("us.w8.ok", { owner: w8Check.correctedTemplate.line1BeneficialOwnerName, ftin: w8Check.correctedTemplate.line6aForeignTin })}
-              </p>
-            {/if}
-          </div>
-        </Card>
-
-        <Card title={t("us.1042s.title", { y })} description={t("us.1042s.sub")} flush>
-          {#if rec1042S.rows.length}
-            <Table columns={s1042Cols} rows={rec1042S.rows} key={(r) => r.id ?? r.withholdingAgentName} stack>
-              {#snippet cell(r, c)}
-                {#if c.key === "payer"}<span class="text-ink" dir="auto">{r.withholdingAgentName}</span>
-                {:else if c.key === "gross"}<Money value={r.grossIncomeUsd} currency="USD" />
-                {:else if c.key === "withheld"}<Money value={r.federalTaxWithheldUsd} currency="USD" />
-                {:else if c.key === "ftc"}<Money value={r.creditableOnIsraeli1324Usd} currency="USD" class="text-good" />
-                {:else if c.key === "refund"}<Money value={r.overWithheldRefundableUsd} currency="USD" class={r.overWithheldRefundableUsd > 0 ? "text-warn" : "text-faint"} />
-                {:else}<IconButton icon="x" size="sm" label={t("common.remove")} onclick={() => remove1042S(r.id)} />{/if}
-              {/snippet}
-            </Table>
-            <p class="border-t border-line px-4 py-2.5 text-[13px] {trigger1040Nr.required ? 'text-warn' : 'text-sub'} sm:px-5" dir="auto">
-              {trigger1040Nr.legalReason}
-            </p>
-          {/if}
-          <div class="grid gap-2 border-t border-line px-4 py-3.5 sm:grid-cols-4 sm:px-5">
-            <Input label={t("us.1042s.payer")} bind:value={new1042.payer} placeholder="DistroKid / Google" />
-            <Input label={t("us.1042s.gross")} numeric type="number" step="any" bind:value={new1042.gross} placeholder="1000" />
-            <Input label={t("us.1042s.withheld")} numeric type="number" step="any" bind:value={new1042.withheld} placeholder="100" />
-            <div class="flex items-end"><Button size="sm" icon="plus" onclick={add1042S}>{t("us.1042s.add")}</Button></div>
-          </div>
-        </Card>
-    {/if}
-    {#if tab === "entity"}
       <Card title={t("legal.5472.partiesTitle")}>
         {#if (fdoc.relatedParties ?? []).length}
           <ul class="mb-3 divide-y divide-line">
             {#each fdoc.relatedParties ?? [] as rp (rp.id)}
               <li class="flex items-center justify-between gap-3 py-2 text-[13px]">
-                <span class="min-w-0 flex-1 text-ink" dir="auto">{rp.name}{rp.residenceCountry ? ` · ${rp.residenceCountry}` : ""}{rp.tin ? ` · ${rp.tin}` : ""}{rp.referenceId ? ` · ${rp.referenceId}` : ""}</span>
+                <span class="min-w-0 flex-1 text-ink" dir="auto">{[rp.name, rp.residenceCountry, rp.tin, rp.referenceId].filter(Boolean).join(" · ")}</span>
                 <IconButton icon="x" size="sm" label={t("common.remove")} onclick={() => removeParty(rp.id)} />
               </li>
             {/each}
@@ -699,71 +489,76 @@
       </Card>
 
       <Card title={t("taxUS.companyOwner")} description={t("taxUS.savedWith")}>
-      <div class="profile space-y-5">
-        <div>
-          <h3 class="mb-2.5 text-[12px] font-medium tracking-wide text-sub uppercase">{t("legal.5472.sectionCompany")}</h3>
-          <div class="space-y-3">
-            {#each COMPANY_FIELDS as [k, type, dir] (k)}
-              <Input
-                label={labelFor(k)}
-                {type}
-                {dir}
-                value={p[k] ?? ""}
-                required={!p[k] && !OPTIONAL.has(k)}
-                onchange={(e: Event) => setProfile({ [k]: (e.currentTarget as HTMLInputElement).value })} />
-            {/each}
-          </div>
+        <div class="profile space-y-5">
+          {#each PROFILE_SECTIONS as sec, i (sec.id)}
+            <div class={i > 0 ? "border-t border-line pt-4" : ""}>
+              <div class="mb-2.5 flex items-center justify-between gap-2">
+                <h3 class="text-[12px] font-medium tracking-wide text-sub uppercase">{t(sec.titleKey)}</h3>
+                {#if sec.id === "owner" && !p.ownerReferenceId && !p.ownerUsTin}
+                  <Button size="sm" variant="ghost" onclick={assignDefaultRefId}>{t("us.5472.genRefId")}</Button>
+                {/if}
+              </div>
+              <div class="space-y-3">
+                {#each sec.fields as [k, type, dir] (k)}
+                  <Input
+                    label={labelFor(k)}
+                    {type}
+                    {dir}
+                    value={p[k] ?? ""}
+                    required={!p[k] && !OPTIONAL.has(k)}
+                    hint={HINT_KEYS.has(k) ? t(`legal.hint.${k}`) : undefined}
+                    onchange={(e: Event) => setProfile({ [k]: (e.currentTarget as HTMLInputElement).value })} />
+                {/each}
+              </div>
+            </div>
+          {/each}
         </div>
-        <div class="border-t border-line pt-4">
-          <div class="mb-2.5 flex items-center justify-between gap-2">
-            <h3 class="text-[12px] font-medium tracking-wide text-sub uppercase">{t("legal.5472.sectionOwner")}</h3>
-            {#if !p.ownerReferenceId && !p.ownerUsTin}
-              <Button size="sm" variant="ghost" onclick={assignDefaultRefId}>{t("us.5472.genRefId")}</Button>
-            {/if}
-          </div>
-          <div class="space-y-3">
-            {#each OWNER_FIELDS as [k, type, dir] (k)}
-              <Input
-                label={labelFor(k)}
-                {type}
-                {dir}
-                value={p[k] ?? ""}
-                required={!p[k] && !OPTIONAL.has(k)}
-                onchange={(e: Event) => setProfile({ [k]: (e.currentTarget as HTMLInputElement).value })} />
-            {/each}
-          </div>
+        {#if missingIssues.length}<p class="mt-4 text-[12px] text-warn">{t("taxUS.missing", { list: missingIssues.map((m) => labelFor(m.field)).join(", ") })}</p>{/if}
+        <p class="mt-4 text-[12px] leading-relaxed text-faint">{t("taxUS.disclaimer")}</p>
+      </Card>
+    {:else if !corp}
+      <Card title={t("us.w8.title")} description={t("us.w8.sub")}>
+        <div class="space-y-3">
+          <Input label={t("us.w8.line5")} dir="ltr" value={fdoc.w8Line5Audit ?? ""} placeholder="Leave blank if you have no U.S. SSN/ITIN" onchange={(e: Event) => saveExtendedDoc({ ...fdoc, w8Line5Audit: (e.currentTarget as HTMLInputElement).value.trim() })} />
+          {#if w8Check.issues.length}
+            <ul class="space-y-1.5 rounded-xl border border-bad/30 bg-bad/8 p-3 text-[13px] text-ink">
+              {#each w8Check.issues as w (w.code)}
+                <li><Badge size="sm" tone={w.severity === "P0" ? "bad" : "warn"}>{w.severity}</Badge> <span class="ms-1.5" dir="auto">{w.message}</span></li>
+              {/each}
+            </ul>
+            {#if w8Check.requires30DayChangeNotice}{@render stmtPre(w8Check.changeInCircumstancesNotice)}{/if}
+          {:else if p.ownerTin}
+            <p class="rounded-xl bg-good/10 px-3 py-2 text-[13px] text-ink">{t("us.w8.ok", { owner: w8Check.correctedTemplate.line1BeneficialOwnerName, ftin: w8Check.correctedTemplate.line6aForeignTin })}</p>
+          {/if}
         </div>
-        <div class="border-t border-line pt-4">
-          <h3 class="mb-2.5 text-[12px] font-medium tracking-wide text-sub uppercase">{t("legal.5472.sectionCountries")}</h3>
-          <div class="space-y-3">
-            {#each COUNTRY_FIELDS as [k, type, dir] (k)}
-              <Input
-                label={labelFor(k)}
-                {type}
-                {dir}
-                value={p[k] ?? ""}
-                required={!p[k] && !OPTIONAL.has(k)}
-                hint={k === "businessCountries" || k === "taxReturnCountry" ? t(`legal.hint.${k}`) : undefined}
-                onchange={(e: Event) => setProfile({ [k]: (e.currentTarget as HTMLInputElement).value })} />
-            {/each}
-          </div>
+      </Card>
+
+      <Card title={t("us.1042s.title", { y })} description={t("us.1042s.sub")} flush>
+        {#if rec1042S.rows.length}
+          <Table columns={s1042Cols} rows={rec1042S.rows} key={(r) => r.id ?? r.withholdingAgentName} stack>
+            {#snippet cell(r, c)}
+              {#if c.key === "payer"}<span class="text-ink" dir="auto">{r.withholdingAgentName}</span>
+              {:else if c.key === "gross"}<Money value={r.grossIncomeUsd} currency="USD" />
+              {:else if c.key === "withheld"}<Money value={r.federalTaxWithheldUsd} currency="USD" />
+              {:else if c.key === "ftc"}<Money value={r.creditableOnIsraeli1324Usd} currency="USD" class="text-good" />
+              {:else if c.key === "refund"}<Money value={r.overWithheldRefundableUsd} currency="USD" class={r.overWithheldRefundableUsd > 0 ? "text-warn" : "text-faint"} />
+              {:else}<IconButton icon="x" size="sm" label={t("common.remove")} onclick={() => remove1042S(r.id)} />{/if}
+            {/snippet}
+          </Table>
+          <p class="border-t border-line px-4 py-2.5 text-[13px] {trigger1040Nr.required ? 'text-warn' : 'text-sub'} sm:px-5" dir="auto">{trigger1040Nr.legalReason}</p>
+        {/if}
+        <div class="grid gap-2 border-t border-line px-4 py-3.5 sm:grid-cols-4 sm:px-5">
+          <Input label={t("us.1042s.payer")} bind:value={new1042.payer} placeholder="DistroKid / Google" />
+          <Input label={t("us.1042s.gross")} numeric type="number" step="any" bind:value={new1042.gross} placeholder="1000" />
+          <Input label={t("us.1042s.withheld")} numeric type="number" step="any" bind:value={new1042.withheld} placeholder="100" />
+          <div class="flex items-end"><Button size="sm" icon="plus" onclick={add1042S}>{t("us.1042s.add")}</Button></div>
         </div>
-      </div>
-      {#if missingIssues.length}
-        <p class="mt-4 text-[12px] text-warn">{t("taxUS.missing", { list: missingIssues.map((m) => labelFor(m.field)).join(", ") })}</p>
-      {/if}
-      <p class="mt-4 text-[12px] leading-relaxed text-faint">{t("taxUS.disclaimer")}</p>
-    </Card>
+      </Card>
     {/if}
   </div>
 </div>
 
 <style>
-  /* privacy mode: the company's and owner's identifiers are personal data */
-  :global(html[data-private]) .profile :global(input) {
-    filter: blur(6px);
-  }
-  :global(html[data-private]) .profile :global(input:focus) {
-    filter: none;
-  }
+  :global(html[data-private]) .profile :global(input) { filter: blur(6px); }
+  :global(html[data-private]) .profile :global(input:focus) { filter: none; }
 </style>

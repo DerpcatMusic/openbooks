@@ -218,7 +218,6 @@ const ROUTES: Route[] = [
   ...both("/reports/gl", reports("gl")),
   ...both("/reports/ar", { opens: [["drill", click("main tbody td button")]] }),
   ...both("/reports/ap", { opens: [["drill", click("main tbody td button")]] }),
-  ...both("/counterparties", { opens: [["row", click(ROW)]] }),
   ...both("/rules", {
     opens: [
       ["peek", click("main td button[title]")],
@@ -246,14 +245,6 @@ const ROUTES: Route[] = [
   ...both("/you"),
   { e: "noa", path: `/print/${year}` },
   { e: "noa", path: `/print/${year}/1301` },
-  {
-    e: "acme",
-    path: "/dev/ui",
-    opens: [
-      ["dialog", "location.search += '&open=dialog'"],
-      ["drawer", "location.search += '&open=drawer'"],
-    ],
-  },
 ];
 
 type Case = { r: Route; width: number; lang: string; theme: string; priv: boolean; open?: [string, string] };
@@ -321,29 +312,13 @@ async function one(t: Tab, c: Case, name: string, script: string, setScript: (id
       );
       if (!ok) return false;
       if (c.r.setup) await t.evaluate(`(async () => { ${c.r.setup} })()`);
-      if (snippet) {
-        await t.evaluate(`(async () => { ${snippet}; })()`);
-        // the dev gallery's open=… is a reload
-        if (snippet.startsWith("location."))
-          await t.evaluate(`(async () => { for (let i = 0; i < 100 && !document.querySelector("[data-gallery-ready]"); i++) await ${sleep(100)}; })()`);
-      }
+      if (snippet) await t.evaluate(`(async () => { ${snippet}; })()`);
       await t.evaluate(`(async () => { await ${sleep(c.open ? 450 : 250)}; })()`);
       return true;
     };
     if (!(await run(c.open?.[1]))) failures.push(`${name}: did not render`);
     else {
       for (const p of (await t.evaluate(`(${audit.toString()})()`)) as string[]) failures.push(`${name}: ${p}`);
-      if (c.r.path === "/dev/ui" && !c.open && c.theme === "light" && !c.priv) {
-        // every menu, and the tooltip
-        const menus: number = await t.evaluate(`document.querySelectorAll("main [data-ui=menu-trigger]").length`);
-        for (let i = 0; i < menus; i++) {
-          await t.evaluate(`(async () => { document.querySelectorAll("main [data-ui=menu-trigger]")[${i}].click(); await ${sleep(150)}; })()`);
-          for (const p of (await t.evaluate(`(${audit.toString()})()`)) as string[]) failures.push(`${name} menu ${i + 1}: ${p}`);
-          await t.evaluate(`document.querySelectorAll("[data-ui=menu]:popover-open").forEach(m => m.hidePopover())`);
-        }
-        await t.evaluate(`(async () => { document.querySelector("main [data-ui=tooltip] button").focus(); await ${sleep(150)}; })()`);
-        for (const p of (await t.evaluate(`(${audit.toString()})()`)) as string[]) failures.push(`${name} tooltip: ${p}`);
-      }
       if (SHOTS) {
         const { data } = await t.page("Page.captureScreenshot", { format: "png", captureBeyondViewport: !c.open });
         await Bun.write(join(SHOTS, `${name.replace(/\W+/g, "-")}.png`), Buffer.from(data, "base64"));

@@ -48,7 +48,14 @@ export interface FlowOpts {
   mid: Omit<FlowItem, "value">;
   surplus: Omit<FlowItem, "value">;
   deficit: Omit<FlowItem, "value">;
+  /** Optional tax reserve split out of positive net retained (`Kept`) into Tax Reserve + Spendable. */
+  taxReserve?: number;
+  taxReserveMeta?: Omit<FlowItem, "value">;
+  spendableMeta?: Omit<FlowItem, "value">;
 }
+
+const DEFAULT_TAX_RESERVE: Omit<FlowItem, "value"> = { key: "~tax-reserve", label: "Tax Reserve", color: "var(--color-warn)" };
+const DEFAULT_SPENDABLE: Omit<FlowItem, "value"> = { key: "~spendable", label: "Spendable", color: "var(--color-good)" };
 
 /** The n largest items, the rest folded into one `other` item (kept only when it is worth something). */
 export function topN(items: readonly FlowItem[], n: number, other: Omit<FlowItem, "value">): FlowItem[] {
@@ -64,7 +71,17 @@ export function sankey(sources: readonly FlowItem[], targets: readonly FlowItem[
     dst = targets.filter((s) => s.value > 0);
   const tin = src.reduce((a, s) => a + s.value, 0),
     tout = dst.reduce((a, s) => a + s.value, 0);
-  if (tin > tout) dst.push({ ...o.surplus, value: tin - tout });
+  if (tin > tout) {
+    const kept = tin - tout;
+    const reserve = o.taxReserve && o.taxReserve > 0 ? Math.min(kept, o.taxReserve) : 0;
+    const spendable = kept - reserve;
+    if (reserve > 0.005) {
+      dst.push({ ...(o.taxReserveMeta ?? DEFAULT_TAX_RESERVE), value: reserve });
+      if (spendable > 0.005) dst.push({ ...(o.spendableMeta ?? { ...DEFAULT_SPENDABLE, color: o.surplus.color }), value: spendable });
+    } else {
+      dst.push({ ...o.surplus, value: kept });
+    }
+  }
   if (tout > tin) src.push({ ...o.deficit, value: tout - tin });
   const total = Math.max(tin, tout);
   if (!total) return { nodes: [] as FlowNode[], links: [] as FlowLink[], total: 0 };
@@ -154,13 +171,14 @@ export function sankeyHubs(
   // Balance each hub individually: excess inflow goes to surplus, excess outflow comes from deficit.
   let totalSurplus = 0;
   let totalDeficit = 0;
+  const hubSurpluses: { key: string; diff: number }[] = [];
   for (const h of hubList) {
     const hi = hubIn.get(h.key) ?? 0;
     const ho = hubOut.get(h.key) ?? 0;
     if (hi > ho + 0.005) {
       const diff = hi - ho;
       totalSurplus += diff;
-      outEdges.push({ from: h.key, to: o.surplus.key, value: diff });
+      hubSurpluses.push({ key: h.key, diff });
       hubOut.set(h.key, hi);
     } else if (ho > hi + 0.005) {
       const diff = ho - hi;
@@ -171,7 +189,33 @@ export function sankeyHubs(
     h.value = Math.max(hi, ho);
   }
   const activeHubs = hubList.filter((h) => h.value > 0);
-  if (totalSurplus > 0.005) dstList.push({ ...o.surplus, value: totalSurplus });
+  if (totalSurplus > 0.005) {
+    const reserve = o.taxReserve && o.taxReserve > 0 ? Math.min(totalSurplus, o.taxReserve) : 0;
+    if (reserve > 0.005) {
+      const taxMeta = o.taxReserveMeta ?? DEFAULT_TAX_RESERVE;
+      const spendMeta = o.spendableMeta ?? { ...DEFAULT_SPENDABLE, color: o.surplus.color };
+      const taxFrac = reserve / totalSurplus;
+      let actualReserve = 0;
+      let actualSpendable = 0;
+      for (const s of hubSurpluses) {
+        const hubTax = s.diff * taxFrac;
+        const hubSpend = s.diff - hubTax;
+        if (hubTax > 0.005) {
+          outEdges.push({ from: s.key, to: taxMeta.key, value: hubTax });
+          actualReserve += hubTax;
+        }
+        if (hubSpend > 0.005) {
+          outEdges.push({ from: s.key, to: spendMeta.key, value: hubSpend });
+          actualSpendable += hubSpend;
+        }
+      }
+      if (actualReserve > 0.005) dstList.push({ ...taxMeta, value: actualReserve });
+      if (actualSpendable > 0.005) dstList.push({ ...spendMeta, value: actualSpendable });
+    } else {
+      for (const s of hubSurpluses) outEdges.push({ from: s.key, to: o.surplus.key, value: s.diff });
+      dstList.push({ ...o.surplus, value: totalSurplus });
+    }
+  }
   if (totalDeficit > 0.005) srcList.push({ ...o.deficit, value: totalDeficit });
 
   const total = activeHubs.reduce((a, h) => a + h.value, 0);

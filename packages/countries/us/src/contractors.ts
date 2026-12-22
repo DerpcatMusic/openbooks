@@ -5,6 +5,7 @@
 // - Foreign contractors performing 100% of services outside the US (IRC §862(a)(3), e.g., Israeli subcontractors):
 //   0% US withholding, NO Form 1099-NEC, NO Form 1042-S; payer must retain signed Form W-8BEN / W-8BEN-E + foreign-performance statement on file.
 // - Free IRS IRIS Taxpayer Portal CSV upload generator (`exportIris1099NecCsv`).
+import { round2 as r2 } from "@openbooks/core";
 import { ascii } from "./irs.ts";
 
 export type TinType = "ssn" | "ein";
@@ -102,18 +103,23 @@ export function classifyContractorCompliance(
   opts?: { isLegalServices?: boolean },
 ): ContractorComplianceAssessment {
   const thresholdUsd = nec1099Threshold(year);
-  if (vendor.exempt) {
-    return {
-      classification: "exempt",
-      thresholdUsd,
-      withholdingRate: 0,
-      file1099Nec: false,
-      file1042S: false,
-      requiredDocsOnFile: [],
-      missingDocs: [],
-      citation: "IRC §6041",
-    };
-  }
+  const make = (
+    classification: ContractorComplianceAssessment["classification"],
+    citation: string,
+    extra: Partial<Omit<ContractorComplianceAssessment, "classification" | "thresholdUsd" | "citation">> = {},
+  ): ContractorComplianceAssessment => ({
+    classification,
+    thresholdUsd,
+    withholdingRate: 0,
+    file1099Nec: false,
+    file1042S: false,
+    requiredDocsOnFile: [],
+    missingDocs: [],
+    ...extra,
+    citation,
+  });
+
+  if (vendor.exempt) return make("exempt", "IRC §6041");
 
   if (isForeignVendor(vendor)) {
     const outsideUs = vendor.servicesPerformedOutsideUs !== false;
@@ -121,41 +127,24 @@ export function classifyContractorCompliance(
     if (!vendor.w8ben) missingDocs.push("noW8Ben");
     if (outsideUs && !vendor.foreignPerformanceCert) missingDocs.push("noForeignPerfCert");
 
-    if (outsideUs) {
-      return {
-        classification: "foreign_outside_us_exempt",
-        thresholdUsd,
-        withholdingRate: 0,
-        file1099Nec: false,
-        file1042S: false,
-        requiredDocsOnFile: ["W-8BEN", "ForeignPerformanceCertificate"],
-        missingDocs,
-        citation: "IRC §862(a)(3) & 26 CFR §1.6041-4(a) (foreign-source services: 0% withholding, no 1099-NEC, no 1042-S)",
-      };
-    }
-    return {
-      classification: "foreign_in_us_1042s",
-      thresholdUsd,
-      withholdingRate: 0.3,
-      file1099Nec: false,
-      file1042S: reportablePaidUsd > 0,
-      requiredDocsOnFile: ["W-8BEN"],
-      missingDocs,
-      citation: "IRC §861(a)(3) & IRC §1441 (U.S.-source personal services by NRA: 30% withholding & Form 1042-S)",
-    };
+    return outsideUs
+      ? make("foreign_outside_us_exempt", "IRC §862(a)(3) & 26 CFR §1.6041-4(a) (foreign-source services: 0% withholding, no 1099-NEC, no 1042-S)", {
+          requiredDocsOnFile: ["W-8BEN", "ForeignPerformanceCertificate"],
+          missingDocs,
+        })
+      : make("foreign_in_us_1042s", "IRC §861(a)(3) & IRC §1441 (U.S.-source personal services by NRA: 30% withholding & Form 1042-S)", {
+          withholdingRate: 0.3,
+          file1042S: reportablePaidUsd > 0,
+          requiredDocsOnFile: ["W-8BEN"],
+          missingDocs,
+        });
   }
 
   if (vendor.payee === "corporation" && !opts?.isLegalServices) {
-    return {
-      classification: "us_corporation_exempt",
-      thresholdUsd,
-      withholdingRate: 0,
-      file1099Nec: false,
-      file1042S: false,
+    return make("us_corporation_exempt", "26 CFR §1.6041-3(p)(1) (corporate payee exemption; W-9 establishes corporate status)", {
       requiredDocsOnFile: ["W-9"],
       missingDocs: vendor.w9 ? [] : ["noW9"],
-      citation: "26 CFR §1.6041-3(p)(1) (corporate payee exemption; W-9 establishes corporate status)",
-    };
+    });
   }
 
   const missingDocs: ContractorComplianceAssessment["missingDocs"] = [];
@@ -164,16 +153,12 @@ export function classifyContractorCompliance(
   if (!vendor.address || !(vendor.city || /\d{5}/.test(vendor.address))) missingDocs.push("noAddress");
 
   const due = reportablePaidUsd >= thresholdUsd;
-  return {
-    classification: due ? "us_1099_nec" : "us_below_threshold",
-    thresholdUsd,
+  return make(due ? "us_1099_nec" : "us_below_threshold", year >= 2026 ? "IRC §6041A & OBBBA §70433 ($2,000 threshold)" : "IRC §6041A ($600 threshold)", {
     withholdingRate: due && !vendor.tin ? 0.24 : 0,
     file1099Nec: due,
-    file1042S: false,
     requiredDocsOnFile: ["W-9"],
     missingDocs: due ? missingDocs : [],
-    citation: year >= 2026 ? "IRC §6041A & OBBBA §70433 ($2,000 threshold)" : "IRC §6041A ($600 threshold)",
-  };
+  });
 }
 
 /** Ledger accounts (the part after "type:") whose outflows are payments for services. */
@@ -188,7 +173,6 @@ const norm = (s: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
-const r2 = (n: number) => Math.round(n * 100) / 100;
 
 export type Via = "bank" | "card" | "network" | "unknown";
 /** How a payment left the account: a card or a payment network means Form 1099-K reports it, not you. */
@@ -316,43 +300,46 @@ export function prepare1099s(i: {
   return [...rows.values()].filter((r) => r.total > 0 || r.excluded > 0).sort((a, b) => b.total - a.total);
 }
 
+const vendorAddr = (v: Vendor1099 | null | undefined) =>
+  v?.city
+    ? { city: v.city, state: v.state ?? "", zip: v.zip ?? "" }
+    : splitCityStateZip(v?.address?.includes(",") ? v.address.slice(v.address.indexOf(",") + 1) : "");
+
 const csv = (v: unknown) => {
   const s = String(v ?? "");
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
+const CSV_1099_HEAD = [
+  "Tax year",
+  "Form",
+  "Payer name",
+  "Payer TIN",
+  "Payer address",
+  "Payer city",
+  "Payer state",
+  "Payer ZIP",
+  "Payer phone",
+  "Recipient name",
+  "Recipient TIN type",
+  "Recipient TIN",
+  "Recipient address",
+  "Recipient city",
+  "Recipient state",
+  "Recipient ZIP",
+  "Recipient country",
+  "Account number",
+  "Box 1a Nonemployee compensation",
+  "Box 4 Federal income tax withheld",
+  "Box 5 State tax withheld",
+  "Box 6 State/Payer's state no.",
+  "Box 7 State income",
+];
 /** One line per payee to file: the data a 1099-NEC needs, in the order of the form's boxes. For an e-file provider or for typing into IRIS. */
 export function csv1099(rows: readonly Row1099[], payer: Payer, year: number): string {
-  const head = [
-    "Tax year",
-    "Form",
-    "Payer name",
-    "Payer TIN",
-    "Payer address",
-    "Payer city",
-    "Payer state",
-    "Payer ZIP",
-    "Payer phone",
-    "Recipient name",
-    "Recipient TIN type",
-    "Recipient TIN",
-    "Recipient address",
-    "Recipient city",
-    "Recipient state",
-    "Recipient ZIP",
-    "Recipient country",
-    "Account number",
-    "Box 1a Nonemployee compensation",
-    "Box 4 Federal income tax withheld",
-    "Box 5 State tax withheld",
-    "Box 6 State/Payer's state no.",
-    "Box 7 State income",
-  ];
-  const out = [head.map(csv).join(",")];
+  const out = [CSV_1099_HEAD.map(csv).join(",")];
   for (const r of rows.filter((x) => x.file)) {
     const v = r.vendor,
-      a = v?.city
-        ? { city: v.city, state: v.state ?? "", zip: v.zip ?? "" }
-        : splitCityStateZip(v?.address?.includes(",") ? v.address.slice(v.address.indexOf(",") + 1) : "");
+      a = vendorAddr(v);
     out.push(
       [
         year,
@@ -403,6 +390,35 @@ const formatTinDigits = (tin: string | undefined, kind: TinType): string => {
   return kind === "ein" ? `${d.slice(0, 2)}-${d.slice(2)}` : `${d.slice(0, 3)}-${d.slice(3, 5)}-${d.slice(5)}`;
 };
 
+const IRIS_1099_HEAD = [
+  "Tax Year",
+  "Form Type",
+  "Payer Name",
+  "Payer TIN Type",
+  "Payer TIN",
+  "Payer Street Address",
+  "Payer City",
+  "Payer State",
+  "Payer ZIP",
+  "Payer Country",
+  "Payer Phone",
+  "Recipient Name",
+  "Recipient TIN Type",
+  "Recipient TIN",
+  "Recipient Street Address",
+  "Recipient City",
+  "Recipient State",
+  "Recipient ZIP",
+  "Recipient Country",
+  "Account Number",
+  "Box 1 Nonemployee Compensation",
+  "Box 2 Direct Sales 5000 Plus",
+  "Box 4 Federal Tax Withheld",
+  "Box 5 State Tax Withheld",
+  "Box 6 State Payer Number",
+  "Box 7 State Income",
+];
+
 /**
  * Generates an IRS IRIS Taxpayer Portal (Information Returns Intake System) upload-ready CSV for Form 1099-NEC.
  * Automatically filters out foreign contractors performing services outside the U.S. (IRC §862(a)(3)),
@@ -410,49 +426,33 @@ const formatTinDigits = (tin: string | undefined, kind: TinType): string => {
  * Accepts either `Row1099[]` (from `prepare1099s`) or `DirectContractor1099Input[]`.
  */
 export function exportIris1099NecCsv(contractors: readonly (Row1099 | DirectContractor1099Input)[], payer: Payer, year: number): string {
-  const head = [
-    "Tax Year",
-    "Form Type",
-    "Payer Name",
-    "Payer TIN Type",
-    "Payer TIN",
-    "Payer Street Address",
-    "Payer City",
-    "Payer State",
-    "Payer ZIP",
-    "Payer Country",
-    "Payer Phone",
-    "Recipient Name",
-    "Recipient TIN Type",
-    "Recipient TIN",
-    "Recipient Street Address",
-    "Recipient City",
-    "Recipient State",
-    "Recipient ZIP",
-    "Recipient Country",
-    "Account Number",
-    "Box 1 Nonemployee Compensation",
-    "Box 2 Direct Sales 5000 Plus",
-    "Box 4 Federal Tax Withheld",
-    "Box 5 State Tax Withheld",
-    "Box 6 State Payer Number",
-    "Box 7 State Income",
-  ];
+  const clean = (s: string | undefined) => ascii(s ?? "").trim();
   const payerKind: TinType = payer.tinType ?? (/^\s*\d{2}-?\d{7}\s*$/.test(payer.tin ?? "") ? "ein" : "ssn");
-  const payerTin = formatTinDigits(payer.tin, payerKind);
-  const payerPhone = (payer.phone ?? "").replace(/\D/g, "");
+  const payerCols = [
+    year,
+    "1099-NEC",
+    clean(payer.name),
+    payerKind.toUpperCase(),
+    formatTinDigits(payer.tin, payerKind),
+    clean(payer.address),
+    clean(payer.city),
+    clean(payer.state).toUpperCase(),
+    clean(payer.zip),
+    "US",
+    (payer.phone ?? "").replace(/\D/g, ""),
+  ];
   const threshold = nec1099Threshold(year);
-  const out = [head.map(csv).join(",")];
+  const out = [IRIS_1099_HEAD.map(csv).join(",")];
 
   for (const item of contractors) {
     let v: Vendor1099 | null;
     let recName: string;
     let box1: number;
-    let fedWh = 0;
-    let stateWh = 0;
-    let stateNo = "";
-    let stateInc = 0;
-    let acctNo = "";
+    let fedWh = 0,
+      stateWh = 0,
+      stateNo = "",
+      stateInc = 0,
+      acctNo = "";
 
     if ("payments" in item && "file" in item) {
       if (!item.file || item.status === "foreign" || item.status === "corporation" || item.status === "exempt") continue;
@@ -473,42 +473,24 @@ export function exportIris1099NecCsv(contractors: readonly (Row1099 | DirectCont
     }
 
     const recKind: TinType = v?.tin ? tinKind(v) : "ssn";
-    const recTin = v?.tin ? formatTinDigits(v.tin, recKind) : "";
-    const addr = v?.city
-      ? { city: v.city, state: (v.state ?? "").toUpperCase(), zip: v.zip ?? "" }
-      : splitCityStateZip(v?.address?.includes(",") ? v.address.slice(v.address.indexOf(",") + 1) : "");
-
+    const addr = vendorAddr(v);
     out.push(
       [
-        year,
-        "1099-NEC",
-        ascii(payer.name ?? "").trim(),
-        payerKind.toUpperCase(),
-        payerTin,
-        ascii(payer.address ?? "").trim(),
-        ascii(payer.city ?? "").trim(),
-        ascii(payer.state ?? "")
-          .toUpperCase()
-          .trim(),
-        ascii(payer.zip ?? "").trim(),
-        "US",
-        payerPhone,
-        ascii(recName).trim(),
+        ...payerCols,
+        clean(recName),
         v?.tin ? recKind.toUpperCase() : "",
-        recTin,
-        ascii(v?.address?.split(",")[0] ?? "").trim(),
-        ascii(addr.city).trim(),
-        ascii(addr.state).trim(),
-        ascii(addr.zip).trim(),
-        ascii(v?.country || "US")
-          .toUpperCase()
-          .trim() || "US",
-        ascii(acctNo || v?.id || "").trim(),
+        v?.tin ? formatTinDigits(v.tin, recKind) : "",
+        clean(v?.address?.split(",")[0]),
+        clean(addr.city),
+        clean(addr.state).toUpperCase(),
+        clean(addr.zip),
+        clean(v?.country || "US").toUpperCase() || "US",
+        clean(acctNo || v?.id),
         box1.toFixed(2),
         "N",
         fedWh > 0 ? fedWh.toFixed(2) : "0.00",
         stateWh > 0 ? stateWh.toFixed(2) : "",
-        ascii(stateNo).trim(),
+        clean(stateNo),
         stateInc > 0 ? stateInc.toFixed(2) : "",
       ]
         .map(csv)
@@ -521,9 +503,7 @@ export function exportIris1099NecCsv(contractors: readonly (Row1099 | DirectCont
 /** Box values for one recipient's 1099-NEC (a plain data object for the PDF field map). */
 export function nec1099(r: Row1099, payer: Payer, year: number) {
   const v = r.vendor!,
-    a = v.city
-      ? { city: v.city, state: v.state ?? "", zip: v.zip ?? "" }
-      : splitCityStateZip(v.address?.includes(",") ? v.address.slice(v.address.indexOf(",") + 1) : "");
+    a = vendorAddr(v);
   return {
     year,
     payer: { ...payer, name: ascii(payer.name) },

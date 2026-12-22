@@ -43,11 +43,9 @@
         {#snippet foot()}
           <tr class="font-medium">
             <td class="px-3 py-2 ps-4 sm:ps-5" colspan="3">{t("dep.total")}</td>
-            <td class="num px-3 py-2 text-end"><Money value={reg.totals.cost} cents={false} /></td>
-            <td></td>
-            <td class="num px-3 py-2 text-end"><Money value={reg.totals.amount} cents={false} /></td>
-            <td class="num px-3 py-2 text-end"><Money value={reg.totals.accumulated} cents={false} /></td>
-            <td class="num px-3 py-2 pe-4 text-end sm:pe-5"><Money value={reg.totals.remaining} cents={false} /></td>
+            {#each ["cost", null, "amount", "accumulated", "remaining"] as const as k, i (i)}
+              <td class="num px-3 py-2 text-end {k === 'remaining' ? 'pe-4 sm:pe-5' : ''}">{#if k}<Money value={reg.totals[k]} cents={false} />{/if}</td>
+            {/each}
           </tr>
         {/snippet}
       </Table>

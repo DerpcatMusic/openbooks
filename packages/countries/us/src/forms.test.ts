@@ -60,7 +60,7 @@ async function fill(id: IrsPdf["id"], values: Readonly<Record<string, string>>, 
             : [],
       ),
   );
-  void page;
+  page;
   return { doc, back };
 }
 

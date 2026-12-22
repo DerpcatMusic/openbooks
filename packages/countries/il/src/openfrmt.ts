@@ -9,7 +9,7 @@
 // type, record ordering inside the file and CRLF line ends. Run the output through the Tax Authority's simulator before relying on it.
 // This is NOT a registered program: OpenBooks has no software registration number (field 1006 is zeros). Registration is a separate process.
 import layout from "../form/openfrmt-1.31.json";
-import { zip, type ZipFile } from "@openbooks/core";
+import { round2 as r2, zip, type ZipFile } from "@openbooks/core";
 
 type Rec = { length: number; fields: [number, "Str" | "Num", number, number, string][] };
 const L = layout.records as unknown as Record<string, Rec>;
@@ -158,7 +158,6 @@ export interface UniformInput {
   accountName?: (account: string) => string;
 }
 
-const r2 = (n: number) => Math.round(n * 100) / 100;
 const ymd = (d: string) => +d.replaceAll("-", "");
 const digits = (s: string | undefined) => +(s ?? "").replace(/\D/g, "") || 0;
 const PAY: Record<string, number> = { cash: 1, cheque: 2, check: 2, card: 3, transfer: 4, other: 9 };

@@ -4,7 +4,6 @@
 export default {
   // ---- /home תא טייס ציות ומזומן פנוי לאחר מס ----
   "cockpit.title": "מזומן פנוי לאחר מס ומכ״ם ציות",
-  "cockpit.sub": "מפריד מס הכנסה, ביטוח לאומי, פנסיה חובה, מע״מ ואגרות שטרם שולמו מהמזומן הפנוי האמיתי.",
   "cockpit.totalCash": "סה״כ מזומן בבנק",
   "cockpit.taxReserve": "רזרבת מס וחובות חוקיים",
   "cockpit.spendableCash": "מזומן פנוי באמת (אחרי מס)",
@@ -26,8 +25,6 @@ export default {
   "cockpit.status.all": "הכול",
   "cockpit.status.blocked": "חסום",
   "cockpit.status.must_do": "לביצוע",
-  "cockpit.status.done": "בוצע",
-  "cockpit.fixNow": "פתיחה",
 
   // מד תקרת עוסק פטור ₪122,833
   "cockpit.patur.breachTitle": "חריגה מתקרת עוסק פטור ({pct}%)",
@@ -46,8 +43,6 @@ export default {
   "cockpit.cb.unresolvedDetail": "בחרו בין ייחוס שקוף (זיכוי מס זר סעיף 204) לבין חברה זרה אטומה וצרפו טופס 150.",
   "cockpit.cb.form150Title": "צירוף טופס 150 להחזקה ב־LLC זר ({y})",
   "cockpit.cb.form150Detail": "חובת הצהרה שנתית על החזקה בחבר בני אדם תושב חוץ יחד עם דוח 1301.",
-  "cockpit.cb.okTitle": "סיווג חוזר 5/2004 וטופס 150 מעודכנים",
-  "cockpit.cb.okDetail": "העמדה המיסויית בישראל הוגדרה וטופס 150 סומן כהוגש.",
 
   // סטייה של 15% במקדמות ביטוח לאומי + ספירה לאחור ל־31.12 לפנסיה וקרן השתלמות
   "cockpit.btl.offTitle": "מקדמות ביטוח לאומי כבויות",
@@ -61,10 +56,6 @@ export default {
 
   "cockpit.pension.dueTitle": "הפקדת פנסיה חובה עד 31.12 (נותרו {days} ימים)",
   "cockpit.pension.dueDetail": "חסרים ₪{pension} להשלמת פנסיה חובה לעצמאי (ועוד ₪{kh} תקרת קרן השתלמות מוכרת).",
-  "cockpit.pension.khTitle": "חלון הפקדה לקרן השתלמות עד 31.12 ({days} ימים)",
-  "cockpit.pension.khDetail": "נותרה תקרה מוכרת של ₪{kh} לקרן השתלמות (סעיף 17(5א)) לפני תום השנה.",
-  "cockpit.pension.okTitle": "חובת הפקדה לפנסיה לעצמאי מולאה",
-  "cockpit.pension.okDetail": "ההפקדה המינימלית כחוק לשנת המס מכוסה.",
 
   // טופס 5472 אמריקאי + דוח שנתי ויומינג
   "cockpit.us5472.doneTitle": "טופס 5472 ו־1120 פרו־פורמה הוגשו ({y})",
@@ -74,15 +65,12 @@ export default {
   "cockpit.us5472.readyTitle": "שליחת טופס 5472 + 1120 פרו־פורמה לשנת {y}",
   "cockpit.us5472.readyDetail": "מועד אחרון {due} (קנס $25,000 לפי IRC §6038A). שלחו בפקס ל־IRS במספר {fax} ושמרו אישור שידור.",
 
-  "cockpit.wy.doneTitle": "דוח שנתי בוויומינג הוגש ({y})",
-  "cockpit.wy.doneDetail": "תקינות רישום החברה נשמרה (אגרת ${fee}).",
   "cockpit.wy.missingDateTitle": "הגדרת תאריך התאגדות ל־LLC בוויומינג",
   "cockpit.wy.missingDateDetail": "הדוח השנתי (${fee} מינימום) חל ב־1 בחודש השנה להתאגדות החברה.",
   "cockpit.wy.overdueTitle": "איחור בדוח שנתי בוויומינג ({due})",
   "cockpit.wy.dueTitle": "דוח שנתי בוויומינג לתשלום עד {due}",
   "cockpit.wy.dueDetail": "אגרת רישיון מינימלית בסך ${fee} ב־1 לחודש יום השנה להתאגדות ({due}) באתר wyobiz.wyo.gov.",
 
-  "cockpit.de.doneTitle": "מס LLC שנתי בדלאוור שולם ({y})",
   "cockpit.de.dueTitle": "מס LLC שנתי בדלאוור לתשלום עד {due}",
   "cockpit.de.detail": "אגרה קבועה בסך ${fee} לתשלום עד {due}.",
   "cockpit.state.missingTitle": "הגדרת מדינת התאגדות בארה״ב",
@@ -91,14 +79,10 @@ export default {
   // היגיינת ספרים וקבלות
   "cockpit.hygiene.unreviewedTitle": "{n} תנועות ממתינות לסיווג",
   "cockpit.hygiene.unreviewedDetail": "סווגו לחשבונות בספר הראשי כדי שדוח רווח והפסד ורזרבת המס יהיו מדויקים.",
-  "cockpit.hygiene.reviewedOkTitle": "תור הסיווג נקי",
-  "cockpit.hygiene.reviewedOkDetail": "כל תנועות הבנק המיובאות מסווגות.",
   "cockpit.hygiene.transfersTitle": "{n} העברות בין־ישויות לא מקושרות",
   "cockpit.hygiene.transfersDetail": "אשרו העברות בין ה־LLC לחשבון האישי כדי למנוע ניפוח הכנסה חייבת.",
   "cockpit.hygiene.receiptsTitle": "{n} תנועות עסקיות ללא אסמכתא/קבלה",
   "cockpit.hygiene.receiptsDetail": "צרפו חשבוניות ספק או הנפיקו קבלה למוכנות מלאה לביקורת.",
-  "cockpit.hygiene.receiptsOkTitle": "אסמכתאות וקבלות מותאמות",
-  "cockpit.hygiene.receiptsOkDetail": "לא נמצאו תנועות עסקיות ללא אסמכתא.",
 
   // ---- /reports: פרו־פורמה ו־ROI + גשר הצהרת הון טופס 1219 ----
   "reports.tab.proforma": "פרו־פורמה ו־ROI",
@@ -146,7 +130,6 @@ export default {
 
   "pf.ue.title": "כלכלת יחידה ותשואה על ההון (Unit Economics & ROI)",
   "pf.ue.sub": "חישוב LTV, החזר CAC, נקודת איזון, ROI, ROIC, ערך נוכחי נקי (NPV) ו־IRR שנתי מהיסוד.",
-  "pf.ue.in.mrr": "הכנסה חודשית חוזרת (MRR)",
   "pf.ue.in.arpu": "הכנסה ממוצעת ללקוח / רישיון (ARPU)",
   "pf.ue.in.varCost": "עלות משתנה נוספת (%)",
   "pf.ue.in.cac": "עלות רכישת לקוח (CAC)",
@@ -233,181 +216,14 @@ export default {
   "statutory.alloc.drawerWarn": "חשבונית מס מעל ₪5,000 לפני מע״מ (לאחר 01.06.2026): חובה להזין מספר הקצאה בן 9 ספרות משע״מ לפני ההנפקה.",
 
   // ---- משטח 1: מעקב שרשרת תקבולים ועמלות מט״ח (/provenance) ----
-  "nav.provenance": "שרשרת תקבולים",
-  "prov.openBtn": "שרשרת תקבולים",
-  "prov.title": "סייר שרשרת תקבולים ומסלולי מט״ח (Payout Provenance)",
-  "prov.sub": "מעקב מקצה לקצה מהזמנת לקוח או דוח תמלוגים ← אצוות תשלום ← Mercury ••3295 ← גשר מט״ח (Wise / IBKR) ← בנק בישראל (מס״ב).",
-  "prov.mode.live": "נתוני ספרים חיים",
-  "prov.mode.blueprints": "תבניות ייחוס למסלולים",
-  "prov.kpi.retention": "שימור נטו משוקלל",
-  "prov.kpi.gross": "מחזור מקור ברוטו",
-  "prov.kpi.landed": "נטו שנחת בשקלים (₪)",
-  "prov.kpi.leakage": "שחיקת עמלות ומרווחי מט״ח",
-  "prov.kpi.tiers": "דרגה 3: {t3} · דרגה 2: {t2} · דרגה 1: {t1}",
-
-  "prov.tier.3": "דרגה 3 · התאמה קריפטוגרפית / מזהה ACH בן 15 ספרות / UETR / מזהה אצווה",
-  "prov.tier.2": "דרגה 2 · אסמכתא מוזרקת (OB-… / P… / תיאור POLAR)",
-  "prov.tier.1": "דרגה 1 · חלון מותאם־עמלה (Tipalti -$5.32 / התאמת אגורות מס״ב)",
-  "prov.tierShort.3": "דרגה 3 · מזהה Trace / FK",
-  "prov.tierShort.2": "דרגה 2 · טוקן אסמכתא",
-  "prov.tierShort.1": "דרגה 1 · חלון עמלה",
-
-  "prov.stage.origin": "1. הזמנה / תמלוגים",
-  "prov.stage.payout_batch": "2. אצוות סליקה",
-  "prov.stage.us_bank": "3. בנק ארה״ב (Mercury)",
-  "prov.stage.fx_bridge": "4. גשר מט״ח (Wise/IBKR)",
-  "prov.stage.il_bank": "5. בנק בישראל (מס״ב)",
-
-  "prov.token.title": "מחולל טוקן אסמכתא בלחיצה אחת (שדרוג לדרגה 2/3)",
-  "prov.token.sub": "הדביקו את הטוקן בן 16 התווים בשדה ההערה ב־Mercury ובאסמכתת ההעברה ב־Wise לקישור אוטומטי מלא של כל משיכה מדולר לשקל.",
-  "prov.token.copy": "העתקת {token}",
-  "prov.token.copied": "טוקן האסמכתא הועתק: {token}",
-  "prov.token.wiseHint": "מזהה אוטומטית גם אסמכתאות Wise מסוג P… / TRANSFER-… ומספרי מעקב NACHA בני 15 ספרות.",
-
-  "prov.waterfall.title": "מפל עמלות ומרווחי המרה לפי תחנה (עסקת לקוח אחידה של ₪10,000)",
-  "prov.waterfall.sub": "משווה בין Polar בדולרים (שימור 94%+) וסליקה מקומית Grow/SUMIT (98.8%) לבין מלכודת ההמרה הכפולה של Stripe ארה״ב בשקלים (~9.8% שחיקה).",
-  "prov.col.rail": "מסלול ושרשרת סליקה",
-  "prov.col.procFee": "סליקה / ניכוי במקור",
-  "prov.col.fxSpread": "מרווח מט״ח",
-  "prov.col.wireFixed": "העברה / משיכה",
-  "prov.col.netIls": "נטו בבנק (₪10k)",
-  "prov.col.retention": "שימור נטו",
-  "prov.bench.growIl": "סליקה מקומית בישראל (Grow / SUMIT ב־₪)",
-  "prov.bench.polarUsd": "Polar.sh MoR (דולר ← Mercury ← Wise/IBKR ← בנק בישראל)",
-  "prov.bench.stripeUsd": "Stripe ארה״ב בדולרים (כרטיסי חו״ל ← Mercury ← Wise ← ישראל)",
-  "prov.bench.royalty": "תמלוגי ASCAP / Too Lost (פיצול §862 ← Tipalti -$5.32 ← ישראל)",
-  "prov.bench.stripeDoubleFx": "מלכודת המרה כפולה ב־Stripe ארה״ב (₪ ← $ ← ₪)",
-  "prov.verdict.optimal": "אופטימלי",
-  "prov.verdict.good": "תקין",
-  "prov.verdict.leak_alert": "דליפת 9.8% המרה כפולה",
-
-  "prov.chains.title": "שרשראות תקבולים מתועדות מקצה לקצה",
-  "prov.chains.blueprintNote": "מוצגות תבניות ייחוס רב־מסלוליות — ייבאו או סנכרנו דפי Mercury + Wise + בנק ישראלי למעקב חי.",
-  "prov.chains.fee": "עמלה: −{fee}",
-  "prov.chains.spread": "מרווח מט״ח: −{spread}",
-  "prov.chains.retained": "{pct}% נשמר ({drag}% שחיקה)",
-  "prov.chains.upgradeTier": "העתיקו {token} להעברה הבאה ← דרגה 2/3",
 
   // ---- משטח 2: סימולטור "Money Sauce" ומהלכים בעלי תשואה גבוהה (/taxximizer ו־/home) ----
-  "sauce.home.title": "כסף על השולחן — 3 המהלכים הרווחיים ביותר לביצוע",
-  "sauce.home.sub": "מהלכי מס, מע״מ, ניהול קופה ומסלולי סליקה חוקיים שטרם הופעלו במבנה העסק שלך.",
-  "sauce.home.all": "לכל המהלכים והסימולטור ←",
-  "sauce.markDone": "סמן כבוצע",
-  "sauce.undoDone": "ביטול סימון",
-  "sauce.gainYr": "+₪{ils}/שנה",
-  "sauce.gainUsdYr": "(~+${usd}/שנה)",
-
-  "sauce.title": "כסף על השולחן (+₪ / +$ לשנה)",
-  "sauce.sub": "ניכויי סטודיו ביתי וציוד לפני מס, אופטימיזציית קופות תחת מגן חייל משוחרר (36 חוד׳), ארביטראז׳ קופה ומט״ח ל־LLC ומענקי מו״פ.",
-  "sauce.totalOpen": "פוטנציאל רווח שנתי פתוח",
-  "sauce.tab.plays": "מהלכי ארביטראז׳ ומענקים ({n})",
-  "sauce.tab.studio": "מחשבון סטודיו ביתי וציוד",
-  "sauce.tab.idf": "מגן חייל משוחרר 36 חוד׳ וקופות",
 
   // מחשבון סטודיו ביתי וציוד
-  "sauce.studio.title": "מחשבון סטודיו ביתי וציוד לפני מס",
-  "sauce.studio.sub": "מחשב 25%–33.3% הוצאות דירה מוכרות, 33% פחת מחשבים/GPU ו־15% ציוד אודיו, כלל שולי >₪230 לסלולר ואש״ל חו״ל $214/$171 ליום.",
-  "sauce.studio.rooms": "מספר חדרים בדירה",
-  "sauce.studio.share": "אחוז הכרה בסטודיו ({pct}%)",
-  "sauce.studio.arnona": "ארנונה (₪/חודש, ללא מע״מ)",
-  "sauce.studio.elec": "חשמל (₪/חודש)",
-  "sauce.studio.water": "מים (₪/חודש)",
-  "sauce.studio.vaad": "ועד בית (₪/חודש, ללא מע״מ)",
-  "sauce.studio.fiber": "אינטרנט סיבים (₪/חודש)",
-  "sauce.studio.comp": "רכישת מחשב / Mac / GPU (₪/שנה · 33% פחת)",
-  "sauce.studio.audio": "ציוד אודיו / אולפן (₪/שנה · 15% פחת)",
-  "sauce.studio.mobile": "חבילת סלולר (₪/חודש · 100% שולי מעל ₪230)",
-  "sauce.studio.days": "ימי כנסים מקצועיים בחו״ל בשנה",
-  "sauce.studio.hotelToggle": "תביעת קבלות מלון בנפרד ($171 ליום במקום $214 במסלול ללא קבלות לינה)",
-  "sauce.studio.rate": "מס שולי משולב מס הכנסה + ביטוח לאומי (%)",
-  "sauce.studio.out.ded": "סה״כ ניכוי שנתי מוכר",
-  "sauce.studio.out.taxSaved": "חיסכון במס הכנסה + ביטוח לאומי",
-  "sauce.studio.out.vatBack": "החזר מע״מ תשומות (18%)",
-  "sauce.studio.out.totalGain": "סה״כ רווח תזרימי שנתי נטו",
-  "sauce.studio.bd.utils": "חשבונות בית ({pct}% מוכר)",
-  "sauce.studio.bd.comp": "פחת 33% מחשבים/GPU",
-  "sauce.studio.bd.audio": "פחת 15% ציוד אודיו",
-  "sauce.studio.bd.mobile": "סלולר (מעל ₪230/חודש)",
-  "sauce.studio.bd.perDiem": "אש״ל כנסים בחו״ל (${rate}/יום)",
-  "sauce.guard.rentTitle": "חסום: דרישת שכר דירה למגורים (מלכודת ניכוי מס במקור 35%)",
-  "sauce.guard.rentDetail":
-    "אין לדרוש הוצאת שכירות בדירת מגורים ללא חוזה עסקי ואישור פטור מניכוי מס במקור של המשכיר — סעיף 164 לפקודה מטיל עליך חובת ניכוי מס במקור של 35% ושולל מהמשכיר פטור ממס שכר דירה.",
-  "sauce.guard.shevachTitle": "חסום: דרישת פחת מבנה על הדירה (מלכודת מס שבח)",
-  "sauce.guard.shevachDetail":
-    "לעולם אל תדרשו פחת מבנה (2%–4%) על דירה בבעלותכם — תביעת פחת שוללת את הפטור ממס שבח לדירת מגורים מזכה על החלק העסקי בעת המכירה.",
 
   // מגן חייל משוחרר 36 חוד׳ ואופטימיזציית קופות
-  "sauce.idf.title": "מגן חייל משוחרר 36 חוד׳ (₪112,191 ב־0% מס הכנסה) ואופטימיזציית קופות",
-  "sauce.idf.sub": "5.25 נקודות זיכוי (2.25 תושב + 3.00 סעיף 39א לשירות מלא) מאפסות לחלוטין מס הכנסה עד ₪112,191 לשנה עד {exp}.",
-  "sauce.idf.profit": "רווח חייב שנתי לסימולציה (₪/שנה)",
-  "sauce.idf.months": "חודשי שירות (סעיף 39א)",
-  "sauce.idf.discharge": "תאריך שחרור",
-  "sauce.idf.zeroCeil": "תקרת 0% מס הכנסה",
-  "sauce.idf.headroom": "מרווח 0% מס פנוי השנה",
-  "sauce.idf.mandPen": "הפקדת מינימום פנסיה חובה בלבד",
-  "sauce.idf.volPenWarn": "חיסכון מס מהפקדה וולונטרית לפנסיה מתחת ל־₪112,191: ₪0 (נועל הון עד גיל 60–67!)",
-  "sauce.idf.khTitle": "1. קרן השתלמות לעצמאי (עד ₪{cap}/שנה) — פטור ממס רווחי הון לנצח",
-  "sauce.idf.khBody":
-    "צוברת תשואה בפטור מוחלט ממס רווחי הון (25% ריאלי) לנצח (נזילה אחרי 6 שנים במסלול S&P 500 / IRA), ובנוסף 4.5% ניכוי המקטין ביטוח לאומי ומס עתידי.",
-  "sauce.idf.gemelTitle": "2. קופת גמל להשקעה (עד ₪{cap}/שנה) — נזילות מלאה 100%",
-  "sauce.idf.gemelBody": "ללא קנס משיכה בכל גיל, דחיית מס במעבר בין מסלולים, ואפשרות לקצבה פטורה ממס החל מגיל 60.",
-  "sauce.idf.decTitle": "3. תזמון תקבולים בדצמבר על בסיס מזומן לפני {exp}",
-  "sauce.idf.decBody":
-    "עוסק ממוסה על בסיס מזומן: הקדימו גביית חשבוניות לקוחות בדצמבר לניצול ₪{headroom} של מרווח 0% מס הכנסה (חיסכון של ~₪{save}), ודחו רכישות ציוד לשנים שלאחר {exp}.",
 
   // 9 כרטיסי ארביטראז׳ ומענקים
-  "sauce.card.tnufa.title": "מענק תנופה מרשות החדשנות — 80% מימון מו״פ (עד ₪200,000)",
-  "sauce.card.tnufa.havenot": "טרם הגשתם בקשה למענק תנופה ← פוטנציאל +₪{gain} ללא דילול מניות",
-  "sauce.card.tnufa.detail":
-    "מסלול תנופה מממן 80% מתקציב מו״פ והוכחת היתכנות של ₪{budget} (מענק עד ₪{grant}) ליזמים בתחילת הדרך בתחומי DSP, AI ו־SaaS ב־0% דילול הון.",
-  "sauce.card.tnufa.guardrail": "יש להגיש לפני תחילת מכירות מסחריות של המוצר החדש; החזר תמלוגים חל רק במקרה של מסחור מוצלח.",
-
-  "sauce.card.stripeIl.title": "העברת סליקת B2C בשקלים מ־Stripe ארה״ב ל־Grow / SUMIT בישראל",
-  "sauce.card.stripeIl.havenot": "טרם העברתם ₪{vol} סליקה שקלית מ־Stripe ארה״ב ← רווח +₪{gain}/שנה",
-  "sauce.card.stripeIl.detail":
-    "חיוב לקוחות ישראלים ב־₪ דרך Stripe של LLC אמריקאי גורר 4.4% סליקה + 2% המרת ₪←$ + ~3% המרה חוזרת $←₪ (~8.1%–9.8% שחיקה). סליקה מקומית דרך שב״א עולה ~1.0%–1.3% בלבד.",
-  "sauce.card.stripeIl.guardrail": "השאירו לקוחות חו״ל בדולר/אירו על Polar.sh MoR; נתבו רק לקוחות קצה ישראלים בשקלים לסולק מקומי.",
-
-  "sauce.card.studio.title": "מגן סטודיו ביתי (25%–33.3%) + פחת 33% מחשבים ו־15% ציוד אודיו",
-  "sauce.card.studio.havenot": "טרם דרשתם {pct}% הוצאות סטודיו ביתי ופחת חומרה ← רווח +₪{gain}/שנה",
-  "sauce.card.studio.detail":
-    "מכיר ב־₪{ded}/שנה בגין ארנונה, חשמל, סיבים, פחת 33% מחשב/GPU ו־15% אודיו, סלולר מעל ₪230/חודש ואש״ל חו״ל $214/יום (ובנוסף ₪{vat} החזר מע״מ).",
-  "sauce.card.studio.guardrail": "לעולם אין לדרוש שכר דירה למגורים (ניכוי במקור 35%) או פחת מבנה (אובדן פטור מס שבח).",
-
-  "sauce.card.exportVat.title": "רישום עוסק מורשה להחזר 18% מע״מ תשומות על ייצוא ב־0%",
-  "sauce.card.exportVat.havenot": "טרם פתחתם החזר 18% מע״מ תשומות על הוצאות בסך ₪{spend} ← רווח +₪{gain}/שנה",
-  "sauce.card.exportVat.detail":
-    "ייצוא תוכנה, תוספים ותמלוגים לחו״ל (Polar.sh, Stripe USD) חייב במע״מ בשיעור אפס (סעיף 30(א)) ומזכה בהחזר מזומן מלא של 18% מע״מ על מחשבים, כרטיסי מסך וציוד אולפן.",
-  "sauce.card.exportVat.guardrail": "מחייב דיווח מע״מ דו־חודשי ושמירת תיעוד תקבולי מט״ח מתושבי חוץ.",
-
-  "sauce.card.royalty862.title": "פיצול תמלוגי סטרימינג מחוץ לארה״ב לפי IRC §862(a)(4)",
-  "sauce.card.royalty862.havenot": "טרם פיצלתם תמלוגים שאינם ממקור אמריקאי ← רווח +₪{gain}/שנה (+${usd})",
-  "sauce.card.royalty862.detail":
-    "מתוך ${grossUsd}/שנה תמלוגים גלובליים, האזנות מחוץ לארה״ב (~80%+) פטורות מניכוי אמריקאי במקור (0% לפי §862(a)(4)), וארה״ב יורדת מ־30% ל־10% לפי סעיף 13 לאמנה (~3.8% משוקלל).",
-  "sauce.card.royalty862.guardrail": "הגישו טופס W-8BEN עם סעיף 13 לאמנת ארה״ב–ישראל וודאו שהמפיץ מפריד האזנות ארה״ב משאר העולם.",
-
-  "sauce.card.tbills.title": "אג״ח ממשלת ארה״ב (T-Bills) ישירות ב־IBKR בפטור 0% מס במקור (§871(h))",
-  "sauce.card.tbills.havenot": "טרם העברתם ${cashUsd} דולר פנוי ל־T-Bills פטורים ממס במקור ← רווח +₪{gain}/שנה (+${usd})",
-  "sauce.card.tbills.detail":
-    "רכישת US T-Bills / SGOV ב־Interactive Brokers מניבה ~4.45% בפטור מלא מניכוי 30% מס אמריקאי במקור מכוח IRC §871(h) (Portfolio Interest).",
-  "sauce.card.tbills.guardrail": "הימנעו מ־Mercury Treasury: דורש מינימום $250,000 ומחריג LLC שקוף בבעלות יחיד תושב חוץ (SMLLC).",
-
-  "sauce.card.kh.title": "מקסום קרן השתלמות (₪20,566) + קופת גמל להשקעה",
-  "sauce.card.kh.havenot": "טרם הפקדתם ₪{room} לתקרת קרן השתלמות ← רווח +₪{gain}/שנה בפטור ממס רווחי הון",
-  "sauce.card.kh.detail":
-    "הפקידו לקרן השתלמות עד ₪{khCap}/שנה (0% מס רווחי הון לנצח) ולקופת גמל להשקעה עד ₪{gemelCap}/שנה במקום לנעול פנסיה וולונטרית מתחת לתקרת ₪{shield}.",
-  "sauce.card.kh.guardrail": "בצעו הפקדה לפני 31 בדצמבר לקיבוע ותק שנת המס וניכוי סעיף 17(5א).",
-
-  "sauce.card.ibkrFx.title": "המרת מט״ח רציפה USD.ILS ב־IBKR בעמלת 0.002% ($2)",
-  "sauce.card.ibkrFx.havenot": "טרם העברתם המרות בסך ${volUsd} לשער ספוט ב־IBKR ← רווח +₪{gain}/שנה (+${usd})",
-  "sauce.card.ibkrFx.detail":
-    "Interactive Brokers ממיר דולר לשקל בשער בין־בנקאי בעמלה של $2 בלבד ומשיכת שקלים חינם במס״ב, לעומת מרווחי 0.65%–2.2% בבנקים ובהעברות.",
-  "sauce.card.ibkrFx.guardrail": "שמרו אישורי המרה ואסמכתאות משיכת מס״ב לשמירת רצף הוכחה בדרגה 2/3 להצהרת הון 1219.",
-
-  "sauce.card.mercuryIo.title": "כרטיס Mercury IO עם 1.5% קאשבק דולרי ו־0% עמלת מט״ח",
-  "sauce.card.mercuryIo.havenot": "טרם העברתם ${spendUsd} הוצאות ענן ותוכנה דולריות ל־Mercury IO ← רווח +₪{gain}/שנה (+${usd})",
-  "sauce.card.mercuryIo.detail": "מעניק 1.5% החזר מזומן דולרי (הנחת רכש פטורה ממס) וחוסך 2.8% עמלת המרת מט״ח של כרטיסי אשראי ישראליים.",
-  "sauce.card.mercuryIo.guardrail": "השתמשו אך ורק להוצאות עסקיות מוכרות של ה־LLC (ענן, תוכנה, כלי פיתוח ופרסום).",
 
   // ---- משטח 3: אשף הגשה עצמית ללא רו״ח וחבילת ביקורת (/filings) ----
   "zcpa.title": "אשף הגשה עצמית ללא רו״ח וחבילת הגנה לביקורת (Zero-CPA)",
@@ -448,7 +264,6 @@ export default {
   "zcpa.150.downloadJson": "הורדת עדכון סכמה טופס 150.json",
   "zcpa.150.copyJson": "העתקת JSON",
   "zcpa.150.year1Warn": "בדיקת שנת התאגדות ראשונה: חובה לצרף PDF של תעודת ההתאגדות (Articles of Organization) והסכם ההפעלה (Operating Agreement).",
-  "zcpa.150.mcStatus": "שליטה וניהול (חוזר 4/2002): {risk}",
   "zcpa.150.c5Status": "ייחוס שקוף חוזר 5/2004: {status}",
   "zcpa.150.ein": "מספר EIN / מזהה מס זר",
   "zcpa.150.profitIls": "רווח מיוחס בשקלים (₪)",
@@ -482,67 +297,10 @@ export default {
   "zcpa.bundle.p4Desc": "סיכום תזרים לפני מס מתחילת השנה, רווחיות תפעולית ורזרבות מס בפורמט מותאם לחיתום משכנתא לעצמאים.",
 
   // ---- Navigation, Todo & Sleek Disclosure ----
-  "nav.leverage": "הטבות ומינוף",
   "todo.more": "עוד {n} פריטים",
   "cockpit.more": "עוד {n} פריטים",
 
   // ---- /leverage (Perks, Benefits & Opportunities) ----
-  "lev.title": "הטבות ומינוף",
-  "lev.sub": "קווי אשראי, הטבות סטארטאפ ושערי נזילות המחושבים מהנתונים החיים בספרים.",
-  "lev.kpi.capacity": "כושר מינוף זמין",
-  "lev.kpi.unlocked": "פתוח לשימוש",
-  "lev.kpi.inProgress": "בתהליך",
-  "lev.kpi.ofTotal": "מתוך {n} במעקב",
-  "lev.kpi.claimed": "{n} נוצלו",
-  "lev.cat.all": "הכול",
-  "lev.cat.us_credits": "קרדיטים ארה״ב",
-  "lev.cat.us_doors": "גישה בארה״ב",
-  "lev.cat.il_leverage": "מינוף בישראל",
-  "lev.cat.us_capital": "הון בארה״ב",
-  "lev.cat.portfolio_leverage": "תיק השקעות",
-  "lev.status.claimed": "נוצל",
-  "lev.status.unlocked": "זמין",
-  "lev.status.in_progress": "בתהליך",
-  "lev.status.locked": "נעול",
-  "lev.overrides": "התאמת יתרות חיצוניות והוספת הטבה",
-  "lev.overrideKh": "קרן השתלמות (₪)",
-  "lev.overrideBrokerage": "תיק ברוקראז׳ ($)",
-  "lev.addDeal": "הוספת הזדמנות מותאמת",
-  "lev.dealTitle": "כותרת",
-  "lev.dealUrl": "קישור",
-  "lev.dealValue": "שווי",
-  "lev.saveDeal": "שמירה",
-  "lev.source": "מקור",
-  "lev.due": "עד {date}",
-  "lev.gatePct": "{pct}% עמידה בתנאי",
-
-  "opp.title": "הטבות, קרדיטים ומענקים",
-  "opp.summary": "{n} פעילים · מעקב מעל {total}",
-  "opp.sync": "סנכרון מקורות",
-  "opp.syncing": "מסנכרן…",
-  "opp.aiToggle": "איתור עם AI",
-  "opp.aiPlaceholder": "חיפוש קרדיטים, מענקים או הטבות קוד פתוח…",
-  "opp.aiRun": "חיפוש",
-  "opp.aiRunning": "מחפש…",
-  "opp.filterAll": "כל הקטגוריות",
-  "opp.filterLive": "עדכונים חיים",
-  "opp.front.ai_credits": "AI ומחשוב",
-  "opp.front.mercury_perks": "Mercury LLC",
-  "opp.front.oss_freebies": "קוד פתוח",
-  "opp.front.audio": "אודיו ויצירה",
-  "opp.front.anatome": "בריאות ו־SaaS",
-  "opp.front.queue": "B2B ומוצר",
-  "opp.front.global_perks": "מענקים וקרנות",
-  "opp.front.compliance": "מס ומועדים",
-  "opp.save": "שמירה",
-  "opp.saved": "נשמר",
-  "opp.claim": "נוצל",
-  "opp.claimed": "נוצל",
-  "opp.dismiss": "הסתרה",
-  "opp.open": "פתיחה",
-  "opp.daysLeft": "נותרו {d} ימים",
-  "opp.overdue": "עבר המועד",
-  "opp.empty": "אין הזדמנויות התואמות לסינון.",
 
   // ---- Clean Workspace Tabs (Filings, Tax, Taxximizer, Provenance, You) ----
   "filings.tab.timeline": "מועדי הגשה",
@@ -558,7 +316,5 @@ export default {
   "txm.tab.compare": "השוואה וגרף",
   "txm.tab.moves": "מהלכים וחיסכון",
   "txm.tab.rules": "חוקים והנחות",
-  "prov.tab.chains": "שרשראות תקבולים",
-  "prov.tab.tools": "עמלות ואיתור",
   "you.cb.rulesToggle": "כללים והערות חישוב",
 };

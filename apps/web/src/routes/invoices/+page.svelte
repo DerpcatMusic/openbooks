@@ -4,10 +4,11 @@
   // Port of web/src/views/Invoices.svelte. Logic: ./invoices.ts. Printable document: ./[id]/doc.
   import { goto } from "#lib/nav.ts";
   import { page } from "$app/state";
-  import { payerOf } from "@openbooks/core";
   import { S, doc, saveDoc, ent, isUS, mdy, toast, bizType, taxTable, fmt } from "#lib/stores/books.svelte.ts";
   import { t, bidi } from "#lib/i18n.svelte.ts";
-  import { Badge, Button, Drawer, EmptyState, Field, Icon, IconButton, Input, Money, PageHeader, Search, Segmented, Select, Stat, Switch, Table, Tabs } from "#lib/ui/index.ts";
+  import { TERM_DAYS, who } from "#lib/ap-ar.ts";
+  import ApArShell from "#lib/ap-ar/ApArShell.svelte";
+  import { Badge, Button, Drawer, Field, Icon, IconButton, Input, Money, Segmented, Select, Switch } from "#lib/ui/index.ts";
   import type { Column, Tone } from "#lib/ui/index.ts";
   import type { Txn } from "@openbooks/schema";
   import { today, addDays, uid, total, net, vatOf, status, candidates, unmatched, kindsFor, owedOf, paidAmount, isLate, applied, apply, remaining, creditFor, cancellable } from "./invoices.ts";
@@ -101,7 +102,6 @@
   const cands = $derived(draft && paying ? candidates({ ...draft, vat: vatNow }, dOwed, S.data?.txns ?? [], taken, custName).slice(0, 8) : []);
   const txnOf = (id: string | null) => (id ? S.data?.txns.find((x) => x.id === id) : undefined);
   const paidTxn = $derived(draft?.paidTxn ? S.data?.txns.find((x) => x.id === draft!.paidTxn) : undefined);
-  const who = (x: Txn) => x.who ?? payerOf(x);
 
   // A draft whose date moves into a year without VAT registration can't stay a חשבונית מס.
   $effect(() => {
@@ -264,7 +264,6 @@
   }
 
   // ---- payments with no invoice/receipt ----
-  let showLoose = $state(false);
   const loose = $derived(unmatched((S.data?.txns ?? []).filter((x) => x.date.startsWith(year) || x.date.startsWith(String(+year - 1))), invoices, customers));
   function fromPayment({ t: x, customer }: { t: Txn; customer: Customer | null }) {
     const r = rateIn(x.date); // the bank amount includes VAT: back it out of the line price
@@ -279,95 +278,53 @@
   const drawerTitle = $derived(draft ? `${kindLabel(draft.kind)}${draft.number ? ` ${draft.number}` : ""}` : "");
   const kindHint = $derived(!draft ? "" : draft.kind === "tax" ? t("invoices.taxHint") : draft.kind === "bill" ? t("invoices.billHint") : t("invoices.receiptHint"));
   const newMain = () => create();
-  const TERMS = $derived([[t("invoices.term.now"), 0], [t("invoices.term.net", { n: 15 }), 15], [t("invoices.term.net", { n: 30 }), 30]] as [string, number][]);
+  const TERMS = $derived(TERM_DAYS.map((n) => [n ? t("invoices.term.net", { n }) : t("invoices.term.now"), n] as const));
+  const stats = $derived([
+    { label: t("invoices.outstanding"), value: sumOwed(open), hint: t("invoices.openN", { n: open.length }) },
+    { label: t("invoices.status.overdue"), value: sumOwed(overdue), hint: t("invoices.pastDueN", { n: overdue.length }), bad: overdue.length > 0 },
+    { label: t("invoices.paidIn", { year }), value: sumOf(paidYear), hint: t("invoices.paidN", { n: paidYear.length }) },
+  ]);
+  const mainLabel = $derived(us ? t("invoices.newInvoice") : registeredNow ? t("invoices.newTax") : t("invoices.newBill"));
 </script>
 
-<PageHeader {title} {sub}>
-  {#snippet actions()}
+<ApArShell
+  {title} {sub} currency={cur} {stats} tabs={TABS} bind:tab listLabel={t("invoices.list")}
+  count={rows.length} sum={sumOf(rows)} bind:q {columns} {rows} key={(r) => r.inv.id}
+  onrowclick={(r) => edit(r.inv)} selected={(r) => drawer && draft?.id === r.inv.id}
+  empty={{ icon: "file", title: all.length ? t("invoices.empty.nothing") : us ? t("invoices.empty.us") : t("invoices.empty.il"), text: all.length ? t("invoices.empty.noMatch") : us ? t("invoices.empty.usText") : t("invoices.empty.ilText"), ...(all.length ? {} : { cta: mainLabel, oncta: newMain }) }}
+  loose={{ items: loose, title: t(us ? "invoices.loose.us" : "invoices.loose.il", { n: loose.length }), sub: `${t("invoices.loose.fromCustomer", { n: loose.filter((l) => l.customer).length })} ${us ? "" : t("invoices.loose.ilNote")}`, more: t("invoices.loose.more", { n: loose.length - 25 }), party: (l) => l.customer?.name, amount: (l) => l.t.amount, amountClass: "text-good" }}>
+  {#snippet headerActions()}
     {#if !us}<Button icon="plus" onclick={() => create({ kind: "receipt", due: null, method: METHODS[0] })}>{t("invoices.newReceipt")}</Button>{/if}
-    <Button variant="primary" icon="plus" onclick={newMain}>{us ? t("invoices.newInvoice") : registeredNow ? t("invoices.newTax") : t("invoices.newBill")}</Button>
+    <Button variant="primary" icon="plus" onclick={newMain}>{mainLabel}</Button>
   {/snippet}
-</PageHeader>
-
-<div class="px-4 sm:px-8">
-  {#if !us}<StatutoryBanner class="mt-4" />{/if}
-  <div class="panel mt-4 grid gap-6 p-5 sm:grid-cols-3 sm:p-6">
-    <Stat label={t("invoices.outstanding")} value={sumOwed(open)} currency={cur} hint={t("invoices.openN", { n: open.length })} />
-    <Stat label={t("invoices.status.overdue")} value={sumOwed(overdue)} currency={cur} class={overdue.length ? "[&_.display]:text-bad" : ""} hint={t("invoices.pastDueN", { n: overdue.length })} />
-    <Stat label={t("invoices.paidIn", { year })} value={sumOf(paidYear)} currency={cur} hint={t("invoices.paidN", { n: paidYear.length })} />
-  </div>
-
-  <Tabs items={TABS} bind:value={tab} label={t("invoices.list")} class="mt-6" />
-  <div class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-    <span class="min-w-0 flex-1 text-[14px] whitespace-nowrap text-sub"><span class="num">{rows.length}</span> · <Money value={sumOf(rows)} currency={cur} /></span>
-    <Search bind:value={q} label={t("common.search")} class="w-full sm:w-64" />
-  </div>
-</div>
-
-<div class="sm:px-8">
-  <div class="panel overflow-hidden max-sm:rounded-none">
-    {#if rows.length}
-    <Table {columns} {rows} key={(r) => r.inv.id} caption={t("invoices.list")} stack onrowclick={(r) => edit(r.inv)} selected={(r) => drawer && draft?.id === r.inv.id}>
-      {#snippet cell(r, c)}
-        {#if c.key === "number"}
-          <span class="inline-flex items-center gap-1.5">
-            {#if r.inv.number}<span class="num text-ink">{r.inv.number}</span>{:else}<span class="text-faint">{t("invoices.status.draft")}</span>{/if}
-            {#if !us}<span class="text-[12px] text-sub" lang="he">{t(`invoices.short.${r.inv.kind}`)}</span>{/if}
-          </span>
-        {:else if c.key === "customer"}
-          <span class="block truncate text-ink" dir="auto">{nameOf(r.inv)}</span>
-        {:else if c.key === "issued"}
-          <span class="num text-sub">{r.inv.issued ? mdy(r.inv.issued) : ""}</span>
-        {:else if c.key === "due"}
-          <span class="num text-sub">{r.inv.due && r.inv.kind !== "receipt" ? mdy(r.inv.due) : ""}</span>
-        {:else if c.key === "amount"}
-          <Money value={r.amt} currency={cur} class="text-ink" />
-          {#if r.st === "partial"}<span class="block text-[12px] text-sub">{t("invoices.leftN", { amount: fmt(r.owed, 2) })}</span>{/if}
-        {:else if c.key === "status"}
-          <Badge tone={STATUS[r.st]}>{t(`invoices.status.${r.st}`)}</Badge>
-        {:else}
-          <Icon name="chevron-right" size={14} class="text-faint rtl:-scale-x-100" />
-        {/if}
-      {/snippet}
-    </Table>
+  {#snippet banner()}
+    {#if !us}<StatutoryBanner class="mt-4" />{/if}
+  {/snippet}
+  {#snippet cell(r, c)}
+    {#if c.key === "number"}
+      <span class="inline-flex items-center gap-1.5">
+        {#if r.inv.number}<span class="num text-ink">{r.inv.number}</span>{:else}<span class="text-faint">{t("invoices.status.draft")}</span>{/if}
+        {#if !us}<span class="text-[12px] text-sub" lang="he">{t(`invoices.short.${r.inv.kind}`)}</span>{/if}
+      </span>
+    {:else if c.key === "customer"}
+      <span class="block truncate text-ink" dir="auto">{nameOf(r.inv)}</span>
+    {:else if c.key === "issued"}
+      <span class="num text-sub">{r.inv.issued ? mdy(r.inv.issued) : ""}</span>
+    {:else if c.key === "due"}
+      <span class="num text-sub">{r.inv.due && r.inv.kind !== "receipt" ? mdy(r.inv.due) : ""}</span>
+    {:else if c.key === "amount"}
+      <Money value={r.amt} currency={cur} class="text-ink" />
+      {#if r.st === "partial"}<span class="block text-[12px] text-sub">{t("invoices.leftN", { amount: fmt(r.owed, 2) })}</span>{/if}
+    {:else if c.key === "status"}
+      <Badge tone={STATUS[r.st]}>{t(`invoices.status.${r.st}`)}</Badge>
     {:else}
-        <EmptyState icon="file" title={all.length ? t("invoices.empty.nothing") : us ? t("invoices.empty.us") : t("invoices.empty.il")} text={all.length ? t("invoices.empty.noMatch") : us ? t("invoices.empty.usText") : t("invoices.empty.ilText")}>
-          {#if !all.length}<Button variant="primary" icon="plus" onclick={newMain}>{us ? t("invoices.newInvoice") : registeredNow ? t("invoices.newTax") : t("invoices.newBill")}</Button>{/if}
-        </EmptyState>
+      <Icon name="chevron-right" size={14} class="text-faint rtl:-scale-x-100" />
     {/if}
-  </div>
-</div>
-
-{#if loose.length}
-  <div class="px-4 pt-8 sm:px-8">
-    <section class="panel overflow-hidden">
-      <button class="flex w-full items-center gap-3 px-4 py-4 text-start outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset sm:px-5" aria-expanded={showLoose} onclick={() => (showLoose = !showLoose)}>
-        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-warn/15 text-warn"><Icon name="alert" size={15} /></span>
-        <span class="min-w-0 flex-1">
-          <span class="block text-[14px] text-ink">{t(us ? "invoices.loose.us" : "invoices.loose.il", { n: loose.length })}</span>
-          <span class="block text-[13px] text-sub">{t("invoices.loose.fromCustomer", { n: loose.filter((l) => l.customer).length })} {us ? "" : t("invoices.loose.ilNote")}</span>
-        </span>
-        <Icon name={showLoose ? "chevron-down" : "chevron-right"} size={14} class="shrink-0 text-sub {showLoose ? '' : 'rtl:-scale-x-100'}" />
-      </button>
-      {#if showLoose}
-        <ul class="divide-y divide-line border-t border-line">
-          {#each loose.slice(0, 25) as l (l.t.id)}
-            <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 sm:px-5">
-              <span class="num w-28 shrink-0 text-[14px] text-sub">{mdy(l.t.date)}</span>
-              <span class="min-w-0 flex-1 basis-40 text-[14px]">
-                <span class="block truncate text-ink" dir="auto">{who(l.t)}</span>
-                {#if l.customer}<span class="block truncate text-[12px] text-accent-ink" dir="auto">{l.customer.name}</span>{/if}
-              </span>
-              <Money value={l.t.amount} currency={cur} class="text-good" />
-              <Button size="sm" onclick={() => fromPayment(l)}>{us ? t("invoices.createInvoice") : t("invoices.createReceipt")}</Button>
-            </li>
-          {/each}
-          {#if loose.length > 25}<li class="px-4 py-2.5 text-[13px] text-sub sm:px-5">{t("invoices.loose.more", { n: loose.length - 25 })}</li>{/if}
-        </ul>
-      {/if}
-    </section>
-  </div>
-{/if}
+  {/snippet}
+  {#snippet looseActions(l)}
+    <Button size="sm" onclick={() => fromPayment(l)}>{us ? t("invoices.createInvoice") : t("invoices.createReceipt")}</Button>
+  {/snippet}
+</ApArShell>
 
 <Drawer bind:open={drawer} title={drawerTitle} width={480}>
   {#snippet actions()}

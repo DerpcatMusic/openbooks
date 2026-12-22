@@ -1,5 +1,6 @@
 // Shared class strings for the kit (Tailwind scans .ts files too).
 export const ring = "outline-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:ring-offset-1 focus-visible:ring-offset-bg";
+export const surface = "border border-line-strong bg-panel text-ink shadow-[var(--shadow)]";
 
 export type Variant = "primary" | "secondary" | "ghost" | "danger";
 export const variants: Record<Variant, string> = {

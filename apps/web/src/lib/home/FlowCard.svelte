@@ -1,14 +1,15 @@
 <script lang="ts">
   // "Where the money went": cash-flow sankey for this business or ALL businesses combined, with interactive bank/business
   // middle hubs that expand into child bank/card subtrees on click. Outer nodes open their transactions.
+  import { isCard } from "@openbooks/core";
   import type { Txn } from "@openbooks/schema";
   import { api, type CombinedFlow } from "#lib/api.ts";
   import { S, catLabel, ent } from "#lib/stores/books.svelte.ts";
-  import { t } from "#lib/i18n.svelte.ts";
+  import { dir, t } from "#lib/i18n.svelte.ts";
   import { Badge, Button, Money, Sankey, Segmented } from "#lib/ui/index.ts";
   import type { FlowNode } from "#lib/ui/sankey.ts";
   import { go } from "#lib/reports/go.ts";
-  import { counts, flowData, flowKey, hubFlowData, type FlowMode, type HubFlowTxn } from "./flow.ts";
+  import { counts, flowData, flowKey, foldCardAccounts, hubFlowData, type FlowMode, type HubFlowTxn } from "./flow.ts";
 
   let {
     ts,
@@ -17,6 +18,10 @@
     from = "",
     to = "",
     height = 320,
+    prefetchedMerged = undefined,
+    taxReserve = 0,
+    lockedScope = undefined,
+    hideTitle = false,
   }: {
     ts: readonly Txn[];
     currency: string;
@@ -24,12 +29,16 @@
     from?: string;
     to?: string;
     height?: number;
+    prefetchedMerged?: CombinedFlow | null;
+    taxReserve?: number;
+    lockedScope?: "this" | "all";
+    hideTitle?: boolean;
   } = $props();
 
   const multiEntity = $derived((S.data?.entities.length ?? 0) > 1);
   let mode = $state<FlowMode>("account");
   let scopePref = $state<"this" | "all" | null>(null);
-  const scope = $derived<"this" | "all">(scopePref ?? (multiEntity ? "all" : "this"));
+  const scope = $derived<"this" | "all">(lockedScope ?? scopePref ?? (multiEntity ? "all" : "this"));
   let viaBanks = $state(true);
   let expanded = $state<string[]>([]);
   const expandedSet = $derived(new Set(expanded));
@@ -42,11 +51,11 @@
     return { from: ds[0] ?? `${y}-01-01`, to: ds.at(-1) ?? `${y}-12-31` };
   });
 
-  // Fetch combined multi-entity flow at daily BoI FX rates when scope === "all"
+  // Fetch combined multi-entity flow at daily BoI FX rates when scope === "all" and parent did not supply prefetchedMerged
   let combined = $state<CombinedFlow | null>(null);
   let combinedFailed = $state(false);
   $effect(() => {
-    if (scope !== "all" || !multiEntity) return;
+    if (scope !== "all" || !multiEntity || prefetchedMerged !== undefined) return;
     void S.v;
     void S.rev;
     const { from: f, to: u } = span;
@@ -66,6 +75,9 @@
     };
   });
 
+  const activeCombined = $derived(prefetchedMerged !== undefined ? prefetchedMerged : combined);
+  const failed = $derived(prefetchedMerged !== undefined ? false : combinedFailed);
+
   const localHubRows = $derived<HubFlowTxn[]>(
     ts
       .filter((x) => x.source !== "journal" && counts(x))
@@ -83,11 +95,33 @@
 
   // the combined answer counts only when it is for this currency and span (a retained USD answer is never shown as ILS)
   const merged = $derived(scope === "all" && multiEntity);
-  const fresh = $derived(!!combined && !combinedFailed && combined.currency === currency && combined.from === span.from && combined.to === span.to);
+  const fresh = $derived(!!activeCombined && !failed && activeCombined.currency === currency && activeCombined.from === span.from && activeCombined.to === span.to);
   // this business's own rows stand in only while they are already in the displayed currency
   const native = $derived(!merged || (ent().currency ?? "ILS") === currency);
-  const activeRows = $derived<HubFlowTxn[]>(merged && fresh ? combined!.txns : native ? localHubRows : []);
-  const distinctAccounts = $derived(new Set(activeRows.map((r) => `${r.entity}:${r.account}`)).size);
+  const activeRows = $derived<HubFlowTxn[]>(merged && fresh ? activeCombined!.txns : native ? localHubRows : []);
+
+  // Fallback primary non-card bank per entity so periods with only credit-card flow rows never render the card as a bank hub.
+  const entityBankFallback = $derived.by(() => {
+    const map = new Map<string, string>();
+    for (const e of activeCombined?.entities ?? []) {
+      const bank = e.accounts.find((a) => !isCard(a));
+      if (bank) map.set(e.id, bank);
+    }
+    const curId = ent().id;
+    if (curId && !map.has(curId)) {
+      const use = new Map<string, number>();
+      for (const r of [...(S.data?.txns ?? []), ...ts]) {
+        if (r.source === "journal" || isCard(r.account)) continue;
+        use.set(r.account, (use.get(r.account) ?? 0) + 1);
+      }
+      const best = [...use].sort((a, b) => b[1] - a[1])[0]?.[0];
+      if (best) map.set(curId, best);
+    }
+    return map;
+  });
+
+  // Fold card accounts into each entity's primary bank before counting distinct hubs.
+  const distinctAccounts = $derived(new Set(foldCardAccounts(activeRows, entityBankFallback).map((r) => `${r.entity}:${r.account}`)).size);
   const useHubs = $derived(viaBanks && (scope === "all" || distinctAccounts > 1));
 
   const flat = $derived(flowData(native || fresh ? ts : [], mode, catLabel, t("charts.flow.other")));
@@ -99,12 +133,21 @@
           label: catLabel,
           other: t("charts.flow.other"),
           expandedEntities: expandedSet,
+          entityBankFallback,
         })
       : null,
   );
 
   const tin = $derived(multi ? multi.totalIn : flat.sources.reduce((a, s) => a + s.value, 0));
   const tout = $derived(multi ? multi.totalOut : flat.targets.reduce((a, s) => a + s.value, 0));
+  const he = $derived(dir() === "rtl");
+  const colHeaders = $derived<[string, string, string]>([
+    he ? "מקורות" : "Sources",
+    useHubs ? (scope === "all" && multiEntity ? (he ? "ישויות" : "Entities") : he ? "בנקים" : "Banks") : he ? "תזרים" : "Flow",
+    he ? "הקצאה" : "Allocation",
+  ]);
+  const taxReserveMeta = $derived({ key: "~tax-reserve", label: he ? "רזרבת מס" : "Tax Reserve", color: "var(--color-warn)" });
+  const spendableMeta = $derived({ key: "~spendable", label: he ? "זמין להוצאה" : "Spendable", color: "var(--color-good)" });
 
   function handleHubClick(n: FlowNode) {
     if (n.key.startsWith("ent:") && n.expandable) {
@@ -118,21 +161,21 @@
 
   const expandedNames = $derived(
     expanded
-      .map((id) => combined?.entities.find((e) => e.id === id)?.name ?? S.data?.entities.find((e) => e.id === id)?.name ?? id)
+      .map((id) => activeCombined?.entities.find((e) => e.id === id)?.name ?? S.data?.entities.find((e) => e.id === id)?.name ?? id)
       .join(", "),
   );
 </script>
 
 <div class="mb-4 flex flex-wrap items-start gap-3">
   <div class="min-w-0 flex-1 basis-60">
-    <h2 class="text-[16px] text-ink">{t("charts.flow.title")}</h2>
+    {#if !hideTitle}<h2 class="text-[16px] text-ink">{t("charts.flow.title")}</h2>{/if}
     <p class="text-[13px] text-sub">
-      {#if sub}{sub} ·{/if}
+      {#if !hideTitle && sub}{sub} ·{/if}
       {t("charts.flow.in")} <Money value={tin} {currency} cents={false} class="text-ink-2" /> · {t("charts.flow.out")} <Money value={tout} {currency} cents={false} class="text-ink-2" />
     </p>
   </div>
   <div class="flex flex-wrap items-center gap-2">
-    {#if multiEntity}
+    {#if multiEntity && !lockedScope}
       <Segmented
         value={scope}
         onchange={(k) => {
@@ -146,8 +189,13 @@
           { key: "all", label: t("charts.flow.scopeAll") },
         ]} />
     {/if}
-    {#if multiEntity || distinctAccounts > 1}
-      <Button variant={viaBanks ? "primary" : "ghost"} size="sm" onclick={() => (viaBanks = !viaBanks)}>{t("charts.flow.viaBanks")}</Button>
+    {#if (scope === "all" && multiEntity) || distinctAccounts > 1}
+      <Button
+        variant="ghost"
+        size="sm"
+        aria-pressed={viaBanks}
+        class={viaBanks ? "bg-fill text-ink" : "text-sub hover:text-ink"}
+        onclick={() => (viaBanks = !viaBanks)}>{t("charts.flow.viaBanks")}</Button>
     {/if}
     <Segmented
       value={mode}
@@ -181,6 +229,10 @@
   {currency}
   height={useHubs ? Math.max(height, 360) : height}
   label={t("charts.flow.title")}
+  columns={colHeaders}
+  {taxReserve}
+  {taxReserveMeta}
+  {spendableMeta}
   mid={{ key: "mid", label: t("charts.flow.total"), color: "var(--color-s6)" }}
   surplus={{ key: "~surplus", label: t("charts.flow.surplus"), color: "var(--color-good)" }}
   deficit={{ key: "~deficit", label: t("charts.flow.deficit"), color: "var(--color-bad)" }}
@@ -190,6 +242,6 @@
     if (k) void go("transactions", mode === "account" ? `cat:${k}` : k);
   }} />
 
-{#if scope === "all" && multiEntity && combined && !combinedFailed}
+{#if scope === "all" && multiEntity && activeCombined && !failed}
   <p class="mt-2.5 text-[11px] text-faint">{t("charts.flow.fxNote", { cur: currency })}</p>
 {/if}

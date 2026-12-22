@@ -10,6 +10,7 @@
 // Bituach Leumi (self-employed, sole proprietor): monthly advance on a declared monthly income between the table's minimum and maximum base:
 //  reduced rate (BL + health) up to the reduced-rate ceiling, full rate above it (tables/<year>.json, btl.gov.il rates for the self-employed).
 //  Due on the 15th of the month after the month it covers: Tax-Authority-style rest-day rule is NOT assumed for BL (shown as 15th; unverified).
+import { round2 as r2 } from "@openbooks/core";
 import { bands, blBaseOf } from "./calc.ts";
 import { dueDate } from "./calendar.ts";
 import type { IlRates } from "./schema.ts";
@@ -43,7 +44,6 @@ export interface PaidAdvance {
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const lastDay = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
-const r2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * The year's income-tax advance schedule. `ratePct` is the Assessing Officer's percentage (4.5 = 4.5%); `turnover(from, to)` the sales before VAT between

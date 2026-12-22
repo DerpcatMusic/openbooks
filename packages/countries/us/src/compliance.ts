@@ -3,9 +3,66 @@
 // FinCEN BOI Domestic Exemption (31 CFR §1010.380 Interim Final Rule),
 // Domestic-LLC Foreign-Account FBAR Trap Detector (31 CFR §1010.350),
 // and U.S. State Sales Tax Economic Nexus Monitor (Wayfair).
+import { round2 } from "@openbooks/core";
 import { dueOn } from "./dates.ts";
 
-export const round2 = (n: number) => Math.round(n * 100) / 100;
+export { round2 };
+
+const US_STATES = [
+  "AL",
+  "AK",
+  "AZ",
+  "AR",
+  "CA",
+  "CO",
+  "CT",
+  "DE",
+  "DC",
+  "FL",
+  "GA",
+  "HI",
+  "ID",
+  "IL",
+  "IN",
+  "IA",
+  "KS",
+  "KY",
+  "LA",
+  "ME",
+  "MD",
+  "MA",
+  "MI",
+  "MN",
+  "MS",
+  "MO",
+  "MT",
+  "NE",
+  "NV",
+  "NH",
+  "NJ",
+  "NM",
+  "NY",
+  "NC",
+  "ND",
+  "OH",
+  "OK",
+  "OR",
+  "PA",
+  "RI",
+  "SC",
+  "SD",
+  "TN",
+  "TX",
+  "UT",
+  "VT",
+  "VA",
+  "WA",
+  "WV",
+  "WI",
+  "WY",
+] as const;
+const US_COUNTRY_RE = /^(us|usa|united states( of america)?)$/i;
+const isUsCountry = (c: string | null | undefined) => US_COUNTRY_RE.test((c ?? "").trim());
 
 function addCalendarDays(isoDate: string, days: number): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate);
@@ -53,58 +110,39 @@ export function wyomingAnnualReportSchedule(
   opts?: { wyAssetsUsd?: number; asOfDate?: string; filed?: boolean },
 ): WyomingAnnualReportStatus {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec((formedIso ?? "").trim());
-  const fee = wyomingAnnualLicenseFee(opts?.wyAssetsUsd ?? 0);
+  const wyAssetsUsd = Math.max(0, opts?.wyAssetsUsd ?? 0);
+  const base = {
+    formedDate: formedIso,
+    reportYear,
+    wyAssetsUsd,
+    licenseFeeUsd: wyomingAnnualLicenseFee(wyAssetsUsd),
+    portalUrl: "https://wyobiz.wyo.gov",
+    citation: "Wyo. Stat. §17-29-209",
+  };
   if (!m) {
-    return {
-      formedDate: formedIso,
-      reportYear,
-      reportRequiredForYear: false,
-      dueDate: null,
-      delinquentDissolutionDate: null,
-      wyAssetsUsd: Math.max(0, opts?.wyAssetsUsd ?? 0),
-      licenseFeeUsd: fee,
-      portalUrl: "https://wyobiz.wyo.gov",
-      citation: "Wyo. Stat. §17-29-209",
-      status: "not_yet_first_anniversary",
-    };
+    return { ...base, reportRequiredForYear: false, dueDate: null, delinquentDissolutionDate: null, status: "not_yet_first_anniversary" };
   }
   const formedYear = +m[1]!;
   const annivMonth = m[2]!;
+  const dueFor = (yr: number) => {
+    const dueDate = `${yr}-${annivMonth}-01`;
+    return { dueDate, delinquentDissolutionDate: addCalendarDays(dueDate, 60) };
+  };
   if (reportYear <= formedYear) {
-    return {
-      formedDate: formedIso,
-      reportYear,
-      reportRequiredForYear: false,
-      dueDate: `${formedYear + 1}-${annivMonth}-01`,
-      delinquentDissolutionDate: addCalendarDays(`${formedYear + 1}-${annivMonth}-01`, 60),
-      wyAssetsUsd: Math.max(0, opts?.wyAssetsUsd ?? 0),
-      licenseFeeUsd: fee,
-      portalUrl: "https://wyobiz.wyo.gov",
-      citation: "Wyo. Stat. §17-29-209",
-      status: "not_yet_first_anniversary",
-    };
+    return { ...base, reportRequiredForYear: false, ...dueFor(formedYear + 1), status: "not_yet_first_anniversary" };
   }
 
-  const dueDate = `${reportYear}-${annivMonth}-01`;
-  const delinquentDissolutionDate = addCalendarDays(dueDate, 60);
+  const dates = dueFor(reportYear);
   const asOf = opts?.asOfDate;
-  let status: WyomingAnnualReportStatus["status"] = "upcoming";
-  if (opts?.filed) status = "filed";
-  else if (asOf && asOf > delinquentDissolutionDate) status = "dissolution_risk";
-  else if (asOf && asOf > dueDate) status = "delinquent_60d_window";
+  const status: WyomingAnnualReportStatus["status"] = opts?.filed
+    ? "filed"
+    : asOf && asOf > dates.delinquentDissolutionDate
+      ? "dissolution_risk"
+      : asOf && asOf > dates.dueDate
+        ? "delinquent_60d_window"
+        : "upcoming";
 
-  return {
-    formedDate: formedIso,
-    reportYear,
-    reportRequiredForYear: true,
-    dueDate,
-    delinquentDissolutionDate,
-    wyAssetsUsd: Math.max(0, opts?.wyAssetsUsd ?? 0),
-    licenseFeeUsd: fee,
-    portalUrl: "https://wyobiz.wyo.gov",
-    citation: "Wyo. Stat. §17-29-209 & §17-29-705",
-    status,
-  };
+  return { ...base, reportRequiredForYear: true, ...dates, citation: "Wyo. Stat. §17-29-209 & §17-29-705", status };
 }
 
 export interface WyomingGovernanceInput {
@@ -198,65 +236,7 @@ export interface FincenBoiStatus {
   summary: string;
 }
 
-const US_JURISDICTIONS = new Set([
-  "US",
-  "USA",
-  "UNITED STATES",
-  "AL",
-  "AK",
-  "AZ",
-  "AR",
-  "CA",
-  "CO",
-  "CT",
-  "DE",
-  "DC",
-  "FL",
-  "GA",
-  "HI",
-  "ID",
-  "IL",
-  "IN",
-  "IA",
-  "KS",
-  "KY",
-  "LA",
-  "ME",
-  "MD",
-  "MA",
-  "MI",
-  "MN",
-  "MS",
-  "MO",
-  "MT",
-  "NE",
-  "NV",
-  "NH",
-  "NJ",
-  "NM",
-  "NY",
-  "NC",
-  "ND",
-  "OH",
-  "OK",
-  "OR",
-  "PA",
-  "RI",
-  "SC",
-  "SD",
-  "TN",
-  "TX",
-  "UT",
-  "VT",
-  "VA",
-  "WA",
-  "WV",
-  "WI",
-  "WY",
-  "WYOMING",
-  "DELAWARE",
-  "NEW MEXICO",
-]);
+const US_JURISDICTIONS = new Set<string>([...US_STATES, "US", "USA", "UNITED STATES", "WYOMING", "DELAWARE", "NEW MEXICO"]);
 
 /**
  * Evaluates FinCEN Beneficial Ownership Information (BOI) filing obligation under the Corporate Transparency Act
@@ -265,8 +245,7 @@ const US_JURISDICTIONS = new Set([
  */
 export function evaluateFincenBoiStatus(input: FincenBoiInput): FincenBoiStatus {
   const jur = (input.formationJurisdiction ?? "").trim().toUpperCase();
-  const explicitForeignCountry =
-    input.formationCountry != null && input.formationCountry.trim() !== "" && !/^(US|USA|UNITED STATES( OF AMERICA)?)$/i.test(input.formationCountry.trim());
+  const explicitForeignCountry = !!input.formationCountry?.trim() && !isUsCountry(input.formationCountry);
 
   if (!explicitForeignCountry && US_JURISDICTIONS.has(jur)) {
     return {
@@ -331,9 +310,8 @@ export interface LlcFbarExposureResult {
  */
 export function checkLlcFbarExposure(accounts: readonly LlcFinancialAccount[], taxYear?: number): LlcFbarExposureResult {
   const llcAccounts = accounts.filter((a) => (a.holder ?? "llc") === "llc");
-  const isUs = (c: string) => /^(us|usa|united states( of america)?)$/i.test((c ?? "").trim());
-  const domesticAccounts = llcAccounts.filter((a) => isUs(a.country));
-  const foreignAccounts = llcAccounts.filter((a) => !isUs(a.country));
+  const domesticAccounts = llcAccounts.filter((a) => isUsCountry(a.country));
+  const foreignAccounts = llcAccounts.filter((a) => !isUsCountry(a.country));
 
   const aggregateForeignPeakUsd = round2(foreignAccounts.reduce((s, a) => s + Math.max(0, a.peakBalanceUsd), 0));
   const domesticUsPeakUsd = round2(domesticAccounts.reduce((s, a) => s + Math.max(0, a.peakBalanceUsd), 0));
@@ -387,59 +365,7 @@ export interface WayfairNexusResult {
   citation: string;
 }
 
-const VALID_US_SALES_STATES = new Set([
-  "AL",
-  "AK",
-  "AZ",
-  "AR",
-  "CA",
-  "CO",
-  "CT",
-  "DE",
-  "DC",
-  "FL",
-  "GA",
-  "HI",
-  "ID",
-  "IL",
-  "IN",
-  "IA",
-  "KS",
-  "KY",
-  "LA",
-  "ME",
-  "MD",
-  "MA",
-  "MI",
-  "MN",
-  "MS",
-  "MO",
-  "MT",
-  "NE",
-  "NV",
-  "NH",
-  "NJ",
-  "NM",
-  "NY",
-  "NC",
-  "ND",
-  "OH",
-  "OK",
-  "OR",
-  "PA",
-  "RI",
-  "SC",
-  "SD",
-  "TN",
-  "TX",
-  "UT",
-  "VT",
-  "VA",
-  "WA",
-  "WV",
-  "WI",
-  "WY",
-]);
+const VALID_US_SALES_STATES = new Set<string>(US_STATES);
 
 /**
  * Monitors U.S. State Sales Tax Economic Nexus (*South Dakota v. Wayfair, Inc.*, 585 U.S. 162 (2018))
@@ -454,43 +380,24 @@ export function checkWayfairNexus(
   salesByState: Readonly<Record<string, number | { grossSalesUsd: number; transactions?: number }>> | readonly StateSalesRecord[],
   isMoR = false,
 ): WayfairNexusResult {
+  const norm = (state: string, grossSalesUsd: number, transactions = 0): StateSalesRecord => ({
+    state: state.trim().toUpperCase(),
+    grossSalesUsd: Math.max(0, round2(grossSalesUsd)),
+    transactions,
+  });
   const normalized: StateSalesRecord[] = Array.isArray(salesByState)
-    ? salesByState.map((r) => ({ state: r.state.trim().toUpperCase(), grossSalesUsd: Math.max(0, round2(r.grossSalesUsd)), transactions: r.transactions ?? 0 }))
-    : Object.entries(salesByState).map(([state, val]) =>
-        typeof val === "number"
-          ? { state: state.trim().toUpperCase(), grossSalesUsd: Math.max(0, round2(val)), transactions: 0 }
-          : { state: state.trim().toUpperCase(), grossSalesUsd: Math.max(0, round2(val.grossSalesUsd)), transactions: val.transactions ?? 0 },
-      );
+    ? salesByState.map((r) => norm(r.state, r.grossSalesUsd, r.transactions))
+    : Object.entries(salesByState).map(([state, val]) => (typeof val === "number" ? norm(state, val) : norm(state, val.grossSalesUsd, val.transactions)));
 
   const evaluations: StateNexusEvaluation[] = normalized.map((r) => {
-    if (isMoR) {
-      return { state: r.state, grossSalesUsd: r.grossSalesUsd, transactions: r.transactions ?? 0, thresholdUsd: 0, pctOfThreshold: 0, status: "exempt_mor" };
-    }
-    if (!VALID_US_SALES_STATES.has(r.state)) {
-      return { state: r.state, grossSalesUsd: r.grossSalesUsd, transactions: r.transactions ?? 0, thresholdUsd: 0, pctOfThreshold: 0, status: "non_us_exempt" };
-    }
-    if (NO_SALES_TAX_STATES.has(r.state)) {
-      return {
-        state: r.state,
-        grossSalesUsd: r.grossSalesUsd,
-        transactions: r.transactions ?? 0,
-        thresholdUsd: 0,
-        pctOfThreshold: 0,
-        status: "no_sales_tax_state",
-      };
-    }
+    const base = { state: r.state, grossSalesUsd: r.grossSalesUsd, transactions: r.transactions ?? 0 };
+    if (isMoR) return { ...base, thresholdUsd: 0, pctOfThreshold: 0, status: "exempt_mor" };
+    if (!VALID_US_SALES_STATES.has(r.state)) return { ...base, thresholdUsd: 0, pctOfThreshold: 0, status: "non_us_exempt" };
+    if (NO_SALES_TAX_STATES.has(r.state)) return { ...base, thresholdUsd: 0, pctOfThreshold: 0, status: "no_sales_tax_state" };
     const thr = HIGH_THRESHOLD_500K_STATES.has(r.state) ? 500_000 : STANDARD_WAYFAIR_THRESHOLD_USD;
-    const pct = round2((r.grossSalesUsd / thr) * 100);
     const nyBelowTxns = r.state === "NY" && r.transactions !== undefined && r.transactions > 0 && r.transactions <= 100;
     const status: StateNexusEvaluation["status"] = r.grossSalesUsd >= thr && !nyBelowTxns ? "exceeded" : r.grossSalesUsd >= thr * 0.8 ? "approaching" : "below";
-    return {
-      state: r.state,
-      grossSalesUsd: r.grossSalesUsd,
-      transactions: r.transactions ?? 0,
-      thresholdUsd: thr,
-      pctOfThreshold: pct,
-      status,
-    };
+    return { ...base, thresholdUsd: thr, pctOfThreshold: round2((r.grossSalesUsd / thr) * 100), status };
   });
 
   return {

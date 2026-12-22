@@ -1,7 +1,7 @@
 // One-file release build: `bun apps/server/build.ts [target...|--all]` -> dist/openbooks-<target>[.exe].
 // Embeds the web build as `web/**` (served from memory via Bun.embeddedFiles) and connectors/scrape.mjs bundled with its
 // dependencies as `scrape.js`, the fallback run as `BUN_BE_BUN=1 openbooks scrape.js` if the scrapers ever fail in-process.
-// Entry: apps/server/src/main.ts once it exists, else the spike entry. See docs/architecture.md "Distribution".
+// Entry: apps/server/src/main.ts. See docs/architecture.md "Distribution".
 import fs from "node:fs";
 import path from "node:path";
 
@@ -10,7 +10,7 @@ const DIST = path.join(ROOT, "dist");
 const STAGE = path.join(DIST, "stage");
 export const TARGETS = ["bun-linux-x64", "bun-darwin-arm64", "bun-darwin-x64", "bun-windows-x64"] as const;
 
-const entry = [path.join(import.meta.dir, "src/main.ts"), path.join(import.meta.dir, "build-spike/main.ts")].find((f) => fs.existsSync(f))!;
+const entry = path.join(import.meta.dir, "src/main.ts");
 // SvelteKit static build once apps/web has one; until then the legacy app/ build.
 const web = [path.join(ROOT, "apps/web/build"), path.join(ROOT, "app")].find((d) => fs.existsSync(path.join(d, "index.html")));
 if (!web) throw new Error("no web build: run the apps/web build first");
