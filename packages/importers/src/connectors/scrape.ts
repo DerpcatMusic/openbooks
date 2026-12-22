@@ -121,7 +121,10 @@ function friendlyError(id: Id, r: ScrapeResult): ScrapeResult {
   if (et === "TWO_FACTOR_RETRIEVER_MISSING") {
     return { ...r, name, errorMessage: `${name} requested 2FA verification. Reconnect in Connections to complete SMS verification.` };
   }
-  if (id === ONE_ZERO && /unrecognized token ['"]?<|unexpected token ['"]?<|is not valid json/i.test(r.errorMessage ?? "")) {
+  if (
+    id === ONE_ZERO &&
+    /unrecognized token ['"]?<|unexpected token ['"]?<|is not valid json|failed to parse json|json parse error/i.test(r.errorMessage ?? "")
+  ) {
     return {
       ...r,
       name,
