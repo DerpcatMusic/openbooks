@@ -11,7 +11,7 @@
   import type { Tone } from "#lib/ui/index.ts";
   import FilePick from "../documents/FilePick.svelte";
   import AssetsSection from "./AssetsSection.svelte";
-  import { PROVIDERS, GROUPS, providerIcon, providerName, providerWhatKey, readText, guess, toProfile, canSave, type Mapping } from "./providers.ts";
+  import { PROVIDERS, GROUPS, providerIcon, providerName, providerWhatKey, formatPhoneInput, normalizePhone, readText, guess, toProfile, canSave, type Mapping } from "./providers.ts";
   import { onMount } from "svelte";
 
   const STALE_MS = 24 * 60 * 60 * 1000;
@@ -99,7 +99,17 @@
   );
   const csvMatch = $derived(!q.trim() || `csv import any bank other file ${t("connections.csvSearch")} ${t("connections.csvTitle")}`.toLowerCase().includes(q.trim().toLowerCase()));
   const P = $derived(pick && pick !== "csv" ? PROVIDERS[pick] : null);
-  const ready = $derived(!!P && P.fields.every((x) => String(f[x.key] ?? "").trim()));
+  const phoneError = (raw: string) => (raw.trim() && !normalizePhone(raw) ? t("connections.phoneInvalid") : null);
+  const phoneHint = (raw: string) => {
+    const n = normalizePhone(raw);
+    return n ? t("connections.phoneFormatted", { number: n }) : undefined;
+  };
+  const ready = $derived(
+    !!P && P.fields.every((x) => {
+      const v = String(f[x.key] ?? "").trim();
+      return v && (x.type !== "tel" || Boolean(normalizePhone(v)));
+    }),
+  );
   let pane = $state<HTMLElement>();
   function choose(k: string | null, forReconnect: string | null = null) {
     reconnectKey = forReconnect;
@@ -155,6 +165,64 @@
     } catch (x) {
       toast(String((x as Error).message || x));
     }
+  }
+
+  // ---------- passphrase-gated reveal & in-place key edit ----------
+  let revealTarget = $state<Connection | null>(null),
+    revealOpen = $state(false),
+    revealPass = $state(""),
+    revealErr = $state(""),
+    revealBusy = $state(false),
+    revealed = $state<Record<string, string> | null>(null),
+    shownKeys = $state<Record<string, boolean>>({});
+  let revealSeq = 0;
+  function clearReveal() {
+    revealSeq++;
+    revealPass = "";
+    revealErr = "";
+    revealed = null;
+    shownKeys = {};
+  }
+  $effect(() => {
+    if (!revealOpen) clearReveal();
+  });
+  function openReveal(c: Connection) {
+    clearReveal();
+    revealTarget = c;
+    revealOpen = true;
+    void refresh();
+  }
+  function editKey(c: Connection) {
+    revealOpen = false;
+    if (PROVIDERS[c.type]) choose(c.type, c.provider);
+  }
+  async function submitReveal(e: SubmitEvent) {
+    e.preventDefault();
+    if (!revealTarget || !revealPass || revealBusy) return;
+    const provider = revealTarget.provider;
+    const seq = ++revealSeq;
+    const pass = revealPass;
+    revealPass = "";
+    revealErr = "";
+    revealBusy = true;
+    try {
+      const r = await api.revealConnection(S.e, provider, pass);
+      if (seq !== revealSeq || !revealOpen || revealTarget?.provider !== provider) return;
+      revealed = r.credentials;
+      void refresh();
+    } catch (x) {
+      if (seq !== revealSeq || !revealOpen) return;
+      const st = (x as { status?: number }).status;
+      revealErr = st === 401 ? t("vault.wrong") : st === 409 ? t("connections.viewKeyNeedVault") : String((x as Error).message || x);
+    } finally {
+      if (seq === revealSeq) revealBusy = false;
+    }
+  }
+  async function copySecret(val: string) {
+    try {
+      await navigator.clipboard.writeText(val);
+      toast(t("connections.viewKeyCopied"));
+    } catch {}
   }
 
   // ---------- confirm dialogs (disconnect, replace or delete a mapping) ----------
@@ -271,7 +339,11 @@
           <div class="text-[13px] text-sub">{what(c.type)}</div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          {#if c.connected}<Button icon="download" onclick={() => sync(c.provider)} disabled={S.busy}>{S.busy ? t("connections.syncing") : t("connections.syncNow")}</Button>{/if}
+          {#if c.connected}
+            <Button icon="download" onclick={() => sync(c.provider)} disabled={S.busy}>{S.busy ? t("connections.syncing") : t("connections.syncNow")}</Button>
+            <Button variant="ghost" icon="lock" onclick={() => openReveal(c)} disabled={S.busy}>{t("connections.viewKey")}</Button>
+            {#if PROVIDERS[c.type]}<Button variant="ghost" onclick={() => editKey(c)} disabled={S.busy}>{t("connections.editKey")}</Button>{/if}
+          {/if}
           <Button variant="ghost" onclick={() => disconnect(c.provider, c.connected)}>{c.connected ? t("connections.disconnect") : t("common.cancel")}</Button>
         </div>
       </div>
@@ -431,6 +503,24 @@
                       <textarea id={a.id} rows="5" bind:value={f[x.key]} autocomplete="off" spellcheck="false" dir="ltr" placeholder={x.placeholder ?? ""} class="min-w-0 rounded-lg border border-line-strong bg-panel px-3 py-2 font-mono text-[12px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/50"></textarea>
                     {/snippet}
                   </Field>
+                {:else if x.type === "tel"}
+                  <Input
+                    label={x.label}
+                    type="tel"
+                    inputmode="tel"
+                    placeholder={x.placeholder ?? ""}
+                    autocomplete="off"
+                    spellcheck={false}
+                    dir="ltr"
+                    value={f[x.key] ?? ""}
+                    oninput={(ev) => {
+                      const el = ev.currentTarget as HTMLInputElement;
+                      const next = formatPhoneInput(el.value);
+                      f[x.key] = next;
+                      if (el.value !== next) el.value = next;
+                    }}
+                    hint={phoneHint(f[x.key] ?? "")}
+                    error={phoneError(f[x.key] ?? "")} />
                 {:else}
                   <Input label={x.label} type={x.type} inputmode={x.inputmode} placeholder={x.placeholder ?? ""} autocomplete="off" spellcheck="false" dir={x.autoDir ? "auto" : "ltr"} class={x.mono ? "sm:col-span-2" : ""} bind:value={f[x.key]} />
                 {/if}
@@ -568,6 +658,50 @@
     {/if}
   </div>
 </div>
+
+<Dialog bind:open={revealOpen} title={t("connections.viewKeyTitle", { name: bidi(providerName(revealTarget?.provider ?? "")) })} size="sm">
+  {#if V.status === "plaintext"}
+    <p class="text-[13px] text-sub">{t("connections.viewKeyNeedVault")}</p>
+  {:else if revealed}
+    {@const entries = Object.entries(revealed)}
+    {#if entries.length}
+      <dl class="divide-y divide-line rounded-lg border border-line text-[13px]">
+        {#each entries as [k, v] (k)}
+          {@const show = !!shownKeys[k]}
+          <div class="flex flex-wrap items-center gap-2 px-3 py-2.5">
+            <dt class="w-28 shrink-0 text-sub">{k}</dt>
+            <dd class="min-w-0 flex-1 font-mono text-[12px] text-ink [overflow-wrap:anywhere]" dir="ltr">{show ? v : "••••••••••••••••"}</dd>
+            <div class="flex shrink-0 items-center gap-1">
+              <Button size="sm" variant="ghost" onclick={() => (shownKeys = { ...shownKeys, [k]: !show })}>{t(show ? "connections.viewKeyHide" : "connections.viewKeyShow")}</Button>
+              <Button size="sm" variant="ghost" onclick={() => void copySecret(v)}>{t("connections.viewKeyCopy")}</Button>
+            </div>
+          </div>
+        {/each}
+      </dl>
+    {:else}
+      <p class="text-[13px] text-sub">{t("connections.viewKeyEmpty")}</p>
+    {/if}
+  {:else}
+    <form class="space-y-3" onsubmit={submitReveal} autocomplete="off">
+      <p class="text-[13px] text-sub">{t("connections.viewKeyHint")}</p>
+      <Input label={t("vault.passphrase")} type="password" autocomplete="off" spellcheck={false} dir="ltr" bind:value={revealPass} />
+      {#if revealErr}<p class="text-[13px] text-bad" role="alert">{revealErr}</p>{/if}
+      <div class="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" onclick={() => (revealOpen = false)}>{t("common.cancel")}</Button>
+        <Button type="submit" variant="primary" loading={revealBusy} disabled={!revealPass || revealBusy}>{t("connections.viewKeyUnlock")}</Button>
+      </div>
+    </form>
+  {/if}
+  {#snippet actions()}
+    {#if V.status === "plaintext"}
+      <Button variant="ghost" onclick={() => (revealOpen = false)}>{t("common.cancel")}</Button>
+      <Button variant="primary" href="/settings#security">{t("vault.setup")}</Button>
+    {:else if revealed}
+      {#if revealTarget && PROVIDERS[revealTarget.type]}<Button variant="ghost" onclick={() => editKey(revealTarget!)}>{t("connections.editKey")}</Button>{/if}
+      <Button variant="primary" onclick={() => (revealOpen = false)}>{t("common.close")}</Button>
+    {/if}
+  {/snippet}
+</Dialog>
 
 <Dialog bind:open={confirmOpen} title={ask_?.title ?? ""} size="sm">
   {#snippet actions()}

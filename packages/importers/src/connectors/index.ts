@@ -696,10 +696,11 @@ export const connect = (e: string, body: Body) =>
     } else if (t === "enablebanking") {
       // step 1: the app's credentials pick a bank and start the authorization; the browser follows authUrl, the callback route finishes
       const old = conns[p]?.secret;
+      const supplied = { appId: field("appId"), privateKey: field("privateKey"), country: field("country"), bank: field("bank") };
       const f =
-        body.reconnect && old
+        body.reconnect && old && !supplied.appId && !supplied.privateKey
           ? { appId: old.appId ?? "", privateKey: old.privateKey ?? "", country: old.country ?? "", bank: old.bank ?? "" }
-          : { appId: field("appId"), privateKey: field("privateKey"), country: field("country"), bank: field("bank") };
+          : supplied;
       if (!f.appId || !f.privateKey || !/^[A-Za-z]{2}$/.test(f.country) || !f.bank)
         return err("App id, private key, a two-letter country and the bank's name are all required");
       const redirect = ebRedirect(str(body.origin));
@@ -731,7 +732,12 @@ export const connect = (e: string, body: Body) =>
       // One Zero step 1: sends the SMS
       const f = { email: field("email"), password: field("password"), phoneNumber: field("phoneNumber") };
       if (!f.email || !f.password || !f.phoneNumber) return err("Email, password and phone number are all required");
-      if (f.phoneNumber.startsWith("0")) f.phoneNumber = "+972" + f.phoneNumber.slice(1).replaceAll("-", ""); // 050-... -> +97250...
+      let phone = f.phoneNumber.replace(/[\s().\-\u200e\u200f\u202a-\u202e]/g, "");
+      if (phone.startsWith("00")) phone = `+${phone.slice(2)}`;
+      else if (phone.startsWith("0")) phone = `+972${phone.slice(1)}`;
+      else if (/^972\d{8,9}$/.test(phone)) phone = `+${phone}`;
+      if (!/^\+\d{10,15}$/.test(phone)) return err("Enter a valid phone number with country code (e.g. +972 50 123 4567 or 050-123-4567)");
+      f.phoneNumber = phone;
       const r = yield* scrape({ action: "trigger", companyId: "oneZero", phoneNumber: f.phoneNumber });
       conns[p] = { ...conns[p], pending: { email: f.email, password: f.password, otpContext: r.otpContext ?? "" } };
       yield* save(e, conns);

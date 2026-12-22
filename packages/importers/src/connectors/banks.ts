@@ -373,12 +373,16 @@ export const wiseSync = (dir: string, s: Record<string, string>, fileName = "wis
           const link = yield* wiseLink(token, t, v, siblingFee, budget);
           const fxMemo = wiseExchangeMemo(t);
           const exRate = amount((t.exchangeDetails as Json | undefined)?.rate);
+          const desc = clean(d?.description || d?.type || "Wise", 300);
+          const msgRef = clean(link?.ref || str(d?.paymentReference).trim(), 200);
+          const memoParts = [msgRef && !desc.toLowerCase().includes(msgRef.toLowerCase()) ? msgRef : "", fxMemo].filter(Boolean);
+          const memo = memoParts.join(" · ");
           acct.txns.push({
             date: str(t.date).slice(0, 10),
             chargedAmount: v,
             chargedCurrency: cur(a?.currency ?? c),
-            description: clean(d?.description || d?.type || "Wise", 300),
-            ...(fxMemo ? { memo: fxMemo } : {}),
+            description: desc,
+            ...(memo ? { memo } : {}),
             ...(exRate !== null && exRate > 0 ? { exchangeRate: exRate } : {}),
             identifier: ref ? (n ? `${ref}#${n + 1}` : ref) : undefined,
             status: "completed",
