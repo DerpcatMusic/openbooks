@@ -488,6 +488,11 @@ describe("form7004", () => {
     expect([5, 6, 8].map((n) => at(m, n))).toEqual(["Cheyenne", "WY", "82001"]);
     expect([16, 17, 18].map((n) => at(m, n))).toEqual(["0", "0", "0"]);
   });
+  it("a corporation's tentative tax is its 1120's, and payments the books don't know stay blank", () => {
+    const corp = { ...d, de: false, revenue: 100000, cogs: 10000, advertising: 5000, otherDeductions: 25000, otherIncome: 0, corpRate: 0.21 };
+    expect([16, 17, 18].map((n) => at(form7004(corp), n))).toEqual(["12600", undefined, undefined]);
+    expect([16, 17, 18].map((n) => at(form7004({ ...corp, paymentsUsd: 2600 }), n))).toEqual(["12600", "2600", "10000"]);
+  });
   it("a full year is a calendar year", () => {
     const m = form7004({ ...d, year: 2027, formed: "2026-03-12" });
     expect(at(m, 11)).toBe("27");

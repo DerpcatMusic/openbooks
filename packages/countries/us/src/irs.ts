@@ -911,9 +911,14 @@ export function buildForm7004Extension(
   };
 }
 
-/** Form 7004 (Rev. 12-2025): the extension above, box by box. */
-export function form7004(d: Parameters<typeof buildForm7004Extension>[0]): Record<string, string> {
-  const x = buildForm7004Extension(d),
+/**
+ * Form 7004 (Rev. 12-2025): the extension above, box by box. A corporation's tentative tax is its 1120's; what it already paid is not in
+ * the books, so lines 7 and 8 stay blank for the filer unless `paymentsUsd` is given.
+ */
+export function form7004(d: Parameters<typeof buildForm7004Extension>[0] & Partial<CorpInput>): Record<string, string> {
+  const corp = d.de === false,
+    tentativeTaxUsd = d.tentativeTaxUsd ?? (corp && d.revenue !== undefined ? corpTax(d as CorpInput).tax : undefined);
+  const x = buildForm7004Extension({ ...d, tentativeTaxUsd }),
     { out, text, check } = fields(),
     at = (n: number, v: string | number) => text(`Page1[0].f1_${n}[0]`, v),
     place = splitCityStateZip(x.cityStateZip),
@@ -936,8 +941,10 @@ export function form7004(d: Parameters<typeof buildForm7004Extension>[0]): Recor
     if (x.initialShortYear) check("Page1[0].c1_4[0]");
   }
   at(16, String(x.line6TentativeTaxUsd));
-  at(17, String(x.line7TotalPaymentsUsd));
-  at(18, String(x.line8BalanceDueUsd));
+  if (!corp || d.paymentsUsd !== undefined) {
+    at(17, String(x.line7TotalPaymentsUsd));
+    at(18, String(x.line8BalanceDueUsd));
+  }
   return out;
 }
 

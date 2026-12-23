@@ -27,11 +27,11 @@ export const uid = (r: StatementRow, amount: string) => sha1Hex(`${r.source}|${r
 
 /**
  * A card file is the backup for a card sync, so a purchase in both counts once: each synced row stands for one file row of the same
- * card, day and amount (the shop's text differs between the two). A file without the card's last 4 digits matches any card of that issuer.
+ * card, day, amount and currency (the shop's text differs between the two). A file without the card's last 4 digits matches any card of that issuer.
  */
 function dropSynced(txns: readonly ParsedTxn[]): ParsedTxn[] {
   const card = (t: ParsedTxn) => t[4].split(" ••") as [string, string?],
-    key = (t: ParsedTxn) => `${card(t)[0]}|${t[2]}|${t[3]}`,
+    key = (t: ParsedTxn) => `${card(t)[0]}|${t[2]}|${t[3]}|${(JSON.parse(t[7]) as StatementRow).currency ?? ""}`,
     synced = new Map<string, (string | undefined)[]>();
   if (!txns.some((t) => t[6].startsWith("card-csv:"))) return [...txns];
   for (const t of txns) if (t[6].startsWith("scraper:")) synced.set(key(t), [...(synced.get(key(t)) ?? []), card(t)[1]]);

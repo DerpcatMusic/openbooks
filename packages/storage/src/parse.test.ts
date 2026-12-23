@@ -28,4 +28,5 @@ test("a purchase in both the card sync and its file counts once; a second identi
   expect(parse({ a: [csv("one"), csv("two"), csv("later", "2026-05-09")], b: [sync] })).toEqual(["two", "later", "synced"]);
   expect(parse({ a: [csv("other card", undefined, "Isracard ••9999")], b: [sync] })).toEqual(["other card", "synced"]);
   expect(parse({ a: [csv("no digits", undefined, "Isracard")], b: [sync] })).toEqual(["synced"]);
+  expect(parse({ a: [{ ...csv("in dollars"), currency: "USD" }], b: [sync] })).toEqual(["in dollars", "synced"]);
 });

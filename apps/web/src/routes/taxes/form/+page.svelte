@@ -30,7 +30,13 @@
     error = $state(""),
     sending = $state(false),
     extra = $state.raw<Uint8Array | null>(null);
-  const extend = async () => (extra = await (await import("../../tax/us/pdf.ts")).fill7004({ ...input, de: !corp }));
+  // the IRS fax line takes only a foreign-owned disregarded LLC's packet: a corporation gets the file
+  async function extend() {
+    const irs = await import("../../tax/us/pdf.ts"),
+      pdf = await irs.fill7004({ ...input, de: !corp });
+    if (corp) irs.download(pdf, name.replace("5472-1120", "7004"));
+    else extra = pdf;
+  }
   $effect(() => {
     const d = input;
     let live = true;
@@ -66,7 +72,7 @@
     <Segmented label={t("tx.view")} value={view} onchange={(v) => show(v)} items={[{ key: "fields", label: t("tx.fields"), icon: "edit" }, { key: "pdf", label: t("tx.paper"), icon: "file" }]} />
     <IconButton icon="download" label={t("tx.send.download")} disabled={!bytes} onclick={() => void download()} />
     <Button icon="calendar" disabled={!over || !!missing.size} title={over ? undefined : t("tx.notOver")} onclick={() => void extend()}>{t("tx.extend")}</Button>
-    <Button variant="primary" disabled={!bytes || !over || old || missing.size > 0} title={over ? undefined : t("tx.notOver")} onclick={() => (sending = true)}>{t("tx.send.go")}</Button>
+    {#if !corp}<Button variant="primary" disabled={!bytes || !over || old || missing.size > 0} title={over ? undefined : t("tx.notOver")} onclick={() => (sending = true)}>{t("tx.send.go")}</Button>{/if}
   </div>
   {#if old}<p class="text-center text-s text-sub">{t("tx.send.notYet", { y })}</p>{/if}
 
