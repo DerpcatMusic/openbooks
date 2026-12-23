@@ -1,7 +1,6 @@
 // Sankey data for a period: money in by source → bank/business hubs (with expandable child accounts) → money out by destination.
-// Which rows count as money in / out is core's cashIn / cashOut (transfers, owner and own money left out), asked one row at a time
-// so this never drifts from the totals shown elsewhere.
-import { group, inSide, isCard, isFlow, payerOf } from "@openbooks/core";
+// Every row except internal transfers between tracked accounts counts, so "cash retained" is the real change in bank balances.
+import { group, inSide, isCard, payerOf, plOf } from "@openbooks/core";
 import type { Txn } from "@openbooks/schema";
 import { topN, type FlowHubEdge, type FlowItem } from "../ui/sankey.ts";
 
@@ -10,10 +9,15 @@ const IN = ["var(--color-s3)", "var(--color-s1)", "var(--color-s5)", "var(--colo
 const OUT = ["var(--color-s2)", "var(--color-s4)", "var(--color-s5)", "var(--color-s1)", "var(--color-s3)", "var(--color-s6)", "var(--color-s6)"];
 const HUB_COLORS = ["var(--color-s1)", "var(--color-s3)", "var(--color-s4)", "var(--color-s5)", "var(--color-s2)", "var(--color-s6)"];
 
-// Include equity (owner draws / contributions) in "Where the money went" so withdrawn profits never masquerade as cash kept in the bank.
-export const counts = (t: Txn) => t.amount !== 0 && (isFlow(t.category) || group(t.category) === "equity");
+// Money Flow follows the cash: everything except internal transfers between your own tracked accounts counts (owner draws,
+// personal spending, savings and reserve pay included), so "cash retained" equals the real change in your bank balances.
+export const counts = (t: Txn) => t.amount !== 0 && group(t.category) !== "transfer";
 
-const NET_OUTFLOW_GROUPS = new Set(["expense", "cogs", "equity"]);
+/** Net per category for everything that isn't income: refunds shrink their expense, contributions offset draws. */
+const netted = (c: string) => {
+  const p = plOf(c);
+  return p !== "revenue" && p !== "other";
+};
 
 /** Sources and targets, each the largest few plus "Other". Expense refunds and owner contributions/draws net cleanly per category. */
 export function flowData(ts: readonly Txn[], mode: FlowMode, label: (account: string) => string, other: string) {
@@ -24,7 +28,7 @@ export function flowData(ts: readonly Txn[], mode: FlowMode, label: (account: st
     const netByCat = new Map<string, number>();
     for (const t of ts) {
       if (!counts(t)) continue;
-      if (NET_OUTFLOW_GROUPS.has(group(t.category))) {
+      if (netted(t.category)) {
         netByCat.set(t.category, (netByCat.get(t.category) ?? 0) + t.amount);
       } else {
         // by row type (core inSide): a chargeback shrinks its income, never adds to spending
@@ -151,7 +155,7 @@ export function hubFlowData(
   if (mode === "account") {
     for (const r of rows) {
       if (Math.abs(r.amount) <= 0.005) continue;
-      const isIn = NET_OUTFLOW_GROUPS.has(group(r.category)) ? false : inSide(r);
+      const isIn = netted(r.category) ? false : inSide(r);
       raw.push({ side: isIn ? "in" : "out", rawKey: r.category, hubKey: hubKeyOf(r), amount: isIn ? r.amount : -r.amount });
     }
   } else {

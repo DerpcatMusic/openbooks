@@ -84,3 +84,18 @@ test("flowData and hubFlowData include net owner draws (equity) so withdrawn pro
   const tout = flat.targets.reduce((a, t) => a + t.value, 0);
   expect(tin - tout).toBeCloseTo(0.32, 2);
 });
+
+test("personal spending and savings leave the tracked accounts, so they count as money out; internal transfers never do", () => {
+  const txns = [
+    { id: "r", date: "2026-05-01", amount: 1000, category: "business:paypal", account: "One Zero", desc: "PayPal" },
+    { id: "c", date: "2026-05-02", amount: -700, category: "personal:credit-card", account: "One Zero", desc: "Isracard" },
+    { id: "s", date: "2026-05-03", amount: -250, category: "own:savings", account: "One Zero", desc: "Deposit" },
+    { id: "t", date: "2026-05-04", amount: -40, category: "transfer:internal", account: "One Zero", desc: "To Wise" },
+  ] as Txn[];
+  const flat = flowData(txns, "account", (k) => k, "Other");
+  expect(flat.targets.map((t) => [t.key, t.value])).toEqual([
+    ["out:personal:credit-card", 700],
+    ["out:own:savings", 250],
+  ]);
+  expect(flat.sources.reduce((a, s) => a + s.value, 0) - flat.targets.reduce((a, t) => a + t.value, 0)).toBe(50);
+});
