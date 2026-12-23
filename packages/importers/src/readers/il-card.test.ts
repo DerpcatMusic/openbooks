@@ -126,7 +126,7 @@ describe("ilCardCsv (Isracard / Max / Cal / Amex)", () => {
     ].join("\n");
     const out = ilCardCsv({ name: "isracard.csv", bytes: enc(csv) })!;
     expect(out.rows.map((r) => [r.date, r.desc, r.amount, r.currency])).toEqual([
-      ["2026-05-01", "Total", -50, undefined],
+      ["2026-05-01", "Total", -50, "ILS"],
       ["2026-05-03", "GITHUB", -9, "USD"],
     ]);
     expect(out.checks).toEqual([]);

@@ -201,8 +201,8 @@ describe("israeli-bank-scrapers", () => {
     expect(max.rows.map((r) => uidAmount(r as never))).toEqual(py["max"]!.uidAmounts);
     expect(max.rows[0]!.memo).toBe("-12.5 USD");
     expect(max.rows[1]!.memo).toBe("installment 2/6");
-    // the row charged in euros carries it; shekel rows leave it to the books' currency
-    expect(max.rows.filter((r) => r.currency).map((r) => r.currency)).toEqual(["EUR"]);
+    // a card row always says its currency (the books may be in another); a bank's shekel rows leave it to the books
+    expect(new Set(max.rows.map((r) => r.currency))).toEqual(new Set(["ILS", "EUR"]));
     expect(hap.rows.some((r) => r.currency)).toBe(false);
     // a foreign-currency account (per-account `currency`) and currency symbol spellings
     const acct = (currency: unknown, charged?: unknown) =>

@@ -100,8 +100,8 @@ async function chrome(): Promise<string | null> {
   return null;
 }
 
-const WAF_RE = /cloudflare|radware|hcaptcha|captcha|automation detected|you have been blocked|attention required|(?:status code|http)\s*(?:403|429)/i;
-const RATE_LIMIT_RE = /(?:status code|http)\s*429|too many requests/i;
+const WAF_RE = /cloudflare|radware|hcaptcha|captcha|automation detected|you have been blocked|attention required|(?:status(?: code)?:?|http)\s*(?:403|429)/i;
+const RATE_LIMIT_RE = /(?:status(?: code)?:?|http)\s*429|too many requests/i;
 
 /** True when a browser-based Israeli scraper failed due to WAF/anti-bot/CAPTCHA blocking (not bad credentials or 2FA). */
 export function isWafOrCaptchaError(r: Pick<ScrapeResult, "success" | "errorType" | "errorMessage">): boolean {

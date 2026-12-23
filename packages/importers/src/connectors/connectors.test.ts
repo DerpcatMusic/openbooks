@@ -129,6 +129,9 @@ describe("scrape command checks (scrape.mjs)", () => {
     expect(isWafOrCaptchaError({ success: false, errorType: "INVALID_PASSWORD", errorMessage: "status code 403" })).toBe(false);
     expect(isWafOrCaptchaError({ success: false, errorType: "GENERIC", errorMessage: "error ref 40312 or id 403" })).toBe(false);
     expect(isRetryableWafError(cf)).toBe(false);
+    expect(isRetryableWafError({ success: false, errorType: "GENERIC", errorMessage: "Automation detected and blocked by server. Status: 429, URL: x" })).toBe(
+      false,
+    );
     expect(isRetryableWafError({ success: false, errorType: "GENERIC", errorMessage: "Cloudflare challenge blocked" })).toBe(true);
   });
 });

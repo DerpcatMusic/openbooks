@@ -582,6 +582,9 @@ export function validate5472(d: IrsInput & { de?: boolean }): Validation5472Issu
   }
   return issues;
 }
+const FIELDS_7004 = new Set(["legalName", "ein", "formed", "address", "cityStateZip"]);
+/** What an extension needs: who is asking and for which year, none of the return's own questions. */
+export const validate7004 = (d: Parameters<typeof validate5472>[0]) => validate5472(d).filter((i) => FIELDS_7004.has(i.field));
 
 /** Collects fields like the old setter: blanks skipped, text made WinAnsi-safe, checkboxes "X". */
 export function fields() {

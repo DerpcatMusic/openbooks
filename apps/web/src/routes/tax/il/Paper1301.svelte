@@ -12,32 +12,43 @@
   const values = $derived(Object.fromEntries(spots1301.map((s) => [s.key, b.v(s.key)])));
   const labels = new Map(SECTIONS.flatMap((s) => s.fields.map((f) => [f.key, f.no ? `${f.no} · ${f.he}` : f.he])));
   const name = $derived(`1301-${b.y}.pdf`);
-  let bytes = $state.raw<Uint8Array | null>(null),
+  // the file and the values it was made from: only a file of the current values can be downloaded
+  let made = $state.raw<{ of: unknown; bytes: Uint8Array } | null>(null),
+    saving = $state(0),
     error = $state("");
+  const ready = $derived(made?.of === values && !saving);
   $effect(() => {
     const v = values;
     let live = true;
     fill1301((k) => v[k] ?? "").then(
-      (x) => live && ([bytes, error] = [x, ""]),
+      (bytes) => live && ([made, error] = [{ of: v, bytes }, ""]),
       (x: Error) => live && (error = t("taxUS.fillError", { msg: bidi(x.message) })),
     );
     return () => void (live = false);
   });
-  function edit(key: string, v: string | boolean) {
-    if (typeof v === "boolean") return void setForm({ [key]: v ? "X" : "" });
-    if (key === "first" || key === "last" || key === "id") return void setProfile({ [key]: v });
+  async function save(key: string, v: string | boolean) {
+    if (typeof v === "boolean") return setForm({ [key]: v ? "X" : "" });
+    if (key === "first" || key === "last" || key === "id") {
+      if (b.f[key] !== undefined) await setForm({ [key]: null }); // the profile's answer is the one shown
+      return setProfile({ [key]: v });
+    }
     const n = /^[\d,.\s-]+$/.test(v) ? v.replace(/[,\s]/g, "") : v;
-    void setForm({ [key]: n === "" || n === (b.auto[key] ?? "") ? null : n }); // back to the books' own figure
+    return setForm({ [key]: n === "" || n === (b.auto[key] ?? "") ? null : n }); // back to the books' own figure
   }
-  const download = async () => bytes && (await import("../us/pdf.ts")).download(bytes, name);
+  async function edit(key: string, v: string | boolean) {
+    saving++;
+    await save(key, v).catch(() => {});
+    saving--;
+  }
+  const download = async () => made && ready && (await import("../us/pdf.ts")).download(made.bytes, name);
 </script>
 
 <div class="page space-y-4">
   <div class="flex flex-wrap items-center gap-2">
-    <p class="flex-1 text-s text-sub">{b.y === BLANK_YEAR ? "" : t("tx.send.notYet", { y: b.y })}</p>
-    <Button variant="primary" icon="download" disabled={!bytes} onclick={() => void download()}>{t("tx.send.download")}</Button>
+    <p class="flex-1 text-s text-sub">{b.y === BLANK_YEAR ? "" : t("tx.paperYear", { y: b.y, paper: BLANK_YEAR })}</p>
+    <Button variant="primary" icon="download" disabled={!ready} onclick={() => void download()}>{t("tx.send.download")}</Button>
   </div>
   {#if error}<p class="text-bad">{error}</p>
-  {:else if bytes}<Paper {bytes} spots={spots1301} missing={new Set()} value={(k) => (spots1301.find((s) => s.key === k)?.kind === "check" ? !!values[k] : values[k])} label={(k) => labels.get(k) ?? k} onedit={edit} onjump={() => {}} />
+  {:else if made}<Paper bytes={made.bytes} spots={spots1301} missing={new Set()} value={(k) => (spots1301.find((s) => s.key === k)?.kind === "check" ? !!values[k] : values[k])} label={(k) => labels.get(k) ?? k} onedit={edit} onjump={() => {}} />
   {:else}<Skeleton class="mx-auto h-screen max-w-wide" />{/if}
 </div>

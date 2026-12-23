@@ -27,21 +27,32 @@ export const uid = (r: StatementRow, amount: string) => sha1Hex(`${r.source}|${r
 
 /**
  * A card file is the backup for a card sync, so a purchase in both counts once: each synced row stands for one file row of the same
- * card, day, amount and currency (the shop's text differs between the two). A file without the card's last 4 digits matches any card of that issuer.
+ * card, day, amount and currency (the shop's text differs between the two). Rows that name the card match first; a file without its
+ * last 4 digits then takes what is left of that issuer. The synced row stays, under the file row's id when the user's edits hang on that.
  */
-function dropSynced(txns: readonly ParsedTxn[]): ParsedTxn[] {
-  const card = (t: ParsedTxn) => t[4].split(" ••") as [string, string?],
-    key = (t: ParsedTxn) => `${card(t)[0]}|${t[2]}|${t[3]}|${(JSON.parse(t[7]) as StatementRow).currency ?? ""}`,
-    synced = new Map<string, (string | undefined)[]>();
-  if (!txns.some((t) => t[6].startsWith("card-csv:"))) return [...txns];
-  for (const t of txns) if (t[6].startsWith("scraper:")) synced.set(key(t), [...(synced.get(key(t)) ?? []), card(t)[1]]);
-  return txns.filter((t) => {
-    if (!t[6].startsWith("card-csv:")) return true;
-    const left = synced.get(key(t)) ?? [],
-      last4 = card(t)[1],
-      i = left.findIndex((x) => !last4 || x === last4);
-    if (i >= 0) left.splice(i, 1);
-    return i < 0;
+function mergeCards(txns: readonly ParsedTxn[], edited: (id: string) => boolean): ParsedTxn[] {
+  const last4 = (t: ParsedTxn) => t[4].split(" ••")[1],
+    key = (t: ParsedTxn) => `${t[4].split(" ••")[0]}|${t[2]}|${t[3]}|${(JSON.parse(t[7]) as StatementRow).currency ?? ""}`,
+    files = txns.filter((t) => t[6].startsWith("card-csv:"));
+  if (!files.length) return [...txns];
+  const synced = Map.groupBy(
+      txns.filter((t) => t[6].startsWith("scraper:")),
+      key,
+    ),
+    gone = new Set<string>(),
+    renamed = new Map<string, string>();
+  for (const f of [...files.filter(last4), ...files.filter((t) => !last4(t))]) {
+    const left = synced.get(key(f)) ?? [],
+      i = left.findIndex((s) => !last4(f) || last4(s) === last4(f));
+    if (i < 0) continue;
+    const [s] = left.splice(i, 1);
+    gone.add(f[1]);
+    if (edited(f[1]) && !edited(s![1])) renamed.set(s![1], f[1]);
+  }
+  return txns.flatMap((t): ParsedTxn[] => {
+    if (gone.has(t[1])) return [];
+    const id = renamed.get(t[1]);
+    return [id ? [t[0], id, t[2], t[3], t[4], t[5], t[6], JSON.stringify({ ...(JSON.parse(t[7]) as object), id })] : t];
   });
 }
 
@@ -58,6 +69,7 @@ export function parseStatements(
   e: string,
   read: Read,
   ctx: Omit<ReadContext, "siblingPdfPeriods">,
+  edited: (id: string) => boolean = () => false,
 ) {
   let pdfPeriods: (readonly [string, string])[] | undefined; // books.py re-parses the PDFs for every One Zero sync file; once per ingest here
   const cache = new Map<string, { ok: true; out: ReturnType<Read> } | { ok: false }>();
@@ -104,5 +116,5 @@ export function parseStatements(
       txns.push([e, id, r.date, r.amount, r.account, r.desc, r.source, JSON.stringify({ id, ...row })]);
     }
   }
-  return { txns: dropSynced(txns), stmts };
+  return { txns: mergeCards(txns, edited), stmts };
 }

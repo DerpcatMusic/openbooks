@@ -160,13 +160,13 @@ export function ilCardCsv(file: ReaderFile): ReaderOut | null {
     const last4 = rowCard.length === 4 ? rowCard : preambleLast4;
     const account = last4 ? `${issuer.label} ••${last4}` : issuer.label;
 
-    const dk = `${account}|${date}|${pyFloatStr(amount)}|${rawDesc}|${instNum}`;
+    const currency = (cols.billCur >= 0 && isoCur(row[cols.billCur] ?? "")) || "ILS"; // always said: the books may be in another
+    const dk = `${account}|${currency}|${date}|${pyFloatStr(amount)}|${rawDesc}|${instNum}`;
     const n = (dupes.get(dk) ?? -1) + 1;
     dupes.set(dk, n);
 
-    const billed = cols.billCur >= 0 ? isoCur(row[cols.billCur] ?? "") : undefined;
     out.push({
-      ...(billed && billed !== "ILS" ? { currency: billed } : {}),
+      currency,
       date,
       amount,
       desc: rawDesc,
@@ -185,7 +185,7 @@ export function ilCardCsv(file: ReaderFile): ReaderOut | null {
   const parsed = pyRound(out.reduce((s, x) => s + x.amount, 0));
   // the file's own total proves the rows; several totals (one per table or billing day) prove nothing on their own
   const checks: StatementCheck[] =
-    totals.length === 1 && !out.some((x) => x.currency)
+    totals.length === 1 && out.every((x) => x.currency === "ILS")
       ? [{ file: file.name, label: `${issuer.label} CSV`, period: [dates[0]!, dates.at(-1)!], parsed, total: totals[0]! }]
       : [];
   return { rows: out, checks };

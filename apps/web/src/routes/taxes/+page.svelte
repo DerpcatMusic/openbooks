@@ -143,7 +143,7 @@
               {#each receipts as x (x.id)}
                 <div class="flex flex-wrap items-center gap-2 text-s">
                   <Icon name={x.status === "completed" ? "check" : x.status === "failed" ? "alert" : "refresh"} class={x.status === "completed" ? "text-good" : x.status === "failed" ? "text-bad" : "text-sub"} />
-                  <span class="flex-1">{t(`tx.fax.${x.status}`)} · {mdy((x.completedAt ?? x.queuedAt).slice(0, 10))}</span>
+                  <span class="flex-1">{x.form.replace("+", " + ")} · {t(`tx.fax.${x.status}`)} · {mdy((x.completedAt ?? x.queuedAt).slice(0, 10))}</span>
                   {#if x.status === "queued" || x.status === "sent"}<Button size="sm" variant="ghost" loading={checking} onclick={() => void check(x.id)}>{t("tx.fax.check")}</Button>{/if}
                 </div>
               {/each}

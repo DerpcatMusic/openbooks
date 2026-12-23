@@ -1,10 +1,10 @@
 <script lang="ts">
   // The LLC's US packet (5472 + 1120): the same answers as plain fields or on the real paper, editable in both.
-  import { blankFor, ownerFlows, requiredPartVII, validate5472 } from "@openbooks/country-us";
+  import { blankFor, ownerFlows, requiredPartVII, validate5472, validate7004 } from "@openbooks/country-us";
   import { page } from "$app/state";
   import { bidi, t } from "#lib/i18n.svelte.ts";
   import { goto } from "#lib/nav.ts";
-  import { S, ent, setProfile } from "#lib/stores/books.svelte.ts";
+  import { S, ent, setProfile, toast } from "#lib/stores/books.svelte.ts";
   import { corpInput, irsInput, isCorp } from "#lib/ustax/books.ts";
   import Paper from "#lib/taxes/Paper.svelte";
   import SendForm from "#lib/taxes/SendForm.svelte";
@@ -29,13 +29,20 @@
     spots = $state.raw<Spot[]>([]),
     error = $state(""),
     sending = $state(false),
-    extra = $state.raw<Uint8Array | null>(null);
+    made = $state.raw<unknown>(null), // the answers `bytes` was filled from
+    extra = $state.raw<{ y: number; name: string; bytes: Uint8Array } | null>(null);
+  const fresh = $derived(!!bytes && made === input);
   // the IRS fax line takes only a foreign-owned disregarded LLC's packet: a corporation gets the file
   async function extend() {
-    const irs = await import("../../tax/us/pdf.ts"),
-      pdf = await irs.fill7004({ ...input, de: !corp });
-    if (corp) irs.download(pdf, name.replace("5472-1120", "7004"));
-    else extra = pdf;
+    const [d, to] = [{ ...input, de: !corp }, { y, name: name.replace("5472-1120", "7004") }];
+    try {
+      const irs = await import("../../tax/us/pdf.ts"),
+        pdf = await irs.fill7004(d);
+      if (d.de) extra = { ...to, bytes: pdf };
+      else irs.download(pdf, to.name);
+    } catch (x) {
+      toast(t("taxUS.fillError", { msg: bidi((x as Error).message) }));
+    }
   }
   $effect(() => {
     const d = input;
@@ -44,7 +51,7 @@
       const irs = await import("../../tax/us/pdf.ts");
       try {
         const [b, at] = await Promise.all([irs.filingPacket(d), irs.paperSpots()]);
-        if (live) [bytes, spots, error] = [b, at, ""];
+        if (live) [bytes, spots, error, made] = [b, at, "", d];
       } catch (x) {
         if (!live) return;
         bytes = null;
@@ -70,9 +77,9 @@
     {#if missing.size}<Badge tone="warn">{t("tx.missing", { n: missing.size })}</Badge>{:else}<Badge tone="good" icon="tick">{t("tx.complete")}</Badge>{/if}
     <span class="flex-1"></span>
     <Segmented label={t("tx.view")} value={view} onchange={(v) => show(v)} items={[{ key: "fields", label: t("tx.fields"), icon: "edit" }, { key: "pdf", label: t("tx.paper"), icon: "file" }]} />
-    <IconButton icon="download" label={t("tx.send.download")} disabled={!bytes} onclick={() => void download()} />
-    <Button icon="calendar" disabled={!over || !!missing.size} title={over ? undefined : t("tx.notOver")} onclick={() => void extend()}>{t("tx.extend")}</Button>
-    {#if !corp}<Button variant="primary" disabled={!bytes || !over || old || missing.size > 0} title={over ? undefined : t("tx.notOver")} onclick={() => (sending = true)}>{t("tx.send.go")}</Button>{/if}
+    <IconButton icon="download" label={t("tx.send.download")} disabled={!fresh} onclick={() => void download()} />
+    <Button icon="calendar" disabled={!over || validate7004({ ...input, de: !corp }).length > 0} title={over ? undefined : t("tx.notOver")} onclick={() => void extend()}>{t("tx.extend")}</Button>
+    {#if !corp}<Button variant="primary" disabled={!fresh || !over || old || missing.size > 0} title={over ? undefined : t("tx.notOver")} onclick={() => (sending = true)}>{t("tx.send.go")}</Button>{/if}
   </div>
   {#if old}<p class="text-center text-s text-sub">{t("tx.send.notYet", { y })}</p>{/if}
 
@@ -111,5 +118,5 @@
     </Card>
   {/if}
 </div>
-{#if extra}<SendForm {y} form="7004" bytes={extra} name={name.replace("5472-1120", "7004")} onclose={() => (extra = null)} />{/if}
+{#if extra}<SendForm y={extra.y} form="7004" bytes={extra.bytes} name={extra.name} onclose={() => (extra = null)} />{/if}
 {#if sending && bytes}<SendForm {y} {bytes} {name} onclose={() => (sending = false)} />{/if}
