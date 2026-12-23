@@ -1,5 +1,6 @@
 {
   "extends": "$app/tsconfig",
   "compilerOptions": { "strict": true, "noUncheckedIndexedAccess": true, "types": ["$app/types", "bun"] },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/lib/ui/ambient.d.ts"]
 }

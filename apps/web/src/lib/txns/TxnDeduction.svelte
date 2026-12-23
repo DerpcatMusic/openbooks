@@ -23,40 +23,40 @@
 </script>
 
 {#if d || hint}
-  <div class="border-t border-line px-4 py-4 sm:px-5" data-testid="txn-deduction">
-    <div class="text-[13px] text-sub">{t("taxtags.drawer.title")}</div>
+  <div class="border-t border-line px-4 py-4 sm:px-4" data-testid="txn-deduction">
+    <div class="text-m text-sub">{t("taxtags.drawer.title")}</div>
     {#if d}
-      <p class="mt-2 text-[15px] text-ink">
+      <p class="mt-2 text-m text-ink">
         {#if d.bucket === "untreated"}
           {t("taxtags.drawer.untreated")}
         {:else}
           {t("taxtags.drawer.line", { gross: fmt(d.gross, 2), pct: pctText(d.pct), deductible: fmt(d.deductible, 2), vat: fmt(d.vatReclaimable, 2) })}
         {/if}
       </p>
-      <div class="mt-2 flex flex-wrap items-center gap-1.5">
+      <div class="mt-2 flex flex-wrap items-center gap-2">
         <Badge tone={d.bucket === "full" ? "good" : d.bucket === "partial" ? "accent" : d.bucket === "none" ? "bad" : "neutral"}>{t(`taxtags.bucket.${d.bucket}`)}</Badge>
         {#if rule}<Badge><span dir="auto">{ruleName(rule)}</span></Badge>{/if}
         {#if rule && shaky(rule)}<Badge tone="warn" icon="alert">{t("taxtags.verify")}</Badge>{/if}
-        {#if d.from === "tag"}<span class="text-[12px] text-sub">{t("taxtags.drawer.via.tag", { tag: bidi(tagName) })}</span>
-        {:else if d.from === "account"}<span class="text-[12px] text-sub">{t("taxtags.drawer.via.account")}</span>
-        {:else if d.from === "trip"}<a class="text-[12px] text-accent-ink hover:underline" href={url("/trips")}>{t("trips.drawer.via")}</a>{/if}
+        {#if d.from === "tag"}<span class="text-s text-sub">{t("taxtags.drawer.via.tag", { tag: bidi(tagName) })}</span>
+        {:else if d.from === "account"}<span class="text-s text-sub">{t("taxtags.drawer.via.account")}</span>
+        {:else if d.from === "trip"}<a class="text-s text-accent hover:underline" href={url("/trips")}>{t("trips.drawer.via")}</a>{/if}
       </div>
       {#if !res?.taxEffect}
-        <p class="mt-2 rounded-lg bg-fill px-3 py-2 text-[13px] text-sub">{t(`taxtags.noEffect.${res?.effect}`)}</p>
+        <p class="mt-2 rounded bg-fill px-3 py-2 text-m text-sub">{t(`taxtags.noEffect.${res?.effect}`)}</p>
       {/if}
       {#if d.why.length}
-        <ul class="mt-2 list-disc space-y-0.5 ps-5 text-[12px] text-sub">{#each d.why as w, i (i)}<li>{why(w)}</li>{/each}</ul>
+        <ul class="mt-2 list-disc space-y-0 ps-4 text-s text-sub">{#each d.why as w, i (i)}<li>{why(w)}</li>{/each}</ul>
       {/if}
       {#if d.deductible > 0}
         <div class="mt-3 flex flex-wrap items-center gap-2">
           <Badge tone={d.receipt ? "warn" : "good"} icon={d.receipt ? "alert" : "check"}>{d.receipt ? t("taxtags.drawer.receipt") : t("taxtags.drawer.receiptOk")}</Badge>
-          {#if d.evidence[0]}<span class="min-w-0 flex-1 text-[12px] text-sub [overflow-wrap:anywhere]" dir="auto">{t("taxtags.drawer.keep")} {d.evidence[0]}</span>{/if}
+          {#if d.evidence[0]}<span class="min-w-0 flex-1 text-s text-sub [overflow-wrap:anywhere]" dir="auto">{t("taxtags.drawer.keep")} {d.evidence[0]}</span>{/if}
         </div>
       {/if}
     {/if}
     {#if hint}
-      <div class="mt-3 flex flex-wrap items-center gap-2 rounded-lg bg-accent/8 px-3 py-2">
-        <span class="min-w-0 flex-1 text-[13px] text-ink-2" dir="auto">{t("taxtags.drawer.suggest", { rule: bidi(ruleName(hint.rule)) })}</span>
+      <div class="mt-3 flex flex-wrap items-center gap-2 rounded bg-accent/15 px-3 py-2">
+        <span class="min-w-0 flex-1 text-m text-ink" dir="auto">{t("taxtags.drawer.suggest", { rule: bidi(ruleName(hint.rule)) })}</span>
         <Button size="sm" onclick={() => toast(t("taxtags.tx.tagged", { n: 1, tag: bidi(applySuggestion({ ...hint, ids: [x.id] })) }))}>{t("taxtags.drawer.tagAs")}</Button>
       </div>
     {/if}

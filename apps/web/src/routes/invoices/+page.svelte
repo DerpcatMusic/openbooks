@@ -302,9 +302,9 @@
   {/snippet}
   {#snippet cell(r, c)}
     {#if c.key === "number"}
-      <span class="inline-flex items-center gap-1.5">
-        {#if r.inv.number}<span class="num text-ink">{r.inv.number}</span>{:else}<span class="text-faint">{t("invoices.status.draft")}</span>{/if}
-        {#if !us}<span class="text-[12px] text-sub" lang="he">{t(`invoices.short.${r.inv.kind}`)}</span>{/if}
+      <span class="inline-flex items-center gap-2">
+        {#if r.inv.number}<span class="num text-ink">{r.inv.number}</span>{:else}<span class="text-sub">{t("invoices.status.draft")}</span>{/if}
+        {#if !us}<span class="text-s text-sub" lang="he">{t(`invoices.short.${r.inv.kind}`)}</span>{/if}
       </span>
     {:else if c.key === "customer"}
       <span class="block truncate text-ink" dir="auto">{nameOf(r.inv)}</span>
@@ -314,11 +314,11 @@
       <span class="num text-sub">{r.inv.due && r.inv.kind !== "receipt" ? mdy(r.inv.due) : ""}</span>
     {:else if c.key === "amount"}
       <Money value={r.amt} currency={cur} class="text-ink" />
-      {#if r.st === "partial"}<span class="block text-[12px] text-sub">{t("invoices.leftN", { amount: fmt(r.owed, 2) })}</span>{/if}
+      {#if r.st === "partial"}<span class="block text-s text-sub">{t("invoices.leftN", { amount: fmt(r.owed, 2) })}</span>{/if}
     {:else if c.key === "status"}
       <Badge tone={STATUS[r.st]}>{t(`invoices.status.${r.st}`)}</Badge>
     {:else}
-      <Icon name="chevron-right" size={14} class="text-faint rtl:-scale-x-100" />
+      <Icon name="chevron-right" class="text-sub rtl:-scale-x-100" />
     {/if}
   {/snippet}
   {#snippet looseActions(l)}
@@ -332,27 +332,27 @@
   {/snippet}
   {#if draft}
     {@const st = status(draft)}
-    <div class="px-4 py-5 sm:px-5">
+    <div class="px-4 py-4 sm:px-4">
       <div class="flex flex-wrap items-center gap-2">
         <Badge tone={STATUS[st]}>{t(`invoices.status.${st}`)}</Badge>
-        {#if draft.kind === "credit"}<span class="text-[13px] text-sub">{t("integrity.cancels", { doc: t(`invoices.doc.${draft.refKind ?? "bill"}`), ref: draft.ref ?? "" })}</span>
-        {:else if draft.ref}<span class="text-[13px] text-sub">{t("invoices.forDoc", { doc: t(`invoices.doc.${draft.refKind ?? "bill"}`), ref: draft.ref })}</span>{/if}
-        {#if draft.cancelledBy}<span class="text-[13px] text-sub">{t("integrity.cancelledBy", { number: numberOf(draft.cancelledBy) })}</span>{/if}
+        {#if draft.kind === "credit"}<span class="text-m text-sub">{t("integrity.cancels", { doc: t(`invoices.doc.${draft.refKind ?? "bill"}`), ref: draft.ref ?? "" })}</span>
+        {:else if draft.ref}<span class="text-m text-sub">{t("invoices.forDoc", { doc: t(`invoices.doc.${draft.refKind ?? "bill"}`), ref: draft.ref })}</span>{/if}
+        {#if draft.cancelledBy}<span class="text-m text-sub">{t("integrity.cancelledBy", { number: numberOf(draft.cancelledBy) })}</span>{/if}
       </div>
-      <div class="display mt-2 text-[32px] leading-10"><Money value={dTotal} currency={cur} class="text-ink" /></div>
-      <div class="text-[13px] text-sub">
+      <div class="display mt-2 text-xl"><Money value={dTotal} currency={cur} class="text-ink" /></div>
+      <div class="text-m text-sub">
         {draft.currency ?? cur}{#if us}{:else if vatNow}{` · ${t("invoices.inclVat", { rate: pct(vatNow) })}`}{:else if !showsVat}{` · ${t("invoices.noVat")}`}{/if}
       </div>
     </div>
 
     {#if kinds.length > 1}
-      <div class="border-t border-line px-4 py-4 sm:px-5">
-        <Segmented label={t("invoices.document")} items={kinds.map((k) => ({ key: k, label: kindLabel(k) }))} value={draft.kind} onchange={setKind} size="sm" />
-        <p class="mt-2 text-[12px] text-sub">{kindHint}</p>
+      <div class="border-t border-line px-4 py-4 sm:px-4">
+        <Segmented label={t("invoices.document")} items={kinds.map((k) => ({ key: k, label: kindLabel(k) }))} value={draft.kind} onchange={setKind} />
+        <p class="mt-2 text-s text-sub">{kindHint}</p>
       </div>
     {/if}
 
-    <div class="space-y-3 border-t border-line px-4 py-4 sm:px-5">
+    <div class="space-y-3 border-t border-line px-4 py-4 sm:px-4">
       <Input label={t("invoices.col.customer")} bind:value={custName} oninput={pickCustomer} disabled={locked} list="ob-customers" placeholder={t("invoices.customerPh")} autocomplete="off" />
       <datalist id="ob-customers">{#each customers as c (c.id)}<option value={c.name}></option>{/each}</datalist>
       <div class="grid gap-3 sm:grid-cols-2">
@@ -365,13 +365,13 @@
           {#if draft.kind === "tax"}<Input label={t("invoices.alloc")} bind:value={() => draft!.alloc ?? "", (v) => (draft!.alloc = String(v).trim() || undefined)} disabled={locked} dir="ltr" inputmode="numeric" />{/if}
         </div>
         {#if draft.kind === "tax" && dNet > 5000 && (draft.issued ?? "") >= "2026-06-01" && !/^\d{9}$/.test(draft.alloc ?? "")}
-          <p role="status" class="rounded-lg border border-warn/30 bg-warn/8 px-3 py-2 text-[12px] text-warn">{t("statutory.alloc.drawerWarn")}</p>
+          <p role="status" class="rounded border border-warn/40 bg-warn/15 px-3 py-2 text-s text-warn">{t("statutory.alloc.drawerWarn")}</p>
         {/if}
       {/if}
     </div>
 
-    <div class="border-t border-line px-4 py-4 sm:px-5">
-      <div class="text-[13px] text-ink-2">{t("invoices.lines")}</div>
+    <div class="border-t border-line px-4 py-4 sm:px-4">
+      <div class="text-m text-ink">{t("invoices.lines")}</div>
       {#each draft.items as it, i (i)}
         <div class="mt-2 grid grid-cols-[minmax(0,1fr)_4.5rem_6.5rem_2rem] items-end gap-2">
           <Input label={t("common.description")} hideLabel={i > 0} bind:value={it.desc} disabled={locked} />
@@ -384,12 +384,12 @@
       {/each}
       <div class="mt-3 flex flex-wrap items-center gap-2">
         {#if !locked}<Button size="sm" variant="ghost" icon="plus" onclick={() => draft!.items.push({ desc: "", qty: 1, price: 0 })}>{t("invoices.addLine")}</Button>{/if}
-        <dl class="ms-auto grid grid-cols-[auto_auto] items-baseline gap-x-4 gap-y-1 text-end text-[13px]">
+        <dl class="ms-auto grid grid-cols-[auto_auto] items-baseline gap-x-4 gap-y-1 text-end text-m">
           {#if showsVat}
-            <dt class="text-sub">{t("invoices.net")}</dt><dd><Money value={dNet} currency={cur} class="text-ink-2" /></dd>
-            <dt class="text-sub">{t("invoices.vat", { rate: pct(vatNow) })}</dt><dd><Money value={dVat} currency={cur} class="text-ink-2" /></dd>
+            <dt class="text-sub">{t("invoices.net")}</dt><dd><Money value={dNet} currency={cur} class="text-ink" /></dd>
+            <dt class="text-sub">{t("invoices.vat", { rate: pct(vatNow) })}</dt><dd><Money value={dVat} currency={cur} class="text-ink" /></dd>
           {/if}
-          <dt class="text-sub">{t("common.total")}</dt><dd><Money value={dTotal} currency={cur} class="text-[15px] text-ink" /></dd>
+          <dt class="text-sub">{t("common.total")}</dt><dd><Money value={dTotal} currency={cur} class="text-m text-ink" /></dd>
         </dl>
       </div>
       {#if !locked && registeredIn(draft.issued)}
@@ -397,14 +397,14 @@
       {/if}
     </div>
 
-    <div class="grid gap-3 border-t border-line px-4 py-4 sm:grid-cols-2 sm:px-5">
+    <div class="grid gap-3 border-t border-line px-4 py-4 sm:grid-cols-2 sm:px-4">
       <Input label={draft.kind === "receipt" ? t("invoices.dateReceived") : t("invoices.issueDate")} type="date" bind:value={draft.issued} disabled={locked} />
       {#if draft.kind === "receipt"}
         <Select label={t("invoices.method")} bind:value={draft.method} disabled={locked} options={[...new Set([...METHODS, draft.method || METHODS[0]!])].map((m) => ({ value: m, label: m }))} />
       {:else}
         <Input label={t("invoices.dueDate")} type="date" bind:value={draft.due} disabled={locked} />
         {#if !locked}
-          <div class="flex flex-wrap gap-1.5 sm:col-span-2" role="group" aria-label={t("invoices.dueTerms")}>
+          <div class="flex flex-wrap gap-2 sm:col-span-2" role="group" aria-label={t("invoices.dueTerms")}>
             {#each TERMS as [l, n] (n)}
               <Button size="sm" variant={draft.due === addDays(draft.issued, n) ? "secondary" : "ghost"} aria-pressed={draft.due === addDays(draft.issued, n)} onclick={() => (draft!.due = addDays(draft!.issued, n))}>{l}</Button>
             {/each}
@@ -413,25 +413,25 @@
       {/if}
     </div>
 
-    <div class="border-t border-line px-4 py-4 sm:px-5">
+    <div class="border-t border-line px-4 py-4 sm:px-4">
       <Field label={us ? t("invoices.notesUs") : t("common.notes")}>
         {#snippet children(a)}
-          <textarea id={a.id} bind:value={draft!.notes} disabled={locked} rows="3" dir="auto" class="w-full rounded-lg border border-line-strong bg-panel px-3 py-2 text-[14px] text-ink outline-none hover:border-ink/30 focus:ring-2 focus:ring-accent/50"></textarea>
+          <textarea id={a.id} bind:value={draft!.notes} disabled={locked} rows="3" dir="auto" class="w-full rounded border border-line bg-panel px-3 py-2 text-m text-ink hover:border-ink/40"></textarea>
         {/snippet}
       </Field>
     </div>
 
     {#if draft.status !== "draft" && draft.status !== "cancelled" && draft.kind !== "receipt" && draft.kind !== "credit"}
-      <div class="border-t border-line px-4 py-4 sm:px-5">
-        <div class="text-[13px] text-ink-2">{t("invoices.payment")}</div>
+      <div class="border-t border-line px-4 py-4 sm:px-4">
+        <div class="text-m text-ink">{t("invoices.payment")}</div>
         {#if draft.payments?.length}
-          <ul class="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line">
+          <ul class="mt-2 divide-y divide-line overflow-hidden rounded-panel border border-line">
             {#each draft.payments as p (p.id)}
               {@const tx = txnOf(p.txn)}
-              <li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-[13px]">
-                <Icon name="check" size={14} class="shrink-0 text-good" />
+              <li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-m">
+                <Icon name="check" class="shrink-0 text-good" />
                 <span class="num w-24 shrink-0 text-sub">{mdy(p.date)}</span>
-                <span class="min-w-0 flex-1 basis-24 truncate text-ink-2" dir="auto">{tx ? who(tx) : t("invoices.paidOutsideShort")}</span>
+                <span class="min-w-0 flex-1 basis-24 truncate text-ink" dir="auto">{tx ? who(tx) : t("invoices.paidOutsideShort")}</span>
                 <Money value={p.amount} currency={cur} class="text-good" />
                 {#if tx}<Button size="sm" variant="ghost" onclick={() => openTxn(tx.id)}>{t("invoices.openTxn")}</Button>{/if}
                 <Button size="sm" variant="ghost" onclick={() => unapplyPayment(p.id)}>{t("invoices.unapply")}</Button>
@@ -439,17 +439,17 @@
             {/each}
           </ul>
           {#if dPaid && dOwed > 0}
-            <dl class="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
-              <div class="flex items-baseline gap-1.5"><dt class="text-sub">{t("invoices.paidSoFar")}</dt><dd><Money value={dPaid} currency={cur} class="text-good" /></dd></div>
-              <div class="flex items-baseline gap-1.5"><dt class="text-sub">{t("invoices.col.due")}</dt><dd><Money value={dOwed} currency={cur} class="text-ink" /></dd></div>
+            <dl class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-m">
+              <div class="flex items-baseline gap-2"><dt class="text-sub">{t("invoices.paidSoFar")}</dt><dd><Money value={dPaid} currency={cur} class="text-good" /></dd></div>
+              <div class="flex items-baseline gap-2"><dt class="text-sub">{t("invoices.col.due")}</dt><dd><Money value={dOwed} currency={cur} class="text-ink" /></dd></div>
             </dl>
           {/if}
         {/if}
         {#if draft.status === "paid"}
           {#if !draft.payments?.length}
-          <div class="mt-2 flex items-center gap-2 text-[14px]">
-            <Icon name="check" size={16} class="shrink-0 text-good" />
-            <span class="min-w-0 flex-1 truncate text-ink-2" dir="auto">{paidTxn ? t("invoices.paidFrom", { date: mdy(draft.paidDate ?? paidTxn.date), who: bidi(who(paidTxn)) }) : t("invoices.paidOutside", { date: mdy(draft.paidDate ?? draft.issued) })}</span>
+          <div class="mt-2 flex items-center gap-2 text-m">
+            <Icon name="check" class="shrink-0 text-good" />
+            <span class="min-w-0 flex-1 truncate text-ink" dir="auto">{paidTxn ? t("invoices.paidFrom", { date: mdy(draft.paidDate ?? paidTxn.date), who: bidi(who(paidTxn)) }) : t("invoices.paidOutside", { date: mdy(draft.paidDate ?? draft.issued) })}</span>
             {#if paidTxn}<Money value={paidTxn.amount} currency={cur} class="text-good" />{/if}
           </div>
           {/if}
@@ -459,21 +459,21 @@
             <Button size="sm" variant="ghost" onclick={markUnpaid}>{t("invoices.markUnpaid")}</Button>
           </div>
         {:else if paying}
-          <p class="mt-1 text-[12px] text-sub">{t("invoices.candHint", { date: mdy(draft.issued) })}</p>
+          <p class="mt-1 text-s text-sub">{t("invoices.candHint", { date: mdy(draft.issued) })}</p>
           <Input label={t("invoices.applyAmount")} hint={t("invoices.applyHint", { amount: fmt(dOwed, 2) })} bind:value={applyAmt} numeric type="number" min="0" step="0.01" class="mt-2 w-44" />
-          <div class="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line">
+          <div class="mt-2 divide-y divide-line overflow-hidden rounded-panel border border-line">
             {#each cands as { t: tx, left, exact, amountMatch, sim } (tx.id)}
-              <button onclick={() => markPaid(tx)} class="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-start text-[13px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset">
+              <button onclick={() => markPaid(tx)} class="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-start text-m hover:bg-fill">
                 <span class="num w-24 shrink-0 text-sub">{mdy(tx.date)}</span>
-                <span class="min-w-0 flex-1 basis-24 truncate text-ink-2" dir="auto">{who(tx)}</span>
+                <span class="min-w-0 flex-1 basis-24 truncate text-ink" dir="auto">{who(tx)}</span>
                 {#if exact}<Badge tone="good" size="sm">{t("invoices.match.exact")}</Badge>{:else if amountMatch}<Badge tone="good" size="sm">{t("invoices.match.amount")}</Badge>{/if}
                 {#if sim >= 0.5}<Badge tone="accent" size="sm">{t("invoices.match.payer")}</Badge>{/if}
                 <span class="flex flex-col items-end">
                   <Money value={tx.amount} currency={cur} class="text-ink" />
-                  {#if left < tx.amount}<span class="text-[11px] text-sub">{t("invoices.leftOfPayment", { amount: fmt(left, 2) })}</span>{/if}
+                  {#if left < tx.amount}<span class="text-s text-sub">{t("invoices.leftOfPayment", { amount: fmt(left, 2) })}</span>{/if}
                 </span>
               </button>
-            {:else}<div class="px-3 py-4 text-center text-[13px] text-sub">{t("invoices.noCands")}</div>{/each}
+            {:else}<div class="px-3 py-4 text-center text-m text-sub">{t("invoices.noCands")}</div>{/each}
           </div>
           <div class="mt-3 flex flex-wrap items-end gap-2">
             <Input label={t("invoices.paidOn")} type="date" bind:value={paidOn} class="w-44" />
@@ -488,9 +488,9 @@
     {/if}
 
     {#if draft.kind === "receipt" && paidTxn}
-      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line px-4 py-4 text-[13px] text-sub sm:px-5">
+      <div class="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line px-4 py-4 text-m text-sub sm:px-4">
         <span>{t("invoices.payment")}:</span>
-        <span class="text-ink-2" dir="auto">{mdy(paidTxn.date)} · {who(paidTxn)}</span>
+        <span class="text-ink" dir="auto">{mdy(paidTxn.date)} · {who(paidTxn)}</span>
         <Money value={paidTxn.amount} currency={cur} class="text-good" />
       </div>
     {/if}
@@ -502,11 +502,11 @@
         <Button onclick={() => save().then(() => toast(t("invoices.draftSaved")))}>{t("invoices.saveDraft")}</Button>
         <Button variant="primary" onclick={issue}>{t(`invoices.issue.${draft.kind}`)}</Button>
       {:else if cancelling}
-        <p class="me-auto basis-full text-[13px] text-ink-2">{t("integrity.cancelAsk", { doc: t(`invoices.doc.${draft.kind}`), number: draft.number ?? "" })}</p>
+        <p class="me-auto basis-full text-m text-ink">{t("integrity.cancelAsk", { doc: t(`invoices.doc.${draft.kind}`), number: draft.number ?? "" })}</p>
         <Button variant="ghost" onclick={() => (cancelling = false)}>{t("common.cancel")}</Button>
         <Button variant="danger" onclick={cancelDoc}>{t("integrity.cancelIssue")}</Button>
       {:else}
-        <span class="me-auto self-center text-[12px] text-faint">{t("integrity.lockedHint")}</span>
+        <span class="me-auto self-center text-s text-sub">{t("integrity.lockedHint")}</span>
         {#if cancellable(draft)}<Button variant="ghost" class="hover:text-bad" onclick={() => (cancelling = true)}>{t("integrity.cancel")}</Button>{/if}
       {/if}
     {/if}

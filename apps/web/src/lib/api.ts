@@ -89,7 +89,7 @@ export interface Change {
 export interface NetWorth {
   currency: string;
   dates: string[];
-  series: { entity: string; account: string; currency: string; liability: boolean; values: number[] }[];
+  series: { entity: string; account: string; currency: string; liability: boolean; values: number[]; last?: number }[];
   /** Currency-days without a rate (that account counts 0 that day). */
   missing: { currency: string; date: string }[];
   excluded?: { entity: string; account: string; reason: string }[];
@@ -153,6 +153,24 @@ export interface CombinedFlow {
     byEntity: { id: string; name: string; flag: string; in: number; out: number; net: number; uncatCount: number }[];
   };
   missing: { currency: string; date: string }[];
+}
+/** A form faxed from the app, kept in the doc "filing_receipts". */
+export interface FaxReceipt {
+  id: string;
+  year: number;
+  form: string;
+  provider: string;
+  recipient: string;
+  pageCount: number;
+  pdfSha256: string;
+  status: "queued" | "sent" | "completed" | "failed";
+  queuedAt: string;
+  completedAt: string | null;
+}
+/** One change that can be taken back: whose books and when. */
+export interface UndoStep {
+  entity: string;
+  at: string;
 }
 /** One side of a suggested transfer (GET /api/transfers). */
 export interface TransferSide {
@@ -274,6 +292,18 @@ export const api = {
   state: (e: string) => request<State | NoBooks>(withEntity("/api/state", e)),
   /** Any POST /api/<x> that answers with the new State (category, rules, form, profile, meta, doc, year, taxtables, connect, sync, disconnect). */
   post: (path: string, body: unknown, e: string) => request<State>(withEntity(path, e), body),
+  /** File many rows, in any of the businesses, all or nothing. Answers with the steps that take it back. */
+  batch: (changes: { entity: string; ids: string[]; category: string; rule?: string }[]) => request<{ undo: UndoStep[] }>("/api/batch", { changes }),
+  /** Run one of the app's tools: the same ones the AI and the command line use. Throws where the server has none (the browser-only app). */
+  tool: async <T>(e: string, name: string, args: Record<string, unknown>, lang: string) =>
+    (await request<{ result: T }>("/api/tools/run", { entity: e, name, args, lang })).result,
+  faxSend: (
+    e: string,
+    body: { year: number; form: "5472+1120"; provider: "srfax" | "sinch"; pdfBase64: string; confirm: true; credentials?: Record<string, string> },
+  ) => request<{ receipt: FaxReceipt }>(withEntity("/api/fax/send", e), body),
+  faxStatus: (e: string, id: string) => request<{ receipt: FaxReceipt }>(withEntity("/api/fax/status", e), { id }),
+  faxConfig: (e: string) => request<{ providers: Record<string, { configured?: boolean }> }>(withEntity("/api/fax/config", e)),
+  undo: (steps: UndoStep[]) => request<{ undo: UndoStep[] }>("/api/undo", { steps }),
   /** Every entity's non-secret bank connections in one unified view. */
   allConnections: () => request<AllConnectionsResponse>("/api/connections/all"),
   /** Move a bank connection (re-sealing its vault envelope under the destination entity's AAD) and its inbox sync file. */

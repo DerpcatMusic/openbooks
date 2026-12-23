@@ -82,8 +82,8 @@
     if (usBiz) {
       return {
         entity: usBiz.entity.id,
-        entityName: usBiz.entity.name || usBiz.entity.short || "Dolmen Gate Media LLC",
-        ein: String(usBiz.profile.ein ?? prof.ein ?? "98-0000000"),
+        entityName: usBiz.entity.name || usBiz.entity.short || "US LLC",
+        ein: String(usBiz.profile.ein ?? prof.ein ?? ""),
         country: "US",
         type: usBiz.year.type || "llc-disregarded",
         formationDate: String(usBiz.profile.formed ?? usBiz.entity.formed ?? `${year}-01-15`),
@@ -96,8 +96,8 @@
     const inIl = isIL(year);
     return {
       entity: S.e || "us-llc",
-      entityName: !inIl ? (ent().name ?? "Dolmen Gate Media LLC") : "Dolmen Gate Media LLC",
-      ein: String(prof.ein ?? "98-0000000"),
+      entityName: (!inIl && ent().name) || "US LLC",
+      ein: String(prof.ein ?? ""),
       country: "US",
       type: (!inIl && bizType(year)) || "llc-disregarded",
       formationDate: String(prof.formed ?? ent().formed ?? `${year}-01-15`),
@@ -196,29 +196,29 @@
 </script>
 
 {#snippet warnNote(role: "alert" | "note", icon: IconName, message: string)}
-  <div {role} class="flex items-center gap-2 rounded-xl border border-warn/35 bg-warn/8 px-3.5 py-2.5 text-[13px] text-warn">
-    <Icon name={icon} size={15} class="shrink-0" />
+  <div {role} class="flex items-center gap-2 rounded-panel border border-warn/40 bg-warn/15 px-4 py-2 text-m text-warn">
+    <Icon name={icon} class="shrink-0" />
     <span>{message}</span>
   </div>
 {/snippet}
 
 {#snippet kvTile(label: string, value: string, cls = "", dir: "auto" | "ltr" = "auto")}
-  <div class="rounded-xl bg-side p-3">
-    <div class="text-[11px] text-sub">{label}</div>
-    <div class="mt-0.5 text-[14px] text-ink {cls}" {dir}>{value}</div>
+  <div class="rounded-panel bg-bg p-3">
+    <div class="text-s text-sub">{label}</div>
+    <div class="mt-0 text-m text-ink {cls}" {dir}>{value}</div>
   </div>
 {/snippet}
 
-<section class="panel space-y-4 p-4 sm:p-5" aria-label={t("zcpa.title")}>
-  <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-3.5">
+<section class="panel space-y-4 p-4 sm:p-4" aria-label={t("zcpa.title")}>
+  <div class="flex flex-wrap items-start justify-between gap-3 border-b border-line pb-4">
     <div class="min-w-0 flex-1 basis-64">
       <div class="flex items-center gap-2">
-        <span class="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-accent-ink">
-          <Icon name="shield" size={14} />
+        <span class="grid size-6 shrink-0 place-items-center rounded-full bg-accent/15 text-accent">
+          <Icon name="shield" />
         </span>
-        <h2 class="text-[16px] font-medium text-ink">{t("zcpa.title")}</h2>
+        <h2 class="text-m font-bold text-ink">{t("zcpa.title")}</h2>
       </div>
-      <p class="mt-1 text-[13px] text-sub">{t("zcpa.sub")}</p>
+      <p class="mt-1 text-m text-sub">{t("zcpa.sub")}</p>
     </div>
     <Button variant="primary" icon="download" loading={bundleBusy} onclick={downloadZeroCpaBundle}>
       {bundleBusy ? t("zcpa.bundleBusy") : t("zcpa.bundleBtn")}
@@ -226,7 +226,6 @@
   </div>
 
   <Segmented
-    size="sm"
     label={t("zcpa.title")}
     value={tab}
     onchange={(v) => (tab = v as typeof tab)}
@@ -235,23 +234,23 @@
   {#if tab === "1301"}
     <div class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-[13px] text-sub">{t("zcpa.1301.intro")}</p>
+        <p class="text-m text-sub">{t("zcpa.1301.intro")}</p>
         <Button size="sm" variant="ghost" icon="form" href="/tax/il">{t("filings.open.1301")}</Button>
       </div>
       {#if portal1301.zairBox030Conflict}{@render warnNote("alert", "alert", t("zcpa.1301.zairConflict"))}{/if}
-      <ul class="divide-y divide-line rounded-xl border border-line bg-side/40">
+      <ul class="divide-y divide-line rounded-panel border border-line bg-bg">
         {#each portal1301.boxes as bx (bx.box)}
-          <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+          <li class="flex flex-wrap items-center justify-between gap-3 px-4 py-2">
             <div class="min-w-0 flex-1 basis-60">
               <div class="flex flex-wrap items-center gap-2">
                 <Badge size="sm" tone="accent">{t("zcpa.1301.screen", { n: bx.screen })}</Badge>
-                <span class="text-[14px] font-medium text-ink">{t(bx.labelKey)}</span>
+                <span class="text-m font-bold text-ink">{t(bx.labelKey)}</span>
               </div>
-              <div class="he mt-0.5 text-[12px] text-ink-2" dir="rtl" lang="he">{bx.heOfficial}</div>
-              <div class="mt-0.5 text-[12px] text-faint">{t(bx.noteKey)}</div>
+              <div class="he mt-0 text-s text-ink" dir="rtl" lang="he">{bx.heOfficial}</div>
+              <div class="mt-0 text-s text-sub">{t(bx.noteKey)}</div>
             </div>
             <div class="flex items-center gap-2">
-              <code class="num rounded-lg border border-line-strong bg-panel px-3 py-1 text-[14px] font-medium text-ink" dir="auto">
+              <code class="num rounded border border-line bg-panel px-3 py-1 text-m font-bold text-ink" dir="auto">
                 {bx.box === "TRACK" ? bx.value : ltr(`₪${bx.numericValue.toLocaleString("en-US")}`)}
               </code>
               <Button size="sm" variant="secondary" icon="copy" onclick={() => copyVal(bx.box, bx.value)}>
@@ -265,7 +264,7 @@
   {:else if tab === "150"}
     <div class="space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="text-[13px] text-sub">{t("zcpa.150.intro")}</p>
+        <p class="text-m text-sub">{t("zcpa.150.intro")}</p>
         <div class="flex flex-wrap gap-2">
           <Button size="sm" variant="secondary" icon="copy" onclick={() => copyVal("Form 150 JSON", form150.json)}>{t("zcpa.150.copyJson")}</Button>
           <Button size="sm" variant="primary" icon="download" onclick={downloadForm150}>{t("zcpa.150.downloadJson")}</Button>
@@ -273,12 +272,12 @@
       </div>
       {#if form150.isYearOneIncorporation}{@render warnNote("note", "info", t("zcpa.150.year1Warn"))}{/if}
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {@render kvTile(t("common.name"), form150.report.entity.name, "font-medium")}
+        {@render kvTile(t("common.name"), form150.report.entity.name, "font-bold")}
         {@render kvTile(t("zcpa.150.ein"), form150.report.entity.entityIdOrEin || "—", "num font-mono", "ltr")}
-        {@render kvTile(t("zcpa.150.profitIls"), ltr(`₪${Math.round(form150.report.financials.netProfitIls).toLocaleString("en-US")}`), "num font-medium")}
-        <div class="rounded-xl bg-side p-3">
-          <div class="text-[11px] text-sub">Circular 5/2004 · 4/2002</div>
-          <div class="mt-1 flex flex-wrap gap-1.5">
+        {@render kvTile(t("zcpa.150.profitIls"), ltr(`₪${Math.round(form150.report.financials.netProfitIls).toLocaleString("en-US")}`), "num font-bold")}
+        <div class="rounded-panel bg-bg p-3">
+          <div class="text-s text-sub">Circular 5/2004 · 4/2002</div>
+          <div class="mt-1 flex flex-wrap gap-2">
             <Badge size="sm" tone={form150.report.israeliTaxClassification.circular5_2004Elected ? "good" : "warn"}>
               {t("zcpa.150.c5Status", { status: form150.report.israeliTaxClassification.circular5_2004Elected ? "ON" : "OFF" })}
             </Badge>
@@ -288,36 +287,36 @@
           </div>
         </div>
       </div>
-      <pre class="max-h-56 overflow-auto rounded-xl border border-line bg-side p-3 font-mono text-[11px] leading-relaxed text-ink-2" dir="ltr">{form150.json}</pre>
+      <pre class="max-h-56 overflow-auto rounded-panel border border-line bg-bg p-3 font-mono text-s text-ink" dir="ltr">{form150.json}</pre>
     </div>
   {:else if tab === "672"}
     <div class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <p class="min-w-0 flex-1 basis-64 text-[13px] text-sub">{t("zcpa.672.intro")}</p>
+        <p class="min-w-0 flex-1 basis-64 text-m text-sub">{t("zcpa.672.intro")}</p>
         <Badge tone={btl672.meets10PctThreshold ? "warn" : "good"}>
           {t("zcpa.672.drift", { pct: btl672.driftPct, ok: t(btl672.meets10PctThreshold ? "zcpa.672.driftOk" : "zcpa.672.driftLow") })}
         </Badge>
       </div>
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {#each btl672.slots as sl (sl.slot)}
-          <div class="flex flex-col justify-between rounded-xl border {sl.isDecCashCutoff ? 'border-accent/45 bg-accent/6' : 'border-line bg-side/55'} p-3.5">
+          <div class="flex flex-col justify-between rounded-panel border {sl.isDecCashCutoff ? 'border-accent/40 bg-accent/15' : 'border-line bg-bg'} p-4">
             <div>
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[13px] font-medium text-ink">{t("zcpa.672.slot", { q: sl.slot, date: sl.label })}</span>
+                <span class="text-m font-bold text-ink">{t("zcpa.672.slot", { q: sl.slot, date: sl.label })}</span>
                 <Badge size="sm" tone={SLOT_TONE[sl.status]}>{t(`zcpa.672.status.${sl.status}`, { d: Math.max(0, sl.daysLeft) })}</Badge>
               </div>
-              <div class="mt-1 font-mono text-[11px] text-sub num" dir="ltr">{sl.cutoffIso}</div>
-              {#if sl.isDecCashCutoff}<div class="mt-1.5"><Badge size="sm" tone="accent">{t("zcpa.672.decBadge")}</Badge></div>{/if}
+              <div class="mt-1 font-mono text-s text-sub num" dir="ltr">{sl.cutoffIso}</div>
+              {#if sl.isDecCashCutoff}<div class="mt-1"><Badge size="sm" tone="accent">{t("zcpa.672.decBadge")}</Badge></div>{/if}
             </div>
-            <div class="mt-3 border-t border-line pt-2.5">
+            <div class="mt-3 border-t border-line pt-2">
               <Button size="sm" variant="ghost" onclick={() => toggleSlot(sl.slot)}>{t(sl.status === "used" ? "zcpa.672.toggleClear" : "zcpa.672.toggleUsed")}</Button>
             </div>
           </div>
         {/each}
       </div>
       <div class="border-t border-line pt-3">
-        <div class="text-[13px] font-medium text-ink">{t("zcpa.672.box030GuideTitle")}</div>
-        <ol class="mt-1.5 space-y-1 text-[13px] text-sub">
+        <div class="text-m font-bold text-ink">{t("zcpa.672.box030GuideTitle")}</div>
+        <ol class="mt-1 space-y-1 text-m text-sub">
           <li>{t("zcpa.672.box030Step1")}</li>
           <li>{t("zcpa.672.box030Step2")}</li>
           <li>{t("zcpa.672.box030Step3", { est: btl672.estimatedBox030DeductionIls.toLocaleString("en-US") })}</li>
@@ -326,12 +325,12 @@
     </div>
   {:else}
     <div class="space-y-3">
-      <p class="text-[13px] text-sub">{t("zcpa.bundle.intro")}</p>
+      <p class="text-m text-sub">{t("zcpa.bundle.intro")}</p>
       <ul class="divide-y divide-line border-t border-line">
         {#each [1, 2, 3, 4] as n (n)}
           <li class="py-3">
-            <div class="text-[14px] font-medium text-ink">{t(`zcpa.bundle.p${n}Title`)}</div>
-            <p class="mt-0.5 text-[13px] text-sub">{t(`zcpa.bundle.p${n}Desc`)}</p>
+            <div class="text-m font-bold text-ink">{t(`zcpa.bundle.p${n}Title`)}</div>
+            <p class="mt-0 text-m text-sub">{t(`zcpa.bundle.p${n}Desc`)}</p>
           </li>
         {/each}
       </ul>

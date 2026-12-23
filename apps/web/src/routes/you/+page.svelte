@@ -40,15 +40,15 @@
   {#snippet actions()}<Button variant="ghost" size="sm" icon="shield" href="/taxximizer">{t("you.openTaxximizer")}</Button>{/snippet}
 </PageHeader>
 
-<div class="space-y-4 px-4 pt-5 pb-12 sm:px-8">
+<div class="space-y-4 px-4 pt-4 pb-12 sm:px-8">
   {#if error}
-    <Card><p class="text-[14px] text-bad">{t("you.loadFailed", { error })}</p></Card>
+    <Card><p class="text-m text-bad">{t("you.loadFailed", { error })}</p></Card>
   {:else if !person}
     <Skeleton class="h-40" />
   {:else}
     <div class="grid gap-4 lg:grid-cols-2">
       <Card title={t("you.residence")} description={t("you.residenceHint")} class="lg:col-span-2">
-        <Select label={t("you.residence")} value={person.residence} options={residences} class="max-w-xs" onchange={(v) => save({ ...person!, residence: v })} />
+        <Select label={t("you.residence")} value={person.residence} options={residences} class="max-w-rail" onchange={(v) => save({ ...person!, residence: v })} />
       </Card>
       {#each groups as [g, qs] (g)}
         <Card title={t(`you.group.${g}`)}>
@@ -60,7 +60,7 @@
         </Card>
       {/each}
     </div>
-    <p class="text-[12px] text-faint">{t("you.more")}</p>
+    <p class="text-s text-sub">{t("you.more")}</p>
     <div id="cross-border" class="scroll-mt-4">
       <CrossBorder {person} y={S.year} onsave={save} />
     </div>

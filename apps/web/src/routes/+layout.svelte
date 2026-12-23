@@ -1,6 +1,6 @@
 <script lang="ts">
   // Lean business command-center shell (Sure-inspired IA firewall):
-  // - Daily workspace: 5 primary routes + persistent collapsible entity accounts snapshot + ⌘K + Import + Settings.
+  // - Daily workspace: Home, Transactions, Money, Taxes; sales and reports under More; ⌘K, Import, Settings.
   // - Settings shell: dedicated searchable sidebar quarantining banking/bookkeeping/optional plumbing (Esc returns to app).
   // - Contextual sub-nav bars unify Sales & Bills and Tax & Filings without inflating the top-level sidebar.
   // - Mounts <Toaster /> once at root alongside action-input toasts so no notification is ever dropped.
@@ -8,20 +8,17 @@
   import { onMount, type Snippet } from "svelte";
   import { page } from "$app/state";
   import { goto, url, appPath } from "#lib/nav.ts";
-  import { S, load, live, upload, setEntity, isUS, ent, family, bizLabel, balances } from "#lib/stores/books.svelte.ts";
-  import { isCard, todayIso as getTodayIso } from "@openbooks/core";
+  import { S, load, live, upload, setEntity, isUS, ent, family, bizLabel } from "#lib/stores/books.svelte.ts";
   import { t, I } from "#lib/i18n.svelte.ts";
   import { PV, setPrivate } from "#lib/privacy.svelte.ts";
   import CommandBar from "#lib/ui/CommandBar.svelte";
   import Icon from "#lib/ui/Icon.svelte";
-  import Money from "#lib/ui/Money.svelte";
   import Toaster from "#lib/ui/Toaster.svelte";
   import type { IconName } from "#lib/ui/icons.ts";
   import TxnDrawer from "#lib/txns/TxnDrawer.svelte";
   import VaultPrompt from "#lib/vault/VaultPrompt.svelte";
   import { installAi } from "#lib/ai.ts";
   import { toast } from "#lib/ui/toast.svelte.ts";
-  import { surface } from "#lib/ui/styles.ts";
   import { navKey } from "#lib/ustax/books.ts";
 
   let { children }: { children: Snippet } = $props();
@@ -49,13 +46,17 @@
   const ask = $derived(S.data?.txns.filter((x) => x.category === "ask").length ?? 0);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
 
-  // Primary destinations — clean, single-line sidebar.
+  // The four screens.
   const PRIMARY_NAV = $derived<NavItem[]>([
     { href: "/home", label: t("nav.home"), icon: "home", match: ["/home"] },
-    { href: "/transactions", label: t("nav.transactions"), icon: "list", match: ["/transactions", "/review"], badge: ask || undefined },
+    { href: "/transactions", label: t("nav.transactions"), icon: "list", match: ["/transactions", "/ledger", "/review"], badge: ask || undefined },
+    { href: "/money", label: t("nav.money"), icon: "wallet", match: ["/money"] },
+    ...(taxOn ? [{ href: "/taxes", label: t("nav.taxes"), icon: "shield" as IconName, match: ["/taxes", "/filings", "/tax", "/documents", "/taxximizer", "/you"] }] : []),
+  ]);
+  // Used now and then: smaller, under the four.
+  const MORE_NAV = $derived<NavItem[]>([
     { href: "/invoices", label: t("nav.salesBills"), icon: "file", match: ["/invoices", "/bills", "/vendors"] },
     { href: "/reports", label: t("nav.reports"), icon: "report", match: ["/reports"] },
-    ...(taxOn ? [{ href: "/filings", label: t("nav.taxHub"), icon: "shield" as IconName, match: ["/filings", "/tax", "/documents", "/taxximizer", "/you"] }] : []),
   ]);
 
   // Contextual sub-navigation rendered cleanly at the top of unified workspaces.
@@ -67,8 +68,10 @@
         { href: "/vendors", label: t("nav.vendors") },
       ];
     }
+    // the Taxes screen itself stays bare; its tools get the tabs that lead back
     if (taxOn && matches(["/filings", "/tax", "/documents", "/taxximizer", "/you"])) {
       return [
+        { href: "/taxes", label: t("nav.taxes") },
         { href: "/filings", label: t("nav.filings"), match: ["/filings"] },
         { href: isUS() ? "/tax/us" : "/tax/il", label: isUS() ? t(navKey()) : t("nav.form1301"), match: ["/tax"] },
         { href: "/documents", label: t("nav.documents") },
@@ -118,31 +121,6 @@
       items: g.items.filter((it) => it.label.toLowerCase().includes(q) || g.label.toLowerCase().includes(q)),
     })).filter((g) => g.items.length > 0);
   });
-
-  // Persistent collapsible Accounts snapshot in the desktop sidebar (Sure-style liquidity visibility).
-  let acctsOpen = $state<boolean>((() => {
-    try {
-      return localStorage.getItem("ob-side-accts") !== "0";
-    } catch {
-      return true;
-    }
-  })());
-  const toggleAccts = () => {
-    acctsOpen = !acctsOpen;
-    try {
-      localStorage.setItem("ob-side-accts", acctsOpen ? "1" : "0");
-    } catch {}
-  };
-  const todayIso = getTodayIso();
-  const sideAccounts = $derived.by(() => {
-    if (!S.data) return [];
-    const bal = balances(todayIso);
-    return Object.entries(bal)
-      .filter(([, v]) => Math.abs(v) > 0.005)
-      .sort((a, b) => Number(isCard(a[0])) - Number(isCard(b[0])) || Math.abs(b[1]) - Math.abs(a[1]));
-  });
-  const sideTotal = $derived(sideAccounts.reduce((s, [, v]) => s + v, 0));
-  const cur = $derived(ent().currency ?? "USD");
 
   let dragging = $state(0),
     switcher = $state(false),
@@ -228,49 +206,49 @@
   {#if bare}
     {@render children()}
   {:else}
-    <a href="#main" class="sr-only z-50 rounded-lg bg-panel px-3 py-2 text-[14px] text-ink shadow-[var(--shadow)] focus:not-sr-only focus:fixed focus:start-3 focus:top-3">{t("nav.skip")}</a>
+    <a href="#main" class="sr-only z-50 rounded bg-panel px-3 py-2 text-m text-ink shadow-pop focus:not-sr-only focus:fixed focus:start-3 focus:top-3">{t("nav.skip")}</a>
     <div class="min-h-screen md:flex">
       {#if inSettings}
         <!-- Dedicated Settings & Plumbing shell (Esc returns to the daily workspace) -->
-        <aside class="flex min-w-0 shrink-0 flex-col border-line bg-side max-md:border-b md:fixed md:inset-y-0 md:start-0 md:w-[240px] md:overflow-y-auto md:border-e">
+        <aside class="flex min-w-0 shrink-0 flex-col border-line bg-bg max-md:border-b md:fixed md:inset-y-0 md:start-0 md:w-56 md:overflow-y-auto ">
           <div class="flex items-center justify-between gap-2 px-3 pt-3">
             <a
               href={url(lastAppPath)}
-              class="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[14px] font-medium text-ink-2 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50"
+              class="inline-flex h-8 items-center gap-2 rounded px-2 text-m font-bold text-ink transition-colors hover:bg-fill hover:text-ink"
             >
-              <Icon name="chevron-left" size={15} class="flip-rtl text-sub" />
+              <Icon name="chevron-left" class="flip-rtl text-sub" />
               <span>{t("nav.backToApp")}</span>
             </a>
-            <kbd class="rounded border border-line px-1.5 text-[11px] leading-5 text-faint max-md:hidden">Esc</kbd>
+            <kbd class="rounded border border-line px-2 text-s text-sub max-md:hidden">Esc</kbd>
           </div>
 
-          <div class="px-3 pt-2.5 max-md:hidden">
+          <div class="px-3 pt-2 max-md:hidden">
             <div class="relative flex items-center">
-              <Icon name="search" size={14} class="pointer-events-none absolute start-2.5 text-sub" />
+              <Icon name="search" class="pointer-events-none absolute start-2.5 text-sub" />
               <input
                 type="search"
                 bind:value={settingsQuery}
                 placeholder={t("settings.nav.search")}
                 aria-label={t("settings.nav.search")}
-                class="h-8 w-full rounded-lg bg-panel ps-8 pe-2.5 text-[13px] text-ink shadow-[0_0_0_1px_var(--color-line)] outline-none placeholder:text-faint focus:shadow-[0_0_0_1.5px_var(--color-ink)]"
+                class="h-8 w-full rounded bg-panel ps-8 pe-2 text-m text-ink placeholder:text-sub"
               />
             </div>
           </div>
 
           <nav aria-label={t("nav.settings")} class="flex gap-1 px-3 py-3 max-md:overflow-x-auto md:flex-col md:gap-4">
             {#each filteredSettings as grp (grp.label)}
-              <div class="flex gap-0.5 md:flex-col">
-                <div class="px-2.5 pb-1 text-[11px] font-medium text-faint max-md:hidden">{grp.label}</div>
+              <div class="flex gap-1 md:flex-col">
+                <div class="px-2 pb-1 text-s font-bold text-sub max-md:hidden">{grp.label}</div>
                 {#each grp.items as it (it.href)}
                   {@const on = matches([it.href])}
                   <a
                     href={url(it.href)}
                     aria-current={on ? "page" : undefined}
-                    class="flex h-8 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[14px] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/50 {on
-                      ? 'bg-panel font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06),0_0_0_1px_var(--color-line)]'
-                      : 'text-ink-2 hover:bg-hover hover:text-ink'}"
+                    class="flex h-8 shrink-0 items-center gap-2 rounded px-2 text-m whitespace-nowrap transition-colors {on
+                      ? 'bg-fill font-bold'
+                      : 'hover:bg-fill'}"
                   >
-                    <Icon name={it.icon} size={15} class={on ? "text-ink" : "text-sub"} />
+                    <Icon name={it.icon} class={on ? "text-ink" : "text-sub"} />
                     <span>{it.label}</span>
                   </a>
                 {/each}
@@ -278,33 +256,33 @@
             {/each}
           </nav>
 
-          <div class="mt-auto border-t border-line px-3 py-2.5 text-[12px] text-sub max-md:hidden">
+          <div class="mt-auto border-t border-line px-3 py-2 text-s text-sub max-md:hidden">
             <span class="me-1">{ent().flag ?? "📒"}</span><span dir="auto">{ent().short ?? "OpenBooks"}</span> · {ent().currency ?? ""}
           </div>
         </aside>
       {:else}
-        <!-- Lean Daily Command-Center Sidebar: 5 destinations + live accounts snapshot -->
-        <aside class="flex min-w-0 shrink-0 flex-col border-line bg-side max-md:border-b md:fixed md:inset-y-0 md:start-0 md:w-[232px] md:overflow-y-auto md:border-e">
-          <div class="flex items-center gap-1.5 px-3 pt-3">
+        <!-- Daily sidebar: the four screens, then More -->
+        <aside class="flex min-w-0 shrink-0 flex-col border-line bg-bg max-md:border-b md:fixed md:inset-y-0 md:start-0 md:w-56 md:overflow-y-auto ">
+          <div class="flex items-center gap-2 px-3 pt-3">
             <!-- Entity switcher -->
             <div class="relative min-w-0 flex-1">
               <button
                 bind:this={switchBtn}
                 onclick={() => (switcher = !switcher)}
-                class="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2 py-1 text-start outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50"
+                class="flex min-h-10 w-full items-center gap-2 rounded px-2 py-1 text-start transition-colors hover:bg-fill"
                 aria-expanded={switcher}
                 aria-haspopup="menu"
               >
-                <span class="grid size-7 shrink-0 place-items-center rounded-md bg-panel text-[14px] shadow-[0_0_0_1px_var(--color-line)]">{ent().flag ?? "📒"}</span>
+                <span class="grid size-8 shrink-0 place-items-center rounded bg-panel text-m">{ent().flag ?? "📒"}</span>
                 <span class="min-w-0 flex-1">
-                  <span class="ui-align block truncate text-[14px] font-medium leading-5 text-ink" dir="auto">{ent().short ?? "OpenBooks"}</span>
-                  <span class="block truncate text-[12px] leading-4 text-sub">{S.data ? `${bizLabel()} · ${ent().currency ?? ""}` : t("common.loading")}</span>
+                  <span class="ui-align block truncate text-m font-bold text-ink" dir="auto">{ent().short ?? "OpenBooks"}</span>
+                  <span class="block truncate text-s text-sub">{S.data ? `${bizLabel()} · ${ent().currency ?? ""}` : t("common.loading")}</span>
                 </span>
-                {#if S.busy}<span class="size-2 shrink-0 animate-pulse rounded-full bg-accent"></span>{:else}<Icon name="sort" size={14} class="text-sub" />{/if}
+                {#if S.busy}<span class="size-2 shrink-0 animate-pulse rounded-full bg-accent"></span>{:else}<Icon name="sort" class="text-sub" />{/if}
               </button>
               {#if switcher}
                 <div class="fixed inset-0 z-40" onclick={closeSwitcher} aria-hidden="true"></div>
-                <div role="menu" class="absolute inset-x-0 top-full z-50 mt-1 rounded-xl p-1 {surface}">
+                <div role="menu" class="absolute inset-x-0 top-full z-50 mt-1 p-1 pop">
                   {#each S.data?.entities ?? [] as e (e.id)}
                     <button
                       role="menuitem"
@@ -313,12 +291,12 @@
                         void setEntity(e.id);
                         void goto("/home");
                       }}
-                      class="flex min-h-10 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-start text-[14px] outline-none hover:bg-hover focus-visible:bg-hover {e.id === S.e ? 'font-medium text-ink' : 'text-ink-2'}"
+                      class="flex min-h-10 w-full items-center gap-2 rounded px-2 py-1 text-start text-m hover:bg-fill focus-visible:bg-fill {e.id === S.e ? 'font-bold text-ink' : 'text-ink'}"
                     >
                       <span>{e.flag ?? "📒"}</span>
                       <span class="ui-align min-w-0 flex-1 break-words" dir="auto">{e.short}</span>
-                      <span class="shrink-0 text-[12px] text-sub">{e.currency}</span>
-                      {#if e.id === S.e}<Icon name="tick" size={14} class="text-ink" />{/if}
+                      <span class="shrink-0 text-s text-sub">{e.currency}</span>
+                      {#if e.id === S.e}<Icon name="tick" class="text-ink" />{/if}
                     </button>
                   {/each}
                   <div class="my-1 border-t border-line"></div>
@@ -328,9 +306,9 @@
                       closeSwitcher();
                       void goto("/setup");
                     }}
-                    class="flex h-9 w-full items-center gap-2.5 rounded-lg px-2.5 text-start text-[14px] text-sub outline-none hover:bg-hover hover:text-ink focus-visible:bg-hover"
+                    class="flex h-8 w-full items-center gap-2 rounded px-2 text-start text-m text-sub hover:bg-fill hover:text-ink focus-visible:bg-fill"
                   >
-                    <Icon name="plus" size={15} />{t("app.addBusiness")}
+                    <Icon name="plus" />{t("app.addBusiness")}
                   </button>
                 </div>
               {/if}
@@ -341,114 +319,87 @@
               aria-label={t("privacy.toggle")}
               aria-keyshortcuts="Meta+Shift+E Control+Shift+E"
               title="{t('privacy.toggle')} ({isMac ? '⌘⇧E' : 'Ctrl+Shift+E'})"
-              class="grid size-8 shrink-0 place-items-center rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/50 {PV.on
+              class="grid size-8 shrink-0 place-items-center rounded transition-colors {PV.on
                 ? 'bg-ink text-bg'
-                : 'text-sub hover:bg-hover hover:text-ink'}"
-            ><Icon name={PV.on ? "eye-off" : "eye"} size={15} /></button>
+                : 'text-sub hover:bg-fill hover:text-ink'}"
+            ><Icon name={PV.on ? "eye-off" : "eye"} /></button>
           </div>
 
           <div class="px-3 pt-2">
             <button
               onclick={() => (S.cmd = true)}
               aria-keyshortcuts="Meta+K Control+K"
-              class="flex h-8 w-full items-center gap-2 rounded-lg bg-panel px-2.5 text-[13px] text-sub shadow-[0_0_0_1px_var(--color-line)] outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50"
+              class="flex h-8 w-full items-center gap-2 rounded bg-panel px-2 text-m text-sub transition-colors hover:text-ink"
             >
-              <Icon name="search" size={14} /><span class="flex-1 truncate text-start">{t("cmd.searchOrAsk")}</span>
-              <kbd class="rounded border border-line px-1 text-[11px] leading-4 text-faint max-md:hidden">{isMac ? "⌘" : "Ctrl "}K</kbd>
+              <Icon name="search" /><span class="flex-1 truncate text-start">{t("cmd.searchOrAsk")}</span>
+              <kbd class="rounded border border-line px-1 text-s text-sub max-md:hidden">{isMac ? "⌘" : "Ctrl "}K</kbd>
             </button>
           </div>
 
-          <nav aria-label={t("nav.main")} class="flex gap-0.5 px-3 pt-3 max-md:overflow-x-auto max-md:pb-2.5 md:flex-col">
+          <nav aria-label={t("nav.main")} class="flex gap-1 px-3 pt-3 max-md:overflow-x-auto max-md:pb-2 md:flex-col">
             {#each PRIMARY_NAV as it (it.href)}
               {@const on = matches(it.match)}
               <a
                 href={url(it.href)}
                 aria-current={on ? "page" : undefined}
-                class="flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[14px] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/50 {on
-                  ? 'bg-panel font-medium text-ink shadow-[0_1px_2px_rgb(0_0_0/0.06),0_0_0_1px_var(--color-line)]'
-                  : 'text-ink-2 hover:bg-hover hover:text-ink'}"
+                class="flex h-8 shrink-0 items-center gap-2 rounded px-2 text-m whitespace-nowrap transition-colors {on
+                  ? 'bg-fill font-bold'
+                  : 'hover:bg-fill'}"
               >
-                <Icon name={it.icon} size={16} class={on ? "text-ink" : "text-sub"} />
+                <Icon name={it.icon} class={on ? "text-ink" : "text-sub"} />
                 <span>{it.label}</span>
-                {#if it.badge}<span class="ms-auto rounded-full bg-warn/15 px-1.5 text-[11px] font-medium leading-[18px] text-warn num">{it.badge}</span>{/if}
+                {#if it.badge}<span class="ms-auto rounded-full bg-warn/15 px-2 text-s font-bold text-warn num">{it.badge}</span>{/if}
+              </a>
+            {/each}
+            <span class="px-2 pt-4 pb-1 text-s font-bold text-sub max-md:hidden">{t("nav.more")}</span>
+            {#each MORE_NAV as it (it.href)}
+              {@const on = matches(it.match)}
+              <a
+                href={url(it.href)}
+                aria-current={on ? "page" : undefined}
+                class="flex h-8 shrink-0 items-center gap-2 rounded px-2 text-m whitespace-nowrap transition-colors {on ? 'bg-fill font-bold' : 'text-sub hover:bg-fill hover:text-ink'}">
+                <Icon name={it.icon} class="text-sub" />
+                <span>{it.label}</span>
               </a>
             {/each}
             <a
               href={url("/settings")}
-              class="flex h-9 shrink-0 items-center gap-2.5 rounded-lg px-2.5 text-[14px] whitespace-nowrap text-ink-2 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50 md:hidden"
+              class="flex h-8 shrink-0 items-center gap-2 rounded px-2 text-m whitespace-nowrap text-ink transition-colors hover:bg-fill hover:text-ink md:hidden"
             >
-              <Icon name="settings" size={16} class="text-sub" />
+              <Icon name="settings" class="text-sub" />
               <span>{t("nav.settings")}</span>
             </a>
           </nav>
 
-          {#if sideAccounts.length > 0}
-            <div class="mt-4 border-t border-line px-3 pt-3 max-md:hidden">
-              <div class="flex items-center justify-between gap-1 px-1.5 pb-1.5">
-                <button
-                  type="button"
-                  onclick={toggleAccts}
-                  aria-expanded={acctsOpen}
-                  class="flex min-w-0 flex-1 items-center gap-1 text-[12px] font-medium text-sub outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50"
-                >
-                  <Icon name="chevron-down" size={12} class="shrink-0 transition-transform {acctsOpen ? '' : '-rotate-90 rtl:rotate-90'}" />
-                  <span class="truncate">{t("nav.sidebarAccounts")}</span>
-                </button>
-                <span class="text-[12px] font-medium text-ink-2 num"><Money value={sideTotal} currency={cur} cents={false} /></span>
-                <a
-                  href={url("/connections")}
-                  aria-label={t("nav.connections")}
-                  title={t("nav.connections")}
-                  class="grid size-5 shrink-0 place-items-center rounded text-sub hover:bg-hover hover:text-ink"
-                ><Icon name="plus" size={13} /></a>
-              </div>
-              {#if acctsOpen}
-                <ul class="space-y-0.5">
-                  {#each sideAccounts.slice(0, 7) as [name, val] (name)}
-                    <li>
-                      <a
-                        href={url(`/transactions/account:${encodeURIComponent(name)}`)}
-                        class="flex h-7 items-center justify-between gap-2 rounded-md px-2 text-[13px] text-ink-2 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50"
-                      >
-                        <span class="min-w-0 truncate" dir="auto">{name}</span>
-                        <span class="shrink-0 text-[12px] num {val < 0 ? 'text-sub' : 'text-ink-2'}"><Money value={val} currency={cur} cents={false} /></span>
-                      </a>
-                    </li>
-                  {/each}
-                </ul>
-              {/if}
-            </div>
-          {/if}
-
-          <div class="mt-auto space-y-0.5 border-t border-line px-3 py-2.5 max-md:hidden">
+          <div class="mt-auto px-3 py-2 max-md:hidden">
             <label
-              class="flex h-8 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[14px] text-ink-2 focus-within:ring-2 focus-within:ring-accent/50 hover:bg-hover hover:text-ink"
+              class="flex h-8 cursor-pointer items-center gap-2 rounded px-2 text-m text-ink field hover:bg-fill hover:text-ink"
             >
-              <Icon name="upload" size={15} class="text-sub" /><span>{t("common.import")}</span>
+              <Icon name="upload" class="text-sub" /><span>{t("common.import")}</span>
               <input type="file" multiple accept=".pdf,.csv,.json" class="sr-only" onchange={(e) => upload([...(e.currentTarget.files ?? [])])} />
             </label>
             <a
               href={url("/settings")}
-              class="flex h-8 items-center gap-2.5 rounded-lg px-2.5 text-[14px] text-ink-2 outline-none transition-colors hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50"
+              class="flex h-8 items-center gap-2 rounded px-2 text-m text-ink transition-colors hover:bg-fill hover:text-ink"
             >
-              <Icon name="settings" size={15} class="text-sub" /><span>{t("nav.settings")}</span>
+              <Icon name="settings" class="text-sub" /><span>{t("nav.settings")}</span>
             </a>
           </div>
         </aside>
       {/if}
 
-      <main id="main" tabindex="-1" class="min-w-0 flex-1 pb-24 outline-none {inSettings ? 'md:ms-[240px]' : 'md:ms-[232px]'}">
+      <main id="main" tabindex="-1" class="min-w-0 flex-1 pb-24 md:ms-56">
         {#if DEMO}
-          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-line bg-panel px-4 py-2 text-center text-[13px] text-ink-2">
+          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-line bg-panel px-4 py-2 text-center text-m text-ink">
             <span>{t("demo.banner")}</span>
-            <a class="whitespace-nowrap font-medium text-accent-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent/50" href="https://github.com/DerpcatMusic/openbooks">{t("demo.get")}</a>
+            <a class="whitespace-nowrap font-bold text-accent hover:underline" href="https://github.com/DerpcatMusic/openbooks">{t("demo.get")}</a>
           </div>
         {/if}
         {#if LOCAL}
-          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-line bg-panel px-4 py-2 text-center text-[13px] text-ink-2">
+          <div class="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b border-line bg-panel px-4 py-2 text-center text-m text-ink">
             <span>{t("local.banner")}</span>
-            <button type="button" class="whitespace-nowrap font-medium text-accent-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent/50" onclick={() => void import("#lib/local/index.ts").then((m) => m.exportBackup())}>{t("local.export")}</button>
-            <label class="cursor-pointer whitespace-nowrap font-medium text-accent-ink focus-within:ring-2 focus-within:ring-accent/50 hover:underline">
+            <button type="button" class="whitespace-nowrap font-bold text-accent hover:underline" onclick={() => void import("#lib/local/index.ts").then((m) => m.exportBackup())}>{t("local.export")}</button>
+            <label class="cursor-pointer whitespace-nowrap font-bold text-accent field hover:underline">
               {t("local.import")}
               <input type="file" accept=".json,application/json" class="sr-only" onchange={(e) => import("#lib/local/index.ts").then((m) => m.importBackup(e.currentTarget.files![0]!)).catch(() => toast(t("local.bad"), { tone: "bad" }))} />
             </label>
@@ -462,8 +413,8 @@
                 <a
                   href={url(tab.href)}
                   aria-current={on ? "page" : undefined}
-                  class="relative -mb-px flex h-11 shrink-0 items-center border-b-2 text-[14px] whitespace-nowrap outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/50 {on
-                    ? 'border-ink font-medium text-ink'
+                  class="relative -mb-px flex h-10 shrink-0 items-center border-b-2 text-m whitespace-nowrap transition-colors {on
+                    ? 'border-ink font-bold text-ink'
                     : 'border-transparent text-sub hover:text-ink'}"
                 >
                   {tab.label}
@@ -481,10 +432,10 @@
     </div>
 
     {#if dragging > 0}
-      <div class="pointer-events-none fixed inset-0 z-[70] grid place-items-center bg-bg/80 p-4 backdrop-blur-sm">
-        <div class="rounded-2xl border-2 border-dashed border-ink px-10 py-8 text-center">
-          <div class="text-[16px] font-medium text-ink">{t("app.drop.title")} <bdi>{ent().short}</bdi></div>
-          <div class="mt-1 text-[14px] text-sub">{isUS() ? t("app.drop.us") : t("app.drop.il")} {t("app.drop.other", { year: S.year })}</div>
+      <div class="pointer-events-none fixed inset-0 z-50 grid place-items-center bg-bg p-4 backdrop-blur-sm">
+        <div class="rounded-panel border-2 border-dashed border-ink px-8 py-8 text-center">
+          <div class="text-m font-bold text-ink">{t("app.drop.title")} <bdi>{ent().short}</bdi></div>
+          <div class="mt-1 text-m text-sub">{isUS() ? t("app.drop.us") : t("app.drop.il")} {t("app.drop.other", { year: S.year })}</div>
         </div>
       </div>
     {/if}
@@ -501,7 +452,7 @@
       role="status"
       popover="manual"
       {@attach (el: HTMLElement) => el.showPopover()}
-      class="fixed inset-x-0 top-auto bottom-6 m-0 mx-auto flex w-fit max-w-[calc(100vw-32px)] items-center gap-3 rounded-[20px] border-0 bg-ink p-0 py-1.5 ps-5 pe-1.5 text-[14px] text-bg shadow-[var(--shadow)]"
+      class="fixed inset-x-0 top-auto bottom-6 m-0 mx-auto flex w-fit max-w-text items-center gap-3 rounded-panel border-0 bg-ink p-0 py-1 ps-4 pe-2 text-m text-bg shadow-pop"
     >
       <span class="min-w-0 break-words" dir="auto">{S.toast.msg}</span>
       {#if S.toast.action}
@@ -512,12 +463,12 @@
             onkeydown={(e) => e.key === "Enter" && runToast()}
             onfocus={() => clearTimeout(toastTimer)}
             aria-label={S.toast.action.label}
-            class="h-7 w-56 min-w-0 rounded-full border border-bg/25 bg-transparent px-3 text-bg outline-none focus:border-bg/60"
+            class="h-8 w-56 min-w-0 rounded-full border border-bg/40 bg-transparent px-3 text-bg focus:border-bg/40"
           />
         {/if}
-        <button class="h-7 shrink-0 rounded-full bg-bg px-3.5 font-medium whitespace-nowrap text-ink" onclick={runToast}>{S.toast.action.label}</button>
+        <button class="h-8 shrink-0 rounded-full bg-bg px-4 font-bold whitespace-nowrap text-ink" onclick={runToast}>{S.toast.action.label}</button>
       {/if}
-      <button class="grid size-7 shrink-0 place-items-center rounded-full opacity-60 hover:opacity-100" onclick={() => (S.toast = null)} aria-label={t("common.dismiss")}>✕</button>
+      <button class="grid size-8 shrink-0 place-items-center rounded-full opacity-40 hover:opacity-100" onclick={() => (S.toast = null)} aria-label={t("common.dismiss")}>✕</button>
     </div>
   {/if}
 {/key}

@@ -116,7 +116,7 @@
 
 {#snippet undoBtn()}
   <Button variant="ghost" size="sm" onclick={undo} aria-keyshortcuts="Z">
-    {t("review.undo")} “<span class="[unicode-bidi:isolate]">{catLabel(last?.c ?? "")}</span>” <kbd class="ms-1 rounded bg-fill px-1 text-[11px]">Z</kbd>
+    {t("review.undo")} “<span class="[unicode-bidi:isolate]">{catLabel(last?.c ?? "")}</span>” <kbd class="ms-1 rounded bg-fill px-1 text-s">Z</kbd>
   </Button>
 {/snippet}
 
@@ -129,18 +129,18 @@
     aria-valuemin={0}
     aria-valuemax={100}
     aria-valuenow={Math.round(progress * 100)}>
-    <div class="h-full rounded-full bg-linear-to-r from-accent to-s3 transition-[width] duration-500 rtl:bg-linear-to-l motion-reduce:transition-none" style:width="{progress * 100}%"></div>
+    <div class="h-full rounded-full bg-linear-to-r from-accent to-good transition-[width] duration-500 rtl:bg-linear-to-l motion-reduce:transition-none" style:width="{progress * 100}%"></div>
   </div>
 </PageHeader>
 
-<div class="mx-auto max-w-[720px] px-4 py-6 sm:px-8 sm:py-10">
+<div class="mx-auto max-w-wide px-4 py-6 sm:px-8 sm:py-8">
   <div class="mb-4"><Todo /></div>
   <Transfers />
   {#if !cur}
-    <div class="panel glow rise px-6 py-14 text-center sm:px-10">
-      <div class="mx-auto grid size-14 place-items-center rounded-full bg-good/15 text-good"><Icon name="check" size={28} /></div>
-      <h2 class="display mt-5 text-[22px] text-ink">{t("review.done")}</h2>
-      <p class="mt-1 text-[14px] text-sub">{done ? t(remember ? "review.sortedRules" : "review.sorted", { n: done }) : t("review.empty")}</p>
+    <div class="panel px-6 py-12 text-center sm:px-8">
+      <div class="mx-auto grid size-14 place-items-center rounded-full bg-good/15 text-good"><Icon name="check" /></div>
+      <h2 class="display mt-4 text-l text-ink">{t("review.done")}</h2>
+      <p class="mt-1 text-m text-sub">{done ? t(remember ? "review.sortedRules" : "review.sorted", { n: done }) : t("review.empty")}</p>
       <div class="mt-6 flex flex-wrap justify-center gap-2">
         {#if unreviewed}<Button href="/transactions/review:no" icon="check">{t("gaps2.review.open", { n: unreviewed })}</Button>{/if}
         <Button href="/home">{t("review.home")}</Button>
@@ -150,36 +150,36 @@
     </div>
   {:else}
     {#key cur.key}
-      <section class="panel glow rise overflow-hidden" aria-labelledby="rv-title">
-        <div class="px-5 pt-6 pb-5 sm:px-8 sm:pt-7 sm:pb-6">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-sub">
+      <section class="panel overflow-hidden" aria-labelledby="rv-title">
+        <div class="px-4 pt-6 pb-4 sm:px-8 sm:pt-6 sm:pb-6">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-m text-sub">
             <Badge tone="warn">{t("common.uncategorized")}</Badge>
             <span class="num">
               {t("common.transactions", { n: cur.ts.length })} ·
               {cur.ts.length > 1 ? `${mdy(cur.ts[0]!.date)} – ${mdy(cur.ts.at(-1)!.date)}` : mdy(cur.ts[0]!.date)}
             </span>
           </div>
-          <h2 id="rv-title" class="ui-align display mt-3 text-[24px] leading-8 text-ink [overflow-wrap:anywhere] sm:text-[26px]" dir="auto">{cur.key}</h2>
-          <div class="display mt-1 text-[30px] leading-10 sm:text-[34px]"><Money value={cur.total} currency={money} plus class={cur.total > 0 ? "text-good" : "text-ink"} /></div>
+          <h2 id="rv-title" class="ui-align display mt-3 text-l text-ink [overflow-wrap:anywhere] sm:text-xl" dir="auto">{cur.key}</h2>
+          <div class="display mt-1 text-xl sm:text-xl"><Money value={cur.total} currency={money} plus class={cur.total > 0 ? "text-good" : "text-ink"} /></div>
           {#if tags.length}
-            <div class="mt-3 flex flex-wrap gap-1.5 text-[12px]">
-              {#each tags as tag (tag)}<span class="max-w-full rounded-full bg-fill px-2 py-0.5 text-ink-2 [overflow-wrap:anywhere]" dir="auto">{tag}</span>{/each}
+            <div class="mt-3 flex flex-wrap gap-2 text-s">
+              {#each tags as tag (tag)}<span class="max-w-full rounded-full bg-fill px-2 py-0 text-ink [overflow-wrap:anywhere]" dir="auto">{tag}</span>{/each}
             </div>
           {/if}
         </div>
 
-        <div class="border-t border-line px-5 py-5 sm:px-8">
-          <div class="mb-2.5 text-[13px] text-sub">{sugg.length ? t("combo.suggested") : t("review.choose")}</div>
-          <div class="grid gap-1.5 sm:grid-cols-2">
+        <div class="border-t border-line px-4 py-4 sm:px-8">
+          <div class="mb-2 text-m text-sub">{sugg.length ? t("combo.suggested") : t("review.choose")}</div>
+          <div class="grid gap-2 sm:grid-cols-2">
             {#each sugg as c, i (c)}
               <button
                 type="button"
                 onclick={() => pick(c)}
                 aria-keyshortcuts={String(i + 1)}
-                class="group flex min-h-11 items-center gap-3 rounded-xl border border-line px-3 py-1.5 text-start outline-none transition hover:border-accent/60 hover:bg-accent/6 focus-visible:ring-2 focus-visible:ring-accent/50">
-                <kbd class="grid size-6 shrink-0 place-items-center rounded-md bg-fill text-[12px] text-sub group-hover:bg-accent group-hover:text-white">{i + 1}</kbd>
-                <span class="min-w-0 flex-1 text-[14px] text-ink [overflow-wrap:anywhere]">{catLabel(c)}</span>
-                <span class="shrink-0 text-[11px] whitespace-nowrap text-faint">{typeLabel(group(c))}</span>
+                class="group flex min-h-10 items-center gap-3 rounded-panel border border-line px-3 py-1 text-start transition hover:border-accent/40 hover:bg-accent/15">
+                <kbd class="grid size-6 shrink-0 place-items-center rounded bg-fill text-s text-sub group-hover:bg-accent group-hover:text-panel">{i + 1}</kbd>
+                <span class="min-w-0 flex-1 text-m text-ink [overflow-wrap:anywhere]">{catLabel(c)}</span>
+                <span class="shrink-0 text-s whitespace-nowrap text-sub">{typeLabel(group(c))}</span>
               </button>
             {/each}
             <CategorySelect
@@ -187,26 +187,26 @@
               value=""
               suggestions={sugg}
               onchange={pick}
-              class="group flex min-h-11 w-full items-center gap-3 rounded-xl border border-dashed border-line-strong px-3 py-1.5 text-start text-sub outline-none transition hover:border-accent/60 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50">
-              <kbd class="grid size-6 shrink-0 place-items-center rounded-md bg-fill text-[12px]">/</kbd><span class="min-w-0 flex-1 text-[14px]">{t("review.searchAll")}</span>
+              class="group flex min-h-10 w-full items-center gap-3 rounded-panel border border-dashed border-line px-3 py-1 text-start text-sub transition hover:border-accent/40 hover:text-ink">
+              <kbd class="grid size-6 shrink-0 place-items-center rounded bg-fill text-s">/</kbd><span class="min-w-0 flex-1 text-m">{t("review.searchAll")}</span>
             </CategorySelect>
           </div>
-          <label class="mt-4 flex cursor-pointer items-start gap-2.5 text-[14px] text-ink-2">
-            <input type="checkbox" bind:checked={remember} class="mt-0.5 size-4 shrink-0 cursor-pointer accent-accent" />
+          <label class="mt-4 flex cursor-pointer items-start gap-2 text-m text-ink">
+            <input type="checkbox" bind:checked={remember} class="mt-0 size-4 shrink-0 cursor-pointer accent-accent" />
             <span class="min-w-0 flex-1">
               {t("review.remember")}
               {#if rule}<span class="text-sub">— {t("review.ruleLabel")} “<bdi>{rule}</bdi>”{others ? ` ${t("review.alsoMatches", { n: others })}` : ""}</span>{/if}
             </span>
-            <kbd class="shrink-0 rounded-md bg-fill px-1.5 text-[11px] text-sub">R</kbd>
+            <kbd class="shrink-0 rounded bg-fill px-2 text-s text-sub">R</kbd>
           </label>
         </div>
 
         {#if cur.ts.length > 1}
-          <ul class="max-h-48 overflow-y-auto border-t border-line px-5 py-3 sm:px-8">
+          <ul class="max-h-48 overflow-y-auto border-t border-line px-4 py-3 sm:px-8">
             {#each cur.ts as x (x.id)}
-              <li class="flex items-baseline gap-3 py-1 text-[13px]">
+              <li class="flex items-baseline gap-3 py-1 text-m">
                 <span class="shrink-0 text-sub num">{mdy(x.date)}</span>
-                <span class="ui-align min-w-0 flex-1 truncate text-ink-2" dir="auto" title={x.memo || x.desc}>{x.memo || x.desc}</span>
+                <span class="ui-align min-w-0 flex-1 truncate text-ink" dir="auto" title={x.memo || x.desc}>{x.memo || x.desc}</span>
                 <TxnMoney {x} plus={false} />
               </li>
             {/each}
@@ -215,13 +215,13 @@
       </section>
     {/key}
 
-    <div class="mt-4 flex flex-wrap items-center gap-2 text-[13px] text-sub">
+    <div class="mt-4 flex flex-wrap items-center gap-2 text-m text-sub">
       <Button variant="ghost" size="sm" icon="chevron-left" onclick={back} disabled={!skipped.length} aria-keyshortcuts="ArrowLeft">{t("common.back")}</Button>
       <Button variant="ghost" size="sm" iconEnd="chevron-right" onclick={skip} aria-keyshortcuts="ArrowRight S">{t("review.skip")}</Button>
       {#if last}{@render undoBtn()}{/if}
       <span class="ms-auto whitespace-nowrap" aria-live="polite">{t("review.left", { n: pending.length, total: queue.length })}</span>
     </div>
-    <p class="mt-6 text-center text-[12px] text-faint max-sm:hidden">{t("review34.keys")}</p>
+    <p class="mt-6 text-center text-s text-sub max-sm:hidden">{t("review34.keys")}</p>
   {/if}
 </div>
 

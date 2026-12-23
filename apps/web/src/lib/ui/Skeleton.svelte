@@ -8,6 +8,6 @@
 <div data-ui="skeleton" role="status" class={["flex min-w-0 flex-col gap-2", cls]} style:width>
   <span class="sr-only">{t("common.loading")}</span>
   {#each { length: lines }, i (i)}
-    <div aria-hidden="true" class={["animate-pulse bg-fill motion-reduce:animate-none", round ? "rounded-full" : "rounded-md"]} style:height style:width={lines > 1 && i === lines - 1 ? "60%" : "100%"}></div>
+    <div aria-hidden="true" class={["animate-pulse bg-fill motion-reduce:animate-none", round ? "rounded-full" : "rounded"]} style:height style:width={lines > 1 && i === lines - 1 ? "60%" : "100%"}></div>
   {/each}
 </div>

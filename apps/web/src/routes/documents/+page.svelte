@@ -51,16 +51,16 @@
   {/snippet}
 </PageHeader>
 
-<div class="max-w-5xl space-y-6 px-4 pt-5 pb-16 sm:px-8">
+<div class="max-w-page space-y-6 px-4 pt-4 pb-12 sm:px-8">
   <Card title={t("documents.statements")} flush>
     {#snippet actions()}<FilePick label={t("common.add")} accept=".pdf,.csv,.json" multiple onpick={(f) => upload(f, "inbox")} />{/snippet}
     <Table columns={COLS} {rows} key={(r) => r.name} caption={t("documents.statements")}>
       {#snippet cell(r, c)}
         {#if c.key === "file"}
           {#if r.bad}<span class="pii text-bad" dir="auto">{r.name}</span>
-          {:else}<a class="inline-flex items-center gap-2.5 text-ink hover:text-accent-ink" target="_blank" href={fileUrl(r.name)}><Icon name="file" size={15} class="shrink-0 text-sub" /><span class="pii" dir="auto">{r.name}</span></a>{/if}
+          {:else}<a class="inline-flex items-center gap-2 text-ink hover:text-accent" target="_blank" href={fileUrl(r.name)}><Icon name="file" class="shrink-0 text-sub" /><span class="pii" dir="auto">{r.name}</span></a>{/if}
         {:else if c.key === "covers"}
-          {#if r.bad}<span class="text-[13px] whitespace-normal text-bad">{t("documents.unreadable")}</span>
+          {#if r.bad}<span class="text-m whitespace-normal text-bad">{t("documents.unreadable")}</span>
           {:else}
             {@const cs = checksOf(r.name)}
             <span class="text-sub">{#if cs.length}<span class="num">{mdy(cs[0]!.period[0])} – {mdy(cs[0]!.period[1])}</span>{#if cs.length > 1} · {t("documents.accounts", { n: cs.length })}{/if}{:else}—{/if}</span>
@@ -78,18 +78,18 @@
     {/snippet}
     <ul class="divide-y divide-line border-t border-line">
       {#each NEEDED as n (n.label)}
-        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:px-5">
-          <span class={["shrink-0", n.ok ? "text-good" : "text-warn"]}><Icon name={n.ok ? "check" : "alert"} size={16} /></span>
-          <span class="min-w-0 flex-1 basis-56 text-[14px] text-ink">{n.label}</span>
-          <span class="flex flex-wrap items-center gap-2 text-[13px] text-sub"><Badge size="sm" tone={n.ok ? "good" : "warn"}>{t(n.ok ? "documents.attached" : "documents.missing")}</Badge>{n.why}</span>
+        <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 sm:px-4">
+          <span class={["shrink-0", n.ok ? "text-good" : "text-warn"]}><Icon name={n.ok ? "check" : "alert"} /></span>
+          <span class="min-w-0 flex-1 basis-56 text-m text-ink">{n.label}</span>
+          <span class="flex flex-wrap items-center gap-2 text-m text-sub"><Badge size="sm" tone={n.ok ? "good" : "warn"}>{t(n.ok ? "documents.attached" : "documents.missing")}</Badge>{n.why}</span>
         </li>
       {/each}
       {#each proofs as name (name)}
-        <li class="px-4 py-3 sm:px-5">
-          <a class="inline-flex max-w-full items-center gap-2.5 text-[14px] text-ink hover:text-accent-ink" target="_blank" href={proofUrl(name)}><Icon name="file" size={15} class="shrink-0 text-sub" /><span class="pii min-w-0 [overflow-wrap:anywhere]" dir="auto">{name.replace(/\.pdf$/i, "")}</span></a>
+        <li class="px-4 py-3 sm:px-4">
+          <a class="inline-flex max-w-full items-center gap-2 text-m text-ink hover:text-accent" target="_blank" href={proofUrl(name)}><Icon name="file" class="shrink-0 text-sub" /><span class="pii min-w-0 [overflow-wrap:anywhere]" dir="auto">{name.replace(/\.pdf$/i, "")}</span></a>
         </li>
       {/each}
     </ul>
-    {#if !proofs.length}<p class="px-4 py-5 text-[14px] text-sub sm:px-5">{t("documents.noneFiled", { year: S.year })}</p>{/if}
+    {#if !proofs.length}<p class="px-4 py-4 text-m text-sub sm:px-4">{t("documents.noneFiled", { year: S.year })}</p>{/if}
   </Card>
 </div>

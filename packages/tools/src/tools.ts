@@ -101,19 +101,22 @@ import {
 } from "@openbooks/country-il";
 import {
   buildSec6038ASafeHarborPack,
-  defaultEquity5472Treatment,
+  events5472,
+  LABELS_5472,
+  ownerFlows,
   partV,
   prepare1099s,
+  requiredPartVII,
+  transactions5472,
   us,
   usDeadlines,
   usReturn,
   usTrack,
   validate5472,
   type BillLike,
-  type IrsTxn,
-  type Part5472Treatment,
+  type Form5472Doc,
+  type IrsInput,
   type PartVIIAnswers,
-  type RelatedParty5472,
   type UsInputs,
   type UsProfile,
   type UsTable,
@@ -121,6 +124,7 @@ import {
 } from "@openbooks/country-us";
 import { Rule, RuleInput, type AssetAccount, type DeductionRule, type EntityMeta, type SplitsDoc, type TagsDoc, type Txn } from "@openbooks/schema";
 import { Effect, Schema } from "effect";
+import { actionTools } from "./actions.ts";
 import { filingTools } from "./filings.ts";
 import { listLawSources } from "./laws.ts";
 import { type MissingFx, netWorthDetail, ratesFor, shiftIso, sortMissing, todayIso, toTransferRow, transferSuggestions, withBase } from "./money.ts";
@@ -1280,21 +1284,21 @@ const runUsReturn = (e: Entity, y: number, type: string, txns: readonly Txn[], d
       }),
     };
   });
-const ownerRows5472 = (
-  e: Entity,
-  y: number,
-  txns: readonly Txn[],
-  f5472: {
-    manualEvents?: { id: string; date: string; amount: number; desc: string; treatment?: Part5472Treatment; partyId?: string }[];
-    treatments?: Record<string, Part5472Treatment>;
-  },
-) =>
-  Effect.map(docOf<TagsDoc>(e, "tags", emptyTags()), (tagsDoc) => {
-    const rel = relatedPartyTags(tagsDoc);
-    const owner = txns.filter((t) => group(t.category) === "equity");
-    const other = txns.filter((t) => group(t.category) !== "equity" && (t.tags ?? []).some((g) => rel.has(g)));
-    const manual = (f5472.manualEvents ?? []).filter((ev) => String(ev.date ?? "").startsWith(`${y}-`));
-    return { owner, other, manual };
+/** Everything the 5472 is filled from, read the way the app's form page reads it. */
+const input5472 = (e: Entity, y: number, txns: readonly Txn[]) =>
+  Effect.gen(function* () {
+    const rel = relatedPartyTags(yield* docOf<TagsDoc>(e, "tags", emptyTags())),
+      doc = yield* docOf<Form5472Doc>(e, "form5472", {}),
+      profile = yield* docOf<UsProfile>(e, "profile", {}),
+      formed = formedOf(e, profile as Record<string, unknown>);
+    const rows = txns.filter((t) => group(t.category) === "equity" || (t.tags ?? []).some((g) => rel.has(g)));
+    return {
+      ...profile,
+      ...(formed ? { formed } : {}),
+      year: y,
+      relatedParties: doc.relatedParties ?? [],
+      transactions: transactions5472(rows, doc, y),
+    } satisfies IrsInput;
   });
 
 const ilTax = (e: Entity, y: number, txns: readonly Txn[], type: string) =>
@@ -1457,23 +1461,7 @@ const US_FIELDS: Record<string, string> = {
 const usTax = (e: Entity, y: number, txns: readonly Txn[]) =>
   Effect.gen(function* () {
     const p = yield* docOf<Record<string, unknown>>(e, "profile", {});
-    const f5472 = yield* docOf<{
-      manualEvents?: { id: string; date: string; amount: number; desc: string; treatment?: Part5472Treatment; partyId?: string }[];
-      treatments?: Record<string, Part5472Treatment>;
-    }>(e, "form5472", {});
-    const { owner, other, manual } = yield* ownerRows5472(e, y, txns, f5472);
-    const irsTxns: IrsTxn[] = [
-      ...owner.map((t) => {
-        const tr = f5472.treatments?.[t.id] ?? defaultEquity5472Treatment(t);
-        return { id: t.id, date: t.date, desc: t.desc, amount: t.amount, ...(tr ? { treatment: tr } : {}) };
-      }),
-      ...other.map((t) => {
-        const tr = f5472.treatments?.[t.id];
-        return { id: t.id, date: t.date, desc: t.desc, amount: t.amount, related: true, ...(tr ? { treatment: tr } : {}) };
-      }),
-      ...manual,
-    ];
-    const p5 = partV({ transactions: irsTxns });
+    const p5 = partV(yield* input5472(e, y, txns));
     const contribRows = p5.rows.filter((r) => r.treatment === "contribution");
     const distRows = p5.rows.filter((r) => r.treatment === "distribution");
     const otherRows = p5.rows.filter((r) => r.treatment !== "contribution" && r.treatment !== "distribution");
@@ -1544,6 +1532,88 @@ const tax_summary = readTool(
       return { ...out, regime: "none built in", profitAndLoss: pl(txns) };
     }),
 );
+
+const ANSWER_KEYS = Object.keys(LABELS_5472) as (keyof typeof LABELS_5472)[];
+const us_tax_form = defineTool({
+  name: "us_tax_form",
+  title: { en: "US form 5472 + 1120", he: "טופס 5472 + 1120" },
+  description:
+    "WRITES only when `answers` is given. A foreign-owned US LLC's yearly packet (Form 5472 + pro forma 1120): every answer it has, what is still missing (with the question to put to the user), and the money in and out with the owner that the books give it. Pass `answers` to save what the user told you; the app fills the same PDF from it at once. Never guess an answer, and it never sends: the user reviews and sends it in the app under Taxes.",
+  kind: "write",
+  input: input({
+    year: YEAR,
+    answers: o(
+      Schema.Record(S, Schema.Union([S, B])).annotate({
+        description: `What the user answered, by key. Text: ${ANSWER_KEYS.filter((k) => !/^q\d/.test(k)).join(", ")} (formed: YYYY-MM-DD). Yes/no as true/false: ${ANSWER_KEYS.filter((k) => /^q\d/.test(k)).join(", ")}.`,
+      }),
+    ),
+    confirm: CONFIRM,
+  }),
+  output: st({
+    ...EY,
+    saved: arr(S),
+    previous: Schema.Record(S, Schema.Union([S, B, Schema.Null])),
+    answers: Schema.Record(S, Schema.Union([S, B])),
+    missing: arr(st({ key: S, question: S, problem: S })),
+    ownerPaidIn: N,
+    ownerTookOut: N,
+    complete: B,
+    due: S,
+    open: S,
+  }),
+  annotations: { destructive: false, idempotent: true },
+  confirm: (a) => Effect.succeed(a.answers && Object.keys(a.answers).length ? `Save on the US tax form: ${Object.keys(a.answers).join(", ")}?` : null),
+  run: (a, ctx) =>
+    Effect.gen(function* () {
+      const e = yield* entityOf(a, ctx),
+        type = packFor(e.meta, a.year)?.type ?? e.meta.kind ?? "",
+        track = usTrack(type === "us-llc" ? "llc-disregarded" : type);
+      if (track !== "foreign-owned" && track !== "c-corp") return yield* fail(`${e.id} files no Form 5472 in ${a.year}`);
+      const before = yield* docOf<Record<string, unknown>>(e, "profile", {}),
+        part7 = (before.partVII ?? {}) as Record<string, boolean>,
+        given = Object.entries(a.answers ?? {});
+      for (const [k, v] of given) {
+        if (!(k in LABELS_5472)) return yield* fail(`No answer called ${repr(k)}; use one of ${ANSWER_KEYS.join(", ")}`);
+        if (/^q\d/.test(k) !== (typeof v === "boolean")) return yield* fail(`${k} takes ${/^q\d/.test(k) ? "true or false" : "text"}`);
+        if (k === "formed" && !/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return yield* fail("formed takes a date, YYYY-MM-DD");
+      }
+      if (given.length) {
+        const yes = given.filter(([, v]) => typeof v === "boolean"),
+          text = given.filter(([, v]) => typeof v === "string").map(([k, v]) => [k, String(v).trim()]);
+        yield* putDoc(e, "profile", {
+          ...before,
+          ...Object.fromEntries(text),
+          ...(yes.length ? { partVII: { ...part7, ...Object.fromEntries(yes) } } : {}),
+        });
+      }
+      const d = yield* input5472(e, a.year, yield* yearTxns(e, a.year)),
+        de = track === "foreign-owned",
+        owner = ownerFlows(d);
+      const questions = new Set<string>(requiredPartVII(de, d.partVII));
+      const answers: Record<string, string | boolean> = {};
+      for (const k of ANSWER_KEYS) {
+        const v = /^q\d/.test(k) ? (questions.has(k) ? d.partVII?.[k as keyof PartVIIAnswers] : undefined) : (d as unknown as Record<string, unknown>)[k];
+        if (typeof v === "boolean" || (typeof v === "string" && v)) answers[k] = v;
+      }
+      const missing = validate5472({ ...d, de }).map((i) => {
+        const key = i.field === "owner" ? "ownerLegalName" : i.field.replace("partVII.", "");
+        return { key, question: LABELS_5472[key as keyof typeof LABELS_5472] ?? key, problem: i.detail ? `${i.code}: ${i.detail}` : i.code };
+      });
+      return {
+        entity: e.id,
+        year: a.year,
+        saved: given.map(([k]) => k),
+        previous: Object.fromEntries(given.map(([k]) => [k, ((/^q\d/.test(k) ? part7[k] : before[k]) as string | boolean | undefined) ?? null])),
+        answers,
+        missing,
+        ownerPaidIn: owner.paidIn,
+        ownerTookOut: owner.tookOut,
+        complete: !missing.length,
+        due: `${a.year + 1}-04-15`,
+        open: "/taxes/form",
+      };
+    }),
+});
 
 // ---------- deductions ----------
 function packFor(m: EntityMeta, y: number) {
@@ -2352,8 +2422,9 @@ const cross_border_tax_audit = readTool(
     }),
     disclaimer: S,
   },
-  (a) =>
+  (a, ctx) =>
     Effect.gen(function* () {
+      const say = (x: { en: string; he: string }) => x[ctx.lang === "he" ? "he" : "en"];
       if (a.entity) yield* entityOf({ entity: a.entity }, { entity: undefined });
       const nowIso = todayIso(),
         y = a.year ?? Number(nowIso.slice(0, 4));
@@ -2512,45 +2583,17 @@ const cross_border_tax_audit = readTool(
               });
           }
           for (const r of calNext)
-            deadlinesOut.push({ entity: e.id, id: r.id, date: r.date, title: r.title.en, form: r.form ?? null, status: r.status, days: r.days });
+            deadlinesOut.push({ entity: e.id, id: r.id, date: r.date, title: say(r.title), form: r.form ?? null, status: r.status, days: r.days });
         }
         if (country === "us") {
           const track = usTrack(btype === "us-llc" ? "llc-disregarded" : btype),
             usProf = prof as UsProfile;
-          const f5472Doc = yield* docOf<{
-            manualEvents?: { id: string; date: string; amount: number; desc: string; treatment?: Part5472Treatment; partyId?: string }[];
-            treatments?: Record<string, Part5472Treatment>;
-            relatedParties?: RelatedParty5472[];
-            partVII?: PartVIIAnswers;
-          }>(e, "form5472", {});
-          const receipts = yield* docOf<{ year: number; form: string; status: string }[]>(e, "filing_receipts", []);
-          const has5472Receipt = (Array.isArray(receipts) ? receipts : []).some((r) => r.year === y && r.form === "5472+1120" && r.status === "completed");
+          const receipts = yield* docOf<{ year: number; form: string; status: string; provider?: string }[]>(e, "filing_receipts", []);
+          const has5472Receipt = (Array.isArray(receipts) ? receipts : []).some(
+            (r) => r.year === y && r.form === "5472+1120" && r.status === "completed" && r.provider !== "dry-run",
+          );
           if (track === "foreign-owned" || (track === "c-corp" && prof.foreignOwned !== false)) {
-            const { owner, other, manual } = yield* ownerRows5472(e, y, txns, f5472Doc);
-            const ownerRows: IrsTxn[] = [
-              ...[...owner, ...other].map((t) => {
-                const eq = group(t.category) === "equity";
-                const tr = f5472Doc.treatments?.[t.id] ?? (eq ? defaultEquity5472Treatment(t) : undefined);
-                return {
-                  id: t.id,
-                  date: t.date,
-                  desc: t.desc,
-                  amount: t.amount,
-                  related: !eq,
-                  ...(tr ? { treatment: tr } : {}),
-                };
-              }),
-              ...manual,
-            ];
-            const issues = validate5472({
-              ...usProf,
-              formed: formed ?? usProf.formed,
-              partVII: f5472Doc.partVII ?? usProf.partVII,
-              relatedParties: f5472Doc.relatedParties,
-              transactions: ownerRows,
-              year: y,
-              de: track === "foreign-owned",
-            });
+            const issues = validate5472({ ...(yield* input5472(e, y, txns)), de: track === "foreign-owned" });
             form5472Issues = issues.length;
             if (issues.length > 0)
               addF(
@@ -2566,7 +2609,7 @@ const cross_border_tax_audit = readTool(
               entity: e.id,
               country: "us",
               form: "5472+1120",
-              status: has5472Receipt ? "done" : issues.length > 0 ? "blocked" : "pending",
+              status: has5472Receipt || filingsDoc.done[`us.5472.${y}`] ? "done" : issues.length > 0 ? "blocked" : "pending",
               why: "Foreign-owned U.S. DE Form 5472 + pro forma 1120 (fax to 855-887-7737 or mail to Ogden, UT; cannot e-file)",
             });
           }
@@ -2604,7 +2647,7 @@ const cross_border_tax_audit = readTool(
               entity: e.id,
               id: r.id,
               date: r.date,
-              title: r.title.en,
+              title: say(r.title),
               form: r.form ?? null,
               status: r.form === "5472" && has5472Receipt ? "done" : r.status,
               days: r.days,
@@ -3028,7 +3071,7 @@ const zero_cpa_portal_playbook = readTool(
         const rechar = uTxns.length
           ? recharacterizeForeignExpenses(uTxns, il.deductions?.rules ?? [], fxUsdToIls, { currency: "USD", year: y })
           : { disallowedExpensesIls: 0 };
-        const f5472Doc = yield* docOf<{ manualEvents?: IrsTxn[]; relatedParties?: RelatedParty5472[] }>(ue, "form5472", {});
+        const f5472Doc = yield* docOf<Form5472Doc>(ue, "form5472", {});
         const s6038 = buildSec6038ASafeHarborPack({
           taxYear: y,
           profile: {
@@ -3039,7 +3082,7 @@ const zero_cpa_portal_playbook = readTool(
             hasSignedOperatingAgreement: hasSignedOa,
           },
           ledgerTxns: uTxns,
-          relatedPartyTxns: f5472Doc.manualEvents,
+          relatedPartyTxns: events5472(f5472Doc, y),
           relatedParties: f5472Doc.relatedParties,
           fxUsdToIls,
           foreignTaxCrossRef: { israeliDisallowedExpensesIls: rechar.disallowedExpensesIls, domesticIsraeliNetProfitIls: Number(f1301Calc.fields["150"] ?? 0) },
@@ -3266,6 +3309,7 @@ export const tools: readonly Tool[] = [
   draft_bill,
   aging_report,
   tax_summary,
+  us_tax_form,
   us_tax_estimate,
   prepare_1099s,
   deduction_summary,
@@ -3282,6 +3326,7 @@ export const tools: readonly Tool[] = [
   capital_declaration_summary,
   zero_cpa_portal_playbook,
   trace_payout_lineage,
+  ...actionTools({ entityOf, ledgerOf, docOf, input }),
   ...filingTools({ entityOf, ledgerOf, docOf, dedCtx, packFor, holdingsOf, home: homeOf, input, label }),
 ];
 export { UI_URI };

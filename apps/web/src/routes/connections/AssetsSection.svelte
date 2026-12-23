@@ -106,8 +106,8 @@
 <section class="space-y-3" aria-labelledby="assets-heading">
   <div class="flex flex-wrap items-end justify-between gap-3">
     <div class="min-w-0 flex-1 basis-56">
-      <h2 id="assets-heading" class="text-[15px] text-ink">{t("assets.title")}</h2>
-      <p class="mt-0.5 text-[13px] text-sub">{t("assets.sub")}</p>
+      <h2 id="assets-heading" class="text-m text-ink">{t("assets.title")}</h2>
+      <p class="mt-0 text-m text-sub">{t("assets.sub")}</p>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <Button size="sm" icon="plus" onclick={() => openForm("manual")} disabled={busy}>{t("assets.addManual")}</Button>
@@ -124,26 +124,26 @@
       <ul class="divide-y divide-line">
         {#each assets as a (a.id)}
           {@const latest = latestValuation(a.valuations)}
-          <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5 sm:px-5">
-            <span class="grid size-9 shrink-0 place-items-center rounded-full bg-fill text-sub"><Icon name={a.kind === "crypto" ? "wallet" : a.kind === "brokerage" ? "report" : "shield"} size={16} /></span>
+          <li class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-4">
+            <span class="grid size-8 shrink-0 place-items-center rounded-full bg-fill text-sub"><Icon name={a.kind === "crypto" ? "wallet" : a.kind === "brokerage" ? "report" : "shield"} /></span>
             <div class="min-w-0 flex-1 basis-52">
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-[14px] text-ink" dir="auto">{a.name}</span>
+                <span class="text-m text-ink" dir="auto">{a.name}</span>
                 <Badge size="sm" tone="neutral">{t(`assets.kind.${a.kind}`)}</Badge>
                 {#if a.chain}<Badge size="sm" tone="neutral">{a.chain.toUpperCase()}</Badge>{/if}
                 {#if a.stale}<Badge size="sm" tone="warn" icon="alert">{t("assets.stale")}</Badge>{/if}
               </div>
-              <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[12px] text-sub">
+              <div class="mt-0 flex flex-wrap items-center gap-x-2 gap-y-0 text-s text-sub">
                 {#if a.provider}<span dir="auto">{a.provider}</span>{/if}
                 {#if a.address}<span class="font-mono" dir="ltr" title={a.address}>{shortAddress(a.address)}</span>{/if}
                 {#if latest?.quantity !== undefined && a.chain}<span class="num" dir="ltr">{formatQty(latest.quantity, a.chain)}</span>{/if}
                 <span>{latest ? t("assets.asOf", { date: mdy(latest.date) }) : t("assets.noValuation")}</span>
-                {#if a.valuations.length > 1}<span class="text-faint">· {t("assets.valuationsCount", { n: a.valuations.length })}</span>{/if}
+                {#if a.valuations.length > 1}<span class="text-sub">· {t("assets.valuationsCount", { n: a.valuations.length })}</span>{/if}
               </div>
-              {#if a.stale && a.lastError}<div class="mt-1 text-[12px] text-warn" dir="auto">{a.lastError}</div>{/if}
+              {#if a.stale && a.lastError}<div class="mt-1 text-s text-warn" dir="auto">{a.lastError}</div>{/if}
             </div>
             <div class="flex flex-wrap items-center gap-2">
-              <div class="me-1 text-end text-[15px] text-ink">
+              <div class="me-1 text-end text-m text-ink">
                 {#if latest}<Money value={latest.value} currency={a.currency} cents={false} />{:else}<span class="text-sub">—</span>{/if}
               </div>
               {#if a.kind === "crypto" && a.address && a.chain}
@@ -160,13 +160,13 @@
     <Card><EmptyState icon="wallet" title={t("assets.emptyTitle")} text={t("assets.emptyText")} compact /></Card>
   {/if}
 
-  <p class="flex items-start gap-2 text-[12px] text-sub"><Icon name="info" size={14} class="mt-0.5 shrink-0 text-faint" /><span>{t("assets.importHint")}</span></p>
+  <p class="flex items-start gap-2 text-s text-sub"><Icon name="info" class="mt-0 shrink-0 text-sub" /><span>{t("assets.importHint")}</span></p>
 </section>
 
 <Dialog bind:open={formOpen} title={mode === "crypto" ? t("assets.dialog.cryptoTitle") : editingId ? t("assets.dialog.editTitle") : t("assets.dialog.addTitle")}>
   <form id="asset-form" class="space-y-3" onsubmit={saveForm}>
     {#if mode === "crypto"}
-      <p class="flex items-start gap-2 rounded-lg border border-line bg-fill px-3 py-2 text-[12px] text-sub"><Icon name="shield" size={14} class="mt-0.5 shrink-0" /><span>{t("assets.cryptoNote")}</span></p>
+      <p class="flex items-start gap-2 rounded border border-line bg-fill px-3 py-2 text-s text-sub"><Icon name="shield" class="mt-0 shrink-0" /><span>{t("assets.cryptoNote")}</span></p>
     {:else}
       <div class="grid gap-3 sm:grid-cols-2">
         <Select label={t("assets.field.kind")} bind:value={form.kind} options={kindOptions} />
@@ -178,11 +178,11 @@
         <Input label={t("assets.field.value")} bind:value={form.value} numeric placeholder="0.00" />
         <Input label={t("assets.field.date")} type="date" bind:value={form.date} />
       </div>
-      {#if editingId}<p class="text-[12px] text-sub">{t("assets.editValuationHint")}</p>{/if}
+      {#if editingId}<p class="text-s text-sub">{t("assets.editValuationHint")}</p>{/if}
     {/if}
     {#if isCryptoForm}
       <div class={mode === "manual" ? "space-y-2 border-t border-line pt-3" : "space-y-3"}>
-        <Segmented label={t("assets.field.chain")} size="sm" value={form.chain} onchange={(k) => (form.chain = k as CryptoChain)} items={chainItems} />
+        <Segmented label={t("assets.field.chain")} value={form.chain} onchange={(k) => (form.chain = k as CryptoChain)} items={chainItems} />
         <Input label={t("assets.field.address")} bind:value={form.address} dir="ltr" autocomplete="off" spellcheck="false" required={mode === "crypto"} error={addrErr} placeholder={form.chain === "btc" ? t("assets.field.addressPhBtc") : t("assets.field.addressPhEth")} />
       </div>
       {#if mode === "crypto"}

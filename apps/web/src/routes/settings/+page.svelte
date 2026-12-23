@@ -124,31 +124,31 @@
 
 <PageHeader title={t("settings.title")} sub="{ent().flag ?? ''} {ent().name ?? ''}" />
 
-<div class="max-w-3xl space-y-8 px-4 pt-5 pb-16 sm:px-8">
+<div class="max-w-wide space-y-8 px-4 pt-4 pb-12 sm:px-8">
   <Card title={t("settings.appearance")} flush>
     <div class="divide-y divide-line border-t border-line">
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
-        <div class="min-w-0 flex-1 basis-48"><div class="text-[14px] text-ink">{t("settings.language")}</div><div class="text-[13px] text-sub">{t("settings.languageHint")}</div></div>
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-4">
+        <div class="min-w-0 flex-1 basis-48"><div class="text-m text-ink">{t("settings.language")}</div><div class="text-m text-sub">{t("settings.languageHint")}</div></div>
         <Segmented label={t("settings.language")} value={I.lang} onchange={(l) => setLang(l as Lang)} items={[{ key: "en", label: "English", lang: "en" }, { key: "he", label: "עברית", lang: "he" }]} />
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
-        <div class="min-w-0 flex-1 basis-48"><div class="text-[14px] text-ink">{t("settings.theme")}</div><div class="text-[13px] text-sub">{t("settings.themeHint")}</div></div>
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-4">
+        <div class="min-w-0 flex-1 basis-48"><div class="text-m text-ink">{t("settings.theme")}</div><div class="text-m text-sub">{t("settings.themeHint")}</div></div>
         <Segmented
           label={t("settings.theme")}
           value={S.theme}
           onchange={(k) => setTheme(k as Theme)}
           items={[{ key: "light", label: t("settings.light"), icon: "sun" }, { key: "system", label: t("settings.system"), icon: "monitor" }, { key: "dark", label: t("settings.dark"), icon: "moon" }]} />
       </div>
-      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-5">
-        <div class="min-w-0 flex-1 basis-48"><div class="text-[14px] text-ink">{t("settings.font")}</div><div class="text-[13px] text-sub">{t("settings.fontHint")}</div></div>
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label={t("settings.font")}>
+      <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-4">
+        <div class="min-w-0 flex-1 basis-48"><div class="text-m text-ink">{t("settings.font")}</div><div class="text-m text-sub">{t("settings.fontHint")}</div></div>
+        <div class="flex flex-wrap gap-2" role="group" aria-label={t("settings.font")}>
           {#each FONTS as f (f)}
             <button
               type="button"
               onclick={() => setFont(f)}
               style:font-family={JSON.stringify(f)}
               aria-pressed={font === f}
-              class="h-9 rounded-full border px-3.5 text-[14px] whitespace-nowrap transition outline-none focus-visible:ring-2 focus-visible:ring-accent/50 {font === f ? 'border-accent bg-accent/8 text-ink' : 'border-line text-ink-2 hover:border-line-strong'}"
+              class="h-8 rounded-full border px-4 text-m whitespace-nowrap transition {font === f ? 'border-accent bg-accent/15 text-ink' : 'border-line text-ink hover:border-line'}"
               >{f} <span class="num" dir="ltr">{fmt(1284)}</span></button>
           {/each}
         </div>
@@ -171,30 +171,30 @@
       <Input label={t("settings.shortName")} value={ent().short ?? ""} onchange={(e) => setMeta({ short: e.currentTarget.value.trim() })} />
     </div>
     {#if fam && types.length}
-      <div class="-mx-4 mt-4 sm:-mx-5">
+      <div class="-mx-4 mt-4 sm:-mx-4">
         <Table columns={STRUCT_COLS} rows={structureRows} key={(r) => r.y} caption={t("settings.structure")}>
           {#snippet cell(r, c)}
             {#if c.key === "y"}<span class="text-ink num">{r.y}</span>
             {:else}
               <div class="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
                 <Select label={t("settings.structureFor", { y: r.y })} variant="pill" value={bizType(r.y) ?? ""} onchange={(v) => setBizType(r.y, v)} options={types.map((x) => ({ value: x.key, label: x.label }))} />
-                <span class="min-w-0 text-[13px] text-sub">{types.find((x) => x.key === bizType(r.y))?.sub ?? ""}{ent().types?.[r.y] ? "" : ` · ${t("settings.carriedOver")}`}</span>
+                <span class="min-w-0 text-m text-sub">{types.find((x) => x.key === bizType(r.y))?.sub ?? ""}{ent().types?.[r.y] ? "" : ` · ${t("settings.carriedOver")}`}</span>
               </div>
             {/if}
           {/snippet}
         </Table>
       </div>
-      <p class="mt-3 text-[12px] text-faint">{t(fam === "il" ? "settings.structureNoteIl" : "settings.structureNoteUs")}</p>
+      <p class="mt-3 text-s text-sub">{t(fam === "il" ? "settings.structureNoteIl" : "settings.structureNoteUs")}</p>
     {/if}
   </Card>
 
   <Card title={t("gaps2.books.title")} description={t("gaps2.books.hint")}>
     <div class="space-y-6">
-      <Input label={t("gaps2.books.name")} value={ent().name ?? ""} onchange={(e) => setMeta({ name: e.currentTarget.value.trim() || ent().name })} class="max-w-md" />
+      <Input label={t("gaps2.books.name")} value={ent().name ?? ""} onchange={(e) => setMeta({ name: e.currentTarget.value.trim() || ent().name })} class="max-w-text" />
 
       <div>
-        <div class="text-[14px] text-ink">{t("gaps2.books.basis")}</div>
-        <p class="mt-0.5 mb-2 text-[13px] text-sub">{t(basis() === "accrual" ? "gaps3.basis.accrualHelp" : "gaps3.basis.cashHelp")}</p>
+        <div class="text-m text-ink">{t("gaps2.books.basis")}</div>
+        <p class="mt-0 mb-2 text-m text-sub">{t(basis() === "accrual" ? "gaps3.basis.accrualHelp" : "gaps3.basis.cashHelp")}</p>
         <Segmented
           value={basis()}
           onchange={(k) => void setBasis(k as Basis)}
@@ -203,25 +203,25 @@
             { key: "cash", label: t("gaps2.books.cash") },
             { key: "accrual", label: t("gaps3.basis.accrual") },
           ]} />
-        <p class="mt-2 text-[13px] text-sub">{t(family() === "il" ? "gaps3.basis.taxIl" : "gaps3.basis.taxUs")}</p>
-        {#if closeDate()}<p class="mt-1 text-[13px] text-warn" role="status">{t("gaps3.basis.closed")}</p>{/if}
+        <p class="mt-2 text-m text-sub">{t(family() === "il" ? "gaps3.basis.taxIl" : "gaps3.basis.taxUs")}</p>
+        {#if closeDate()}<p class="mt-1 text-m text-warn" role="status">{t("gaps3.basis.closed")}</p>{/if}
       </div>
 
       <div id="start-date" class="scroll-mt-4">
-        <div class="text-[14px] text-ink">{t("gaps2.books.start")}</div>
-        <p class="mt-0.5 mb-2 text-[13px] text-sub">{starting ? t("gaps2.books.startThrough", { date: mdy(starting) }) : t("gaps2.books.startNone")} {t("gaps2.books.startHelp")}</p>
+        <div class="text-m text-ink">{t("gaps2.books.start")}</div>
+        <p class="mt-0 mb-2 text-m text-sub">{starting ? t("gaps2.books.startThrough", { date: mdy(starting) }) : t("gaps2.books.startNone")} {t("gaps2.books.startHelp")}</p>
         <div class="flex flex-wrap items-end gap-2">
           <Input label={t("gaps2.books.startDate")} type="date" bind:value={startInput} max={starting ?? undefined} error={startBad || null} class="w-44" />
           <Button variant="primary" disabled={!startOk} onclick={() => (leftOut ? (startOpen = true) : saveStart(startInput))}>{starting ? t("gaps2.books.startMove") : t("gaps2.books.startSet")}</Button>
           {#if starting}<Button variant="ghost" onclick={() => saveStart(null)}>{t("gaps2.books.startClear")}</Button>{/if}
         </div>
-        {#if leftOut && !startBad}<p class="mt-2 text-[13px] text-warn" role="status">{t("gaps2.books.startDrops", { n: leftOut })}</p>{/if}
+        {#if leftOut && !startBad}<p class="mt-2 text-m text-warn" role="status">{t("gaps2.books.startDrops", { n: leftOut })}</p>{/if}
       </div>
 
       <div id="close-date" class="scroll-mt-4">
-        <div class="text-[14px] text-ink">{t("close.title")}</div>
-        <p class="mt-0.5 mb-2 text-[13px] text-sub">{t("close.hint")}</p>
-        <p class="mb-3 text-[14px] text-ink">{closing ? t("close.through", { date: mdy(closing) }) : t("close.notYet")}</p>
+        <div class="text-m text-ink">{t("close.title")}</div>
+        <p class="mt-0 mb-2 text-m text-sub">{t("close.hint")}</p>
+        <p class="mb-3 text-m text-ink">{closing ? t("close.through", { date: mdy(closing) }) : t("close.notYet")}</p>
         <div class="flex flex-wrap items-end gap-2">
           <Input label={t("close.date")} type="date" bind:value={closeInput} max={today} min={starting ?? undefined} error={closeBad || null} class="w-44" />
           <Button variant="primary" disabled={!closeOk} onclick={() => saveClose(closeInput)}>{t("close.set")}</Button>
@@ -232,7 +232,7 @@
   </Card>
 
   <section class={section}>
-    <div><h2 class="text-[16px] text-ink">{t("settings.taxYears")}</h2><p class="mt-0.5 text-[13px] text-sub">{t("settings.taxYearsHint")}</p></div>
+    <div><h2 class="text-m text-ink">{t("settings.taxYears")}</h2><p class="mt-0 text-m text-sub">{t("settings.taxYearsHint")}</p></div>
     <Card flush>
       <Table columns={YEAR_COLS} rows={years} key={(r) => r.y} caption={t("settings.taxYears")}>
         {#snippet cell(r, c)}
@@ -242,7 +242,7 @@
           {:else}{r[c.key as "txns" | "docs"]}{/if}
         {/snippet}
       </Table>
-      <form class="flex flex-wrap items-end gap-2 border-t border-line px-4 py-3 sm:px-5" onsubmit={(e) => (e.preventDefault(), nyOk && addYear(ny))}>
+      <form class="flex flex-wrap items-end gap-2 border-t border-line px-4 py-3 sm:px-4" onsubmit={(e) => (e.preventDefault(), nyOk && addYear(ny))}>
         <Input label={t("settings.year")} hideLabel numeric type="number" min="1990" max="2100" class="w-28" bind:value={newYear} />
         <Button type="submit" icon="plus" disabled={!nyOk}>{t("settings.addYear")}</Button>
       </form>
@@ -251,14 +251,14 @@
 
   <section class={section}>
     <div>
-      <h2 class="text-[16px] text-ink">{t(country === "il" ? "settings.tablesIl" : "settings.tablesUs")}</h2>
-      <p class="mt-0.5 text-[13px] text-sub">{t(country === "il" ? "settings.tablesHintIl" : "settings.tablesHintUs")}</p>
+      <h2 class="text-m text-ink">{t(country === "il" ? "settings.tablesIl" : "settings.tablesUs")}</h2>
+      <p class="mt-0 text-m text-sub">{t(country === "il" ? "settings.tablesHintIl" : "settings.tablesHintUs")}</p>
     </div>
     {#each tables as [y, row] (y)}
       <Card>
         <div class="flex items-center gap-3">
-          <span class="text-[16px] text-ink num">{y}</span>
-          <span class="min-w-0 flex-1 text-[13px] text-sub [overflow-wrap:anywhere]" dir="auto">{row.note ?? ""}</span>
+          <span class="text-m text-ink num">{y}</span>
+          <span class="min-w-0 flex-1 text-m text-sub [overflow-wrap:anywhere]" dir="auto">{row.note ?? ""}</span>
           {#if tables.length > 1}<IconButton icon="x" size="sm" label={t("settings.deleteTable", { y })} onclick={() => saveTaxTable(country, +y, null)} />{/if}
         </div>
         <div class="mt-3 grid gap-3 sm:grid-cols-3">
@@ -275,7 +275,7 @@
         {#if row.brackets}
           <div class="mt-3">
             <Input label={t("settings.brackets")} value={bracketsText(row.brackets)} dir="ltr" class="[&_input]:num" onchange={(e) => edit(y, row, "brackets", parseBrackets(e.currentTarget.value))} />
-            <div class="mt-2 text-[12px] text-faint num [overflow-wrap:anywhere]" dir="ltr">{bracketLine(row.brackets)}</div>
+            <div class="mt-2 text-s text-sub num [overflow-wrap:anywhere]" dir="ltr">{bracketLine(row.brackets)}</div>
           </div>
         {/if}
       </Card>
@@ -288,15 +288,15 @@
   </Card>
 
   <section class={section}>
-    <h2 class="text-[16px] text-ink">{t("settings.books")}</h2>
-    <dl class="panel divide-y divide-line text-[14px]">
+    <h2 class="text-m text-ink">{t("settings.books")}</h2>
+    <dl class="panel divide-y divide-line text-m">
       {#each BOOKS as [k, v] (k)}
-        <div class="flex flex-wrap gap-x-4 px-4 py-3 sm:px-5"><dt class="w-40 shrink-0 text-sub">{k}</dt><dd class="min-w-0 text-ink-2 [overflow-wrap:anywhere]" dir="auto">{v}</dd></div>
+        <div class="flex flex-wrap gap-x-4 px-4 py-3 sm:px-4"><dt class="w-40 shrink-0 text-sub">{k}</dt><dd class="min-w-0 text-ink [overflow-wrap:anywhere]" dir="auto">{v}</dd></div>
       {/each}
     </dl>
-    <p class="text-[13px] text-sub">
+    <p class="text-m text-sub">
       {t("settings.another")}
-      <button type="button" class="rounded text-accent-ink outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent/50" onclick={() => goto("/setup")}>{t("settings.addBusiness")}</button>
+      <button type="button" class="rounded text-accent hover:underline" onclick={() => goto("/setup")}>{t("settings.addBusiness")}</button>
     </p>
   </section>
 </div>

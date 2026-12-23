@@ -13,11 +13,10 @@
   const numeric = $derived(q.type === "number" && q.key !== "childBirthYears");
 </script>
 
-<div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-ink-2">
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-m text-ink">
   <label for={typed ? id : undefined} class="min-w-0 flex-1 basis-52">{text}</label>
   {#if q.type === "bool"}
     <Segmented
-      size="sm"
       label={text}
       items={[
         { key: "true", label: t("you.yes") },
@@ -38,6 +37,6 @@
         onchange(s === "" ? undefined : numeric && Number.isFinite(+s) ? +s : s);
       }}
       dir="ltr"
-      class="num pii h-8 w-36 shrink-0 rounded-lg border border-line-strong bg-panel px-2 text-ink outline-none focus:ring-2 focus:ring-accent/50" />
+      class="num pii h-8 w-36 shrink-0 rounded border border-line bg-panel px-2 text-ink" />
   {/if}
 </div>

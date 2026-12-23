@@ -33,7 +33,7 @@ import {
   type PayrollRun,
 } from "@openbooks/core";
 import type { CustomerDoc, InvoiceDoc } from "@openbooks/country-il";
-import type { IrsTxn, NonmonetaryTxn5472, Part5472Treatment, RelatedParty5472 } from "@openbooks/country-us";
+import { events5472, type Form5472Doc, type NonmonetaryTxn5472, type Part5472Treatment, type RelatedParty5472 } from "@openbooks/country-us";
 import {
   archiveSupersededMercurySnapshots,
   buildMercuryCategoryPlan,
@@ -70,6 +70,7 @@ import {
 } from "@openbooks/schema";
 import { Actor, KINDS, RESERVED_DOC_WRITES } from "@openbooks/storage";
 import {
+  applyBatch,
   ask,
   combinedFlow,
   configureAi,
@@ -89,7 +90,10 @@ import {
   testAi,
   transferSearch,
   transferSuggestions,
+  undoBatch,
   withBase,
+  type BatchChange,
+  type UndoStep,
 } from "@openbooks/tools";
 import { Cause, Effect, Exit, Fiber, type Layer, ManagedRuntime, Stream } from "effect";
 import { createAutoSync, parseAutoSyncConfig, SyncLock, type AutoSyncOverride, type SyncCandidate } from "./autosync.ts";
@@ -722,7 +726,7 @@ export async function startServer(o: ServerOptions) {
           invoices: docArray<InvoiceDoc>(item.st.docs?.invoices),
           customers: docArray<CustomerDoc>(item.st.docs?.customers),
           form5472: {
-            manualEvents: docArray<IrsTxn>(f5472.manualEvents),
+            manualEvents: events5472(f5472 as Form5472Doc, year),
             relatedParties: docArray<RelatedParty5472>(f5472.relatedParties),
             nonmonetaryTransactions: docArray<NonmonetaryTxn5472>(f5472.nonmonetaryTransactions),
             ...(isObj(f5472.treatments) ? { treatments: f5472.treatments as Record<string, Part5472Treatment> } : {}),
@@ -831,6 +835,21 @@ export async function startServer(o: ServerOptions) {
       const b = body(),
         e = await entity(typeof b.entity === "string" ? b.entity : null);
       return json({ ok: true, result: await run(runTool(String(b.name), b.args ?? {}, { entity: e, lang: langOf(b.lang), via: "palette", confirmed: true })) });
+    }
+    if (path === "/api/batch") {
+      const { changes } = body();
+      const ok = (c: unknown): c is BatchChange => {
+        const x = c as Partial<BatchChange> | null;
+        return !!x && typeof x.entity === "string" && typeof x.category === "string" && Array.isArray(x.ids) && x.ids.every((i) => typeof i === "string");
+      };
+      if (!Array.isArray(changes) || !changes.length || !changes.every(ok)) throw new Reply({ error: "bad request" }, 400);
+      return json({ undo: await run(applyBatch(changes.map((c) => ({ entity: c.entity, ids: c.ids, category: c.category, rule: c.rule || undefined })))) });
+    }
+    if (path === "/api/undo") {
+      const { steps } = body();
+      const ok = (c: unknown): c is UndoStep => typeof (c as UndoStep | null)?.entity === "string" && typeof (c as UndoStep).at === "string";
+      if (!Array.isArray(steps) || !steps.length || !steps.every(ok)) throw new Reply({ error: "bad request" }, 400);
+      return json({ undo: await run(undoBatch(steps)) });
     }
     if (path === "/api/entity") {
       const { id = "", ...meta } = body();

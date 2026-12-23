@@ -21,7 +21,8 @@
     "@openbooks/importers": "workspace:*",
     "@openbooks/schema": "workspace:*",
     "@openbooks/storage": "workspace:*",
-    "pdf-lib": "1.17.1"
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "6.5.438"
   },
   "devDependencies": {
     "@sveltejs/adapter-static": "4.0.1",

@@ -3,86 +3,16 @@
 // מעקב שרשרת תקבולים (/provenance), סימולטור Money Sauce (/taxximizer ו־/home), והגשה עצמית ללא רו״ח (/filings).
 export default {
   // ---- /home תא טייס ציות ומזומן פנוי לאחר מס ----
-  "cockpit.title": "מזומן פנוי לאחר מס ומכ״ם ציות",
-  "cockpit.totalCash": "סה״כ מזומן בבנק",
-  "cockpit.taxReserve": "רזרבת מס וחובות חוקיים",
-  "cockpit.spendableCash": "מזומן פנוי באמת (אחרי מס)",
-  "cockpit.runway": "אופק נזילות נקי",
-  "cockpit.runwayGross": "אופק ברוטו: {m} חוד׳",
-  "cockpit.runwayMonths": "{m} חוד׳",
-  "cockpit.runwayInfinite": "תזרים חיובי",
-  "cockpit.runwayDeficit": "גירעון ברזרבת מס",
-  "cockpit.burnHint": "הוצאה ממוצעת {burn}/חודש",
-  "cockpit.reservePct": "{pct}% מהמזומן משוריין למס",
-  "cockpit.res.incomeTax": "מס הכנסה",
-  "cockpit.res.btl": "ביטוח לאומי",
-  "cockpit.res.pension": "פנסיה חובה",
-  "cockpit.res.vat": "מע״מ נטו",
-  "cockpit.res.state": "אגרות מדינה",
-  "cockpit.res.none": "כל רזרבות המס השוטפות מכוסות",
-
-  "cockpit.radar.title": "מכ״ם ציות ודיווחים",
-  "cockpit.status.all": "הכול",
-  "cockpit.status.blocked": "חסום",
-  "cockpit.status.must_do": "לביצוע",
 
   // מד תקרת עוסק פטור ₪122,833
-  "cockpit.patur.breachTitle": "חריגה מתקרת עוסק פטור ({pct}%)",
-  "cockpit.patur.breachDetail": "המחזור (₪{turnover}) חצה את תקרת ₪{ceiling} (כולל ייצוא במע״מ 0%). יש להירשם כעוסק מורשה מיידית.",
-  "cockpit.patur.critTitle": "התקרבות קריטית לתקרת עוסק פטור ({pct}%)",
-  "cockpit.patur.critDetail": "נותרו ₪{left} בלבד עד תקרת ₪{ceiling} (כולל עסקאות ייצוא 0%). היערכו למעבר לעוסק מורשה.",
-  "cockpit.patur.warnTitle": "התקרבות לתקרת עוסק פטור ({pct}%)",
-  "cockpit.patur.warnDetail": "נותר מרווח של ₪{left} מתחת לתקרת ₪{ceiling} (כולל מכירות ייצוא במע״מ 0%).",
-  "cockpit.patur.okTitle": "מחזור עוסק פטור בתוך התקרה ({pct}%)",
-  "cockpit.patur.okDetail": "נותרו ₪{left} מתחת לתקרה השנתית של ₪{ceiling}.",
 
   // התנגשות LLC זר + עוסק זעיר
-  "cockpit.cb.zairConflictTitle": "החזקת LLC זר שוללת מסלול עוסק זעיר (30%)",
-  "cockpit.cb.zairConflictDetail": "החזקה ב־LLC זר חוסמת ניכוי 30% של עוסק זעיר (סעיף 87ד). הגדירו סיווג לפי חוזר 5/2004 וצרפו טופס 150.",
-  "cockpit.cb.unresolvedTitle": "נדרשת הכרעת חוזר 5/2004 ({n} ישויות זרות)",
-  "cockpit.cb.unresolvedDetail": "בחרו בין ייחוס שקוף (זיכוי מס זר סעיף 204) לבין חברה זרה אטומה וצרפו טופס 150.",
-  "cockpit.cb.form150Title": "צירוף טופס 150 להחזקה ב־LLC זר ({y})",
-  "cockpit.cb.form150Detail": "חובת הצהרה שנתית על החזקה בחבר בני אדם תושב חוץ יחד עם דוח 1301.",
 
   // סטייה של 15% במקדמות ביטוח לאומי + ספירה לאחור ל־31.12 לפנסיה וקרן השתלמות
-  "cockpit.btl.offTitle": "מקדמות ביטוח לאומי כבויות",
-  "cockpit.btl.offDetail": "הפעילו מקדמות חודשיות כדי ליהנות מניכוי 52% (סעיף 47א) כבר בשנת המס השוטפת.",
-  "cockpit.btl.underTitle": "סטייה במקדמות ביטוח לאומי (+{pct}% מעל המוצהר)",
-  "cockpit.btl.underDetail": "רווח בפועל ~₪{actual}/חודש לעומת ₪{declared}/חודש מוצהר. עדכנו מקדמות לפני 31.12 למניעת הפרשים ולקיבוע ניכוי 52%.",
-  "cockpit.btl.overTitle": "מקדמות ביטוח לאומי גבוהות מהרווח בפועל (−{pct}%)",
-  "cockpit.btl.overDetail": "רווח בפועל ~₪{actual}/חודש לעומת ₪{declared}/חודש מוצהר. ניתן להקטין מקדמות לשחרור תזרים.",
-  "cockpit.btl.okTitle": "מקדמות ביטוח לאומי מכוילות",
-  "cockpit.btl.okDetail": "בטווח של עד 15% מההכנסה המוצהרת (₪{declared}/חודש).",
-
-  "cockpit.pension.dueTitle": "הפקדת פנסיה חובה עד 31.12 (נותרו {days} ימים)",
-  "cockpit.pension.dueDetail": "חסרים ₪{pension} להשלמת פנסיה חובה לעצמאי (ועוד ₪{kh} תקרת קרן השתלמות מוכרת).",
 
   // טופס 5472 אמריקאי + דוח שנתי ויומינג
-  "cockpit.us5472.doneTitle": "טופס 5472 ו־1120 פרו־פורמה הוגשו ({y})",
-  "cockpit.us5472.doneDetail": "אישור משלוח פקס ל־IRS ({fax}) מתועד.",
-  "cockpit.us5472.blockedTitle": "טופס 5472 חסום בגלל {n} שדות חסרים ({y})",
-  "cockpit.us5472.blockedDetail": "קנס אוטומטי של $25,000 (IRC §6038A). השלימו EIN, FTIN וחלק VII לפני 15 באפריל ({due}) · פקס {fax}.",
-  "cockpit.us5472.readyTitle": "שליחת טופס 5472 + 1120 פרו־פורמה לשנת {y}",
-  "cockpit.us5472.readyDetail": "מועד אחרון {due} (קנס $25,000 לפי IRC §6038A). שלחו בפקס ל־IRS במספר {fax} ושמרו אישור שידור.",
-
-  "cockpit.wy.missingDateTitle": "הגדרת תאריך התאגדות ל־LLC בוויומינג",
-  "cockpit.wy.missingDateDetail": "הדוח השנתי (${fee} מינימום) חל ב־1 בחודש השנה להתאגדות החברה.",
-  "cockpit.wy.overdueTitle": "איחור בדוח שנתי בוויומינג ({due})",
-  "cockpit.wy.dueTitle": "דוח שנתי בוויומינג לתשלום עד {due}",
-  "cockpit.wy.dueDetail": "אגרת רישיון מינימלית בסך ${fee} ב־1 לחודש יום השנה להתאגדות ({due}) באתר wyobiz.wyo.gov.",
-
-  "cockpit.de.dueTitle": "מס LLC שנתי בדלאוור לתשלום עד {due}",
-  "cockpit.de.detail": "אגרה קבועה בסך ${fee} לתשלום עד {due}.",
-  "cockpit.state.missingTitle": "הגדרת מדינת התאגדות בארה״ב",
-  "cockpit.state.missingDetail": "נדרש לחישוב מועדי הדוח השנתי בוויומינג או דלאוור.",
 
   // היגיינת ספרים וקבלות
-  "cockpit.hygiene.unreviewedTitle": "{n} תנועות ממתינות לסיווג",
-  "cockpit.hygiene.unreviewedDetail": "סווגו לחשבונות בספר הראשי כדי שדוח רווח והפסד ורזרבת המס יהיו מדויקים.",
-  "cockpit.hygiene.transfersTitle": "{n} העברות בין־ישויות לא מקושרות",
-  "cockpit.hygiene.transfersDetail": "אשרו העברות בין ה־LLC לחשבון האישי כדי למנוע ניפוח הכנסה חייבת.",
-  "cockpit.hygiene.receiptsTitle": "{n} תנועות עסקיות ללא אסמכתא/קבלה",
-  "cockpit.hygiene.receiptsDetail": "צרפו חשבוניות ספק או הנפיקו קבלה למוכנות מלאה לביקורת.",
 
   // ---- /reports: פרו־פורמה ו־ROI + גשר הצהרת הון טופס 1219 ----
   "reports.tab.proforma": "פרו־פורמה ו־ROI",
@@ -111,11 +41,6 @@ export default {
   "pf.kpi.endCash": "מזומן פנוי בסוף חודש 12",
   "pf.kpi.zeroWarn": "המזומן מתאפס בחודש {m}",
   "pf.kpi.solvent": "נזילות חיובית לאורך כל 12 החודשים",
-
-  "pf.chart.title": "הכנסות חזויות, סך עלויות ומזומן פנוי מצטבר",
-  "pf.chart.rev": "הכנסות",
-  "pf.chart.out": "עלות מכר + תפעול + מס",
-  "pf.chart.cash": "מזומן פנוי",
 
   "pf.col.month": "חודש",
   "pf.col.rev": "הכנסות",

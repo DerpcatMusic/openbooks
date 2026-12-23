@@ -6,7 +6,7 @@
   import { nextIndex } from "./keys.ts";
   import type { IconName } from "./icons.ts";
   import { place } from "./position.ts";
-  import { ring, surface, variants, type Variant } from "./styles.ts";
+  import { variants, type Variant } from "./styles.ts";
   import type { MenuItem } from "./types.ts";
   let {
     label,
@@ -60,15 +60,14 @@
   title={text ? undefined : label}
   class={[
     "inline-flex shrink-0 items-center justify-center rounded-full transition-colors",
-    ring,
-    text ? "min-h-8 max-w-full gap-1.5 px-4 py-1 text-[14px] text-balance [overflow-wrap:anywhere]" : "size-8",
+    text ? "min-h-8 max-w-full gap-2 px-4 py-1 text-m text-balance [overflow-wrap:anywhere]" : "size-8",
     text && icon && "ps-3",
     variants[variant],
-    expanded && !text && "bg-hover text-ink",
+    expanded && !text && "bg-fill text-ink",
     cls,
   ]}>
-  {#if icon}<Icon name={icon} size={text ? 15 : 16} />{/if}
-  {#if text}<span class="min-w-0">{text}</span><Icon name="chevron-down" size={14} class="opacity-70" />{/if}
+  {#if icon}<Icon name={icon} />{/if}
+  {#if text}<span class="min-w-0">{text}</span><Icon name="chevron-down" class="opacity-70" />{/if}
 </button>
 
 <div
@@ -81,7 +80,7 @@
   ontoggle={toggled}
   onkeydown={key}
   data-ui="menu"
-  class="fixed inset-auto m-0 text-start whitespace-normal max-h-[min(60vh,420px)] w-max max-w-[min(320px,calc(100vw-16px))] min-w-44 overflow-y-auto rounded-xl p-1 {surface}">
+  class="fixed inset-auto m-0 text-start whitespace-normal w-max min-w-44 overflow-y-auto p-1 pop">
   {#each items as it, i (i)}
     <button
       type="button"
@@ -90,11 +89,11 @@
       disabled={it.disabled}
       onclick={() => choose(it)}
       class={[
-        "flex min-h-9 w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-start text-[14px] outline-none [overflow-wrap:anywhere]",
+        "flex min-h-8 w-full items-center gap-2 rounded px-2 py-1 text-start text-m [overflow-wrap:anywhere]",
         "hover:bg-fill focus-visible:bg-fill disabled:opacity-40",
-        it.danger ? "text-bad" : "text-ink-2 hover:text-ink focus-visible:text-ink",
+        it.danger ? "text-bad" : "text-ink hover:text-ink focus-visible:text-ink",
       ]}>
-      {#if it.icon}<Icon name={it.icon} size={15} />{/if}<span class="min-w-0 flex-1">{it.label}</span>
+      {#if it.icon}<Icon name={it.icon} />{/if}<span class="min-w-0 flex-1">{it.label}</span>
     </button>
   {/each}
 </div>

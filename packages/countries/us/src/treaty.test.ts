@@ -68,9 +68,9 @@ describe("U.S.–Israel Income Tax Treaty canonical article numbering & revenue 
       processorIsUsEntity: true,
       llcEinOn1099K: true,
       nonUsBuyerShare: 1.0,
-      llcLegalName: "Dolmen Gate Media LLC",
+      llcLegalName: "Example Studio Media LLC",
       llcEin: "33-1234567",
-      ownerName: "Daniel Elmaliah",
+      ownerName: "Dana Levi",
       taxYear: 2026,
     });
     expect(anatome.character).toBe("CloudOrForeignService");
@@ -144,9 +144,9 @@ describe("Form W-8BEN Validator & 30-Day Change-in-Circumstances Generator", () 
     const w9Err = validateW8Ben({
       submittedForm: "W-9",
       viaDisregardedLlc: true,
-      llcLegalName: "Dolmen Gate Media LLC",
-      ownerFullName: "Daniel Elmaliah",
-      line1BeneficialOwnerName: "Dolmen Gate Media LLC",
+      llcLegalName: "Example Studio Media LLC",
+      ownerFullName: "Dana Levi",
+      line1BeneficialOwnerName: "Example Studio Media LLC",
       ownerForeignTin: "123456782",
     });
     expect(w9Err.valid).toBe(false);
@@ -159,14 +159,14 @@ describe("Form W-8BEN Validator & 30-Day Change-in-Circumstances Generator", () 
     const res = validateW8Ben({
       submittedForm: "W-8BEN",
       viaDisregardedLlc: true,
-      llcLegalName: "Dolmen Gate Media LLC",
+      llcLegalName: "Example Studio Media LLC",
       llcEin: "33-1234567",
-      ownerFullName: "Daniel Elmaliah",
+      ownerFullName: "Dana Levi",
       ownerResidenceAddress: "10 Herzl St, Rishon LeZion, Israel",
       ownerCountry: "Israel",
       ownerForeignTin: "123456782",
       ownerHasUsSsnOrItin: false,
-      line1BeneficialOwnerName: "Daniel Elmaliah",
+      line1BeneficialOwnerName: "Dana Levi",
       line5UsTin: "123456782", // BUG: Israeli ID placed on Line 5!
       line6aForeignTin: "",
       line9TreatyCountry: "Israel",
@@ -180,10 +180,10 @@ describe("Form W-8BEN Validator & 30-Day Change-in-Circumstances Generator", () 
     expect(res.issues.map((i) => i.code)).toContain("missing_line6a_ftin");
 
     // Corrected template verification
-    expect(res.correctedTemplate.line1BeneficialOwnerName).toBe("Daniel Elmaliah");
+    expect(res.correctedTemplate.line1BeneficialOwnerName).toBe("Dana Levi");
     expect(res.correctedTemplate.line5UsSsnOrItin).toBe("");
     expect(res.correctedTemplate.line6aForeignTin).toBe("123456782");
-    expect(res.correctedTemplate.line7ReferenceNumbers).toContain("Dolmen Gate Media LLC");
+    expect(res.correctedTemplate.line7ReferenceNumbers).toContain("Example Studio Media LLC");
     expect(res.correctedTemplate.partIILine9TreatyCountry).toBe("Israel");
     expect(res.correctedTemplate.partIILine10ArticleAndParagraph).toContain("Article 14");
     expect(res.correctedTemplate.partIILine10RatePct).toBe(10);
@@ -210,7 +210,7 @@ describe("Per-Payer Form 1042-S Reconciliation Ledger", () => {
         incomeCode: "12",
         grossIncomeUsd: 2000,
         federalTaxWithheldUsd: 600, // 30% withheld prior to W-8BEN
-        recipientNameOnForm: "Dolmen Gate Media LLC",
+        recipientNameOnForm: "Example Studio Media LLC",
         fxIlsPerUsd: 3.65,
       },
     ]);

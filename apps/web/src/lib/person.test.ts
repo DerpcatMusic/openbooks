@@ -18,7 +18,7 @@ test("legacy discharge/serviceMonths answer the playbook's dischargeDate/fullSer
 test("2025 personal only -> 2026 personal plus US LLC: 2025 has zero foreign holdings and keeps osek-zair open", () => {
   const entities: Partial<Entity>[] = [
     { id: "il-personal", name: "Personal IL", kind: "il-osek-zair", types: { "2025": "osek-zair", "2026": "osek-zair" } },
-    { id: "us-llc", name: "Dolmen Gate LLC", kind: "us-llc", formed: "2026-01-15", types: { "2026": "llc-disregarded" } },
+    { id: "us-llc", name: "Example Studio LLC", kind: "us-llc", formed: "2026-01-15", types: { "2026": "llc-disregarded" } },
   ];
   // 2025: LLC did not exist yet (both via formed date and types starting in 2026) -> zero foreign holdings
   expect(typeOf(entities[1]!, 2025)).toBeUndefined();

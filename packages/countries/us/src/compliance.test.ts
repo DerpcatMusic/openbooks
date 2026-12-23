@@ -107,7 +107,7 @@ describe("Foreign vs U.S. Contractors & IRS IRIS 1099-NEC CSV Export", () => {
     const csv = exportIris1099NecCsv(
       rows,
       {
-        name: "Dolmen Gate Media LLC",
+        name: "Example Studio Media LLC",
         tin: "33-1234567",
         tinType: "ein",
         address: "30 N Gould St Ste R",
@@ -121,7 +121,7 @@ describe("Foreign vs U.S. Contractors & IRS IRIS 1099-NEC CSV Export", () => {
     const lines = csv.trim().split("\n");
     expect(lines).toHaveLength(2); // Header + Alex Mastering ONLY (Yuval foreign excluded, Small US < $2,000 excluded)
     expect(lines[0]).toContain("Box 1 Nonemployee Compensation");
-    expect(lines[1]).toContain("Dolmen Gate Media LLC,EIN,33-1234567");
+    expect(lines[1]).toContain("Example Studio Media LLC,EIN,33-1234567");
     expect(lines[1]).toContain("Alex Mastering,SSN,123-45-6789");
     expect(lines[1]).toContain("3200.00");
     expect(csv).not.toContain("Yuval");
@@ -140,25 +140,25 @@ describe("Wyoming Annual Report Formula (W.S. §17-29-209), Anniversary Deadline
   });
 
   it("computes exact 1st-of-anniversary-month due date and +60-day administrative dissolution warning", () => {
-    // 2026-03-11 formation -> not required in 2026, first due 2027-03-01, delinquent dissolution after +60 days (2027-04-30)
-    const y2026 = wyomingAnnualReportSchedule("2026-03-11", 2026);
+    // 2026-03-12 formation -> not required in 2026, first due 2027-03-01, delinquent dissolution after +60 days (2027-04-30)
+    const y2026 = wyomingAnnualReportSchedule("2026-03-12", 2026);
     expect(y2026.reportRequiredForYear).toBe(false);
     expect(y2026.dueDate).toBe("2027-03-01");
 
-    const y2027 = wyomingAnnualReportSchedule("2026-03-11", 2027, { wyAssetsUsd: 0, asOfDate: "2027-03-15" });
+    const y2027 = wyomingAnnualReportSchedule("2026-03-12", 2027, { wyAssetsUsd: 0, asOfDate: "2027-03-15" });
     expect(y2027.reportRequiredForYear).toBe(true);
     expect(y2027.dueDate).toBe("2027-03-01");
     expect(y2027.delinquentDissolutionDate).toBe("2027-04-30");
     expect(y2027.licenseFeeUsd).toBe(60);
     expect(y2027.status).toBe("delinquent_60d_window");
 
-    const dissolved = wyomingAnnualReportSchedule("2026-03-11", 2027, { asOfDate: "2027-05-02" });
+    const dissolved = wyomingAnnualReportSchedule("2026-03-12", 2027, { asOfDate: "2027-05-02" });
     expect(dissolved.status).toBe("dissolution_risk");
 
     // usDeadlines integration: 2026 formation emits NO 2024/2025 returns or 2026 WY report; emits 2026 Form 5472 + 2027 WY report in 2027
-    expect(usDeadlines(2025, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-11" })).toEqual([]);
-    expect(usDeadlines(2026, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-11" })).toEqual([]);
-    const dl2027 = usDeadlines(2027, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-11", wyomingAssetsUsd: 500_000 });
+    expect(usDeadlines(2025, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-12" })).toEqual([]);
+    expect(usDeadlines(2026, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-12" })).toEqual([]);
+    const dl2027 = usDeadlines(2027, { businessType: "llc-disregarded", state: "WY", formed: "2026-03-12", wyomingAssetsUsd: 500_000 });
     expect(dl2027.map((d) => d.id)).toContain("us.5472.2026");
     const wyDl = dl2027.find((d) => d.id === "us.wy.annual");
     expect(wyDl?.date).toBe("2027-03-01");
@@ -167,7 +167,7 @@ describe("Wyoming Annual Report Formula (W.S. §17-29-209), Anniversary Deadline
 
   it("audits Registered Agent renewal, SMLLC Operating Agreement, and W.S. §17-29-304 commingling veil-piercing", () => {
     const bad = auditWyomingLlcGovernance({
-      formedDate: "2026-03-11",
+      formedDate: "2026-03-12",
       asOfDate: "2027-04-01",
       hasActiveRegisteredAgent: true,
       registeredAgentRenewalDate: "2027-03-11",

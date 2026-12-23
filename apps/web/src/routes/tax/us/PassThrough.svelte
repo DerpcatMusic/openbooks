@@ -29,19 +29,19 @@
     saveCsv(`K-1-${type}-${y}`, [["Owner", "TIN", "Percent", "Box 1 ordinary income", ...(part ? ["Box 4a guaranteed payments", "Box 14A self-employment earnings"] : []), "Distributions"], ...pt.k1.map((k) => [k.name, k.tin ?? "", k.pct, k.box1, ...(part ? [k.box4, k.box14] : []), k.distribution])].map(csvRow).join("\n") + "\n");
 </script>
 
-<div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+<div class="split items-start gap-4">
   <div class="min-w-0 space-y-4">
-    <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-accent/25 bg-accent/6 px-4 py-4 sm:px-5">
-      <span class="grid size-9 shrink-0 place-items-center rounded-full bg-accent/15 text-accent-ink"><Icon name="form" size={18} /></span>
+    <div class="flex flex-wrap items-center gap-3 rounded-panel border border-accent/40 bg-accent/15 px-4 py-4 sm:px-4">
+      <span class="grid size-8 shrink-0 place-items-center rounded-full bg-accent/15 text-accent"><Icon name="form" /></span>
       <div class="min-w-0 flex-1 basis-56">
-        <div class="text-[14px] text-ink">{t(part ? "fus.pt.title1065" : "fus.pt.title1120s", { y })}</div>
-        <div class="text-[13px] text-sub">{t("fus.pt.sub")}</div>
+        <div class="text-m text-ink">{t(part ? "fus.pt.title1065" : "fus.pt.title1120s", { y })}</div>
+        <div class="text-m text-sub">{t("fus.pt.sub")}</div>
       </div>
       <Button size="sm" icon="download" disabled={!pt.k1.length} onclick={exportK1}>{t("fus.pt.csv")}</Button>
     </div>
 
     {#if pt.warnings.length}
-      <ul class="space-y-1 rounded-2xl border border-warn/30 bg-warn/6 px-4 py-3 text-[13px] text-ink sm:px-5">
+      <ul class="space-y-1 rounded-panel border border-warn/40 bg-warn/15 px-4 py-3 text-m text-ink sm:px-4">
         {#each pt.warnings as w (w)}<li>{t(`fus.pt.warn.${w}`, { type: part ? "1065" : "1120-S", pct: pt.pctTotal })}</li>{/each}
       </ul>
     {/if}
@@ -49,8 +49,8 @@
     <Card title={t("fus.pt.lines", { form: part ? "1065" : "1120-S" })} flush>
       <ul class="divide-y divide-line">
         {#each lines as [k, v] (k)}
-          <li class="flex items-baseline gap-3 px-4 py-2.5 sm:px-5">
-            <span class="min-w-0 flex-1 text-[14px] {k === 'ordinary' || k === 'totalIncome' ? 'text-ink' : 'text-sub'}">{t(`fus.pt.l.${k}`)}</span>
+          <li class="flex items-baseline gap-3 px-4 py-2 sm:px-4">
+            <span class="min-w-0 flex-1 text-m {k === 'ordinary' || k === 'totalIncome' ? 'text-ink' : 'text-sub'}">{t(`fus.pt.l.${k}`)}</span>
             <Money value={v} currency={cur} class={k === "ordinary" ? "text-ink" : ""} />
           </li>
         {/each}
@@ -64,7 +64,7 @@
           {:else if c.key === "pct"}<span class="num">{r.pct}</span>
           {:else}<Money value={r[c.key as "box1" | "box4" | "box14" | "distribution"]} currency={cur} />{/if}
         {/snippet}
-        {#snippet empty()}<p class="px-4 py-4 text-[14px] text-sub sm:px-5">{t("fus.pt.noOwners")}</p>{/snippet}
+        {#snippet empty()}<p class="px-4 py-4 text-m text-sub sm:px-4">{t("fus.pt.noOwners")}</p>{/snippet}
       </Table>
     </Card>
 
@@ -103,7 +103,7 @@
         <Input label={t(`taxUS.f.${k}`)} type={ty} {dir} value={p[k] ?? ""} onchange={(e: Event) => setProfile({ [k]: textOf(e) })} />
       {/each}
     </div>
-    <p class="mt-5 text-[12px] leading-relaxed text-faint">{t("fus.disclaimer")}</p>
+    <p class="mt-4 text-s text-sub">{t("fus.disclaimer")}</p>
   </Card>
 </div>
 

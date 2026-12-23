@@ -47,6 +47,8 @@ export const S = $state({
   /** Open transaction drawer (txn id) and the ⌘K bar; rendered by their owners (3.4, 3.10). */
   drawer: null as string | null,
   cmd: false,
+  /** What the ⌘K bar asks the AI as soon as it opens (picked rows from Transactions). */
+  ask: "",
   /** Live updates: "sse" connected, "off" = this server has no /api/events (refresh on focus instead), "" = not started. */
   live: "" as "" | "sse" | "off",
   /** Last change version seen from /api/events. */
@@ -181,7 +183,7 @@ export const chart = () => chartOfAccounts(ledgerList(), banks(), coa());
 /** The code a new ledger account of this type would get. */
 export const suggestedCode = (type: string) => nextCode(ledgerList(), banks(), coa(), type);
 export const ledgerTypes = TYPE_KEYS.filter((k) => k !== "ask");
-export const SERIES = ["var(--color-s1)", "var(--color-s2)", "var(--color-s3)", "var(--color-s4)", "var(--color-s5)", "var(--color-s6)"];
+export const SERIES = ["var(--color-accent)", "var(--color-pink)", "var(--color-good)", "var(--color-warn)", "var(--color-violet)", "var(--color-sub)"];
 
 // ---------- ledger bound to the open books (pure versions: @openbooks/core) ----------
 export const accounts = () => (S.data ? coreAccounts(S.data.txns) : []);

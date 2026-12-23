@@ -22,7 +22,6 @@ export default {
   "filings.none": "אין מועדים בטווח הזה.",
   "filings.unverified": "המועד לא אומת",
   "filings.filedOn": "הוגש ב־{d}",
-  "filings.confirmation": "אישור",
   "filings.daysLate": { one: "באיחור של יום", two: "באיחור של יומיים", other: "באיחור של {n} ימים" },
   "filings.dueToday": "היום",
   "filings.inDays": { one: "מחר", two: "בעוד יומיים", other: "בעוד {n} ימים" },

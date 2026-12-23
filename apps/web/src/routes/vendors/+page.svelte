@@ -85,7 +85,7 @@
 
 <div class="px-4 sm:px-8">
   <div class="flex flex-wrap items-center gap-x-3 gap-y-2 py-4">
-    <span class="min-w-28 flex-1 text-[14px] whitespace-nowrap text-sub"><span class="num">{rows.length}</span></span>
+    <span class="min-w-28 flex-1 text-m whitespace-nowrap text-sub"><span class="num">{rows.length}</span></span>
     <Search bind:value={q} label={t("common.search")} class="w-full sm:w-64" />
   </div>
 </div>
@@ -104,11 +104,11 @@
           {:else if c.key === "terms"}
             <span class="text-sub">{termsLabel(r.v.terms)}</span>
           {:else if c.key === "owed"}
-            <Money value={r.owed} currency={cur} class={r.owed ? "text-ink" : "text-faint"} />
+            <Money value={r.owed} currency={cur} class={r.owed ? "text-ink" : "text-sub"} />
           {:else if c.key === "paid"}
-            <Money value={r.paid} currency={cur} class={r.paid ? "text-ink" : "text-faint"} />
+            <Money value={r.paid} currency={cur} class={r.paid ? "text-ink" : "text-sub"} />
           {:else}
-            <Icon name="chevron-right" size={14} class="text-faint rtl:-scale-x-100" />
+            <Icon name="chevron-right" class="text-sub rtl:-scale-x-100" />
           {/if}
         {/snippet}
       </Table>
@@ -123,24 +123,24 @@
 {#if payees.length}
   <div class="px-4 pt-8 sm:px-8">
     <section class="panel overflow-hidden">
-      <button class="flex w-full items-center gap-3 px-4 py-4 text-start outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset sm:px-5" aria-expanded={showPayees} onclick={() => (showPayees = !showPayees)}>
-        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-accent/12 text-accent-ink"><Icon name="users" size={15} /></span>
+      <button class="flex w-full items-center gap-3 px-4 py-4 text-start hover:bg-fill sm:px-4" aria-expanded={showPayees} onclick={() => (showPayees = !showPayees)}>
+        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-accent/15 text-accent"><Icon name="users" /></span>
         <span class="min-w-0 flex-1">
-          <span class="block text-[14px] text-ink">{t("vendors.payees.title", { n: payees.length })}</span>
-          <span class="block text-[13px] text-sub">{t("vendors.payees.sub")}</span>
+          <span class="block text-m text-ink">{t("vendors.payees.title", { n: payees.length })}</span>
+          <span class="block text-m text-sub">{t("vendors.payees.sub")}</span>
         </span>
-        <Icon name={showPayees ? "chevron-down" : "chevron-right"} size={14} class="shrink-0 text-sub {showPayees ? '' : 'rtl:-scale-x-100'}" />
+        <Icon name={showPayees ? "chevron-down" : "chevron-right"} class="shrink-0 text-sub {showPayees ? '' : 'rtl:-scale-x-100'}" />
       </button>
       {#if showPayees}
         <ul class="divide-y divide-line border-t border-line">
           {#each payees.slice(0, 25) as p (p.key)}
-            <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-2.5 sm:px-5">
-              <span class="min-w-0 flex-1 basis-40 truncate text-[14px] text-ink" dir="auto">{p.key}</span>
+            <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 sm:px-4">
+              <span class="min-w-0 flex-1 basis-40 truncate text-m text-ink" dir="auto">{p.key}</span>
               <Money value={-p.out} currency={cur} class="text-ink" />
               <Button size="sm" onclick={() => addPayee(p)}>{t("vendors.payees.add")}</Button>
             </li>
           {/each}
-          {#if payees.length > 25}<li class="px-4 py-2.5 text-[13px] text-sub sm:px-5">{t("vendors.payees.more", { n: payees.length - 25 })}</li>{/if}
+          {#if payees.length > 25}<li class="px-4 py-2 text-m text-sub sm:px-4">{t("vendors.payees.more", { n: payees.length - 25 })}</li>{/if}
         </ul>
       {/if}
     </section>
@@ -149,17 +149,17 @@
 
 <Drawer bind:open={drawer} title={draft?.name || t("vendors.new")} width={440}>
   {#if draft}
-    <div class="space-y-3 px-4 py-5 sm:px-5">
+    <div class="space-y-3 px-4 py-4 sm:px-4">
       <Input label={t("common.name")} bind:value={draft.name} placeholder={t("bills.vendorPh")} autocomplete="off" />
       <Input label={t("vendors.email")} bind:value={draft.email} type="email" dir="ltr" />
       <Input label={t("vendors.address")} bind:value={draft.address} />
       <div>
-        <div class="mb-1 text-[13px] text-ink-2">{t("vendors.account")}</div>
+        <div class="mb-1 text-m text-ink">{t("vendors.account")}</div>
         <CategorySelect value={draft.account ?? ""} onchange={(c) => (draft!.account = c)} suggestions={EXPENSE} label={t("vendors.account")} />
       </div>
       <div>
-        <div class="mb-1 text-[13px] text-ink-2">{t("vendors.terms")}</div>
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label={t("vendors.terms")}>
+        <div class="mb-1 text-m text-ink">{t("vendors.terms")}</div>
+        <div class="flex flex-wrap gap-2" role="group" aria-label={t("vendors.terms")}>
           {#each [0, 15, 30, 45, 60] as n (n)}
             <Button size="sm" variant={(draft.terms ?? 30) === n ? "secondary" : "ghost"} aria-pressed={(draft.terms ?? 30) === n} onclick={() => (draft!.terms = n)}>{termsLabel(n)}</Button>
           {/each}
@@ -168,8 +168,8 @@
       {#if tax1099}
         <div class="space-y-3 border-t border-line pt-4">
           <div>
-            <div class="text-[14px] text-ink">{t("fus.vendor.title")}</div>
-            <p class="text-[12px] text-sub">{t("fus.vendor.sub")}</p>
+            <div class="text-m text-ink">{t("fus.vendor.title")}</div>
+            <p class="text-s text-sub">{t("fus.vendor.sub")}</p>
           </div>
           <Select
             label={t("fus.vendor.payee")}
@@ -200,7 +200,7 @@
           <Switch label={t("fus.vendor.exempt")} description={t("fus.vendor.exemptSub")} checked={!!draft.exempt} onchange={(v) => (draft!.exempt = v)} />
         </div>
       {/if}
-      {#if hasBills}<p class="text-[12px] text-sub">{t("vendors.hasBills")}</p>{/if}
+      {#if hasBills}<p class="text-s text-sub">{t("vendors.hasBills")}</p>{/if}
     </div>
   {/if}
   {#snippet footer()}

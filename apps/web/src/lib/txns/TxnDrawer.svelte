@@ -100,35 +100,35 @@
 
 <Drawer open={!!x} title={t("app.transaction")} onclose={() => (S.drawer = null)}>
   {#if x}
-    <div class="px-4 py-5 sm:px-5">
-      <div class="text-[13px] text-sub">{x.amount > 0 ? t("common.moneyIn") : t("common.moneyOut")}</div>
-      <div class="display mt-1 text-[32px] leading-10"><TxnMoney {x} both /></div>
-      <div class="ui-align mt-1 text-[15px] text-ink [overflow-wrap:anywhere]" dir="auto">{x.who ? `${x.who} · bit` : x.desc}</div>
+    <div class="px-4 py-4 sm:px-4">
+      <div class="text-m text-sub">{x.amount > 0 ? t("common.moneyIn") : t("common.moneyOut")}</div>
+      <div class="display mt-1 text-xl"><TxnMoney {x} both /></div>
+      <div class="ui-align mt-1 text-m text-ink [overflow-wrap:anywhere]" dir="auto">{x.who ? `${x.who} · bit` : x.desc}</div>
     </div>
 
-    <div class="border-t border-line px-4 py-4 sm:px-5">
-      <div class="text-[13px] text-sub">{t("common.ledgerAccount")}</div>
+    <div class="border-t border-line px-4 py-4 sm:px-4">
+      <div class="text-m text-sub">{t("common.ledgerAccount")}</div>
       {#if journal}
-        <div class="mt-2 text-[15px] text-ink">{catLabel(x.category)} <span class="text-[13px] text-sub">· {t("txn.editInJournal")}</span></div>
+        <div class="mt-2 text-m text-ink">{catLabel(x.category)} <span class="text-m text-sub">· {t("txn.editInJournal")}</span></div>
       {:else if isSplit}
-        <div class="mt-2 text-[15px] text-ink">{catLabel(x.category)} <span class="text-[13px] text-sub">· {t("gaps2.split.line", { i: +x.id.split("~")[1]! + 1 })}</span></div>
+        <div class="mt-2 text-m text-ink">{catLabel(x.category)} <span class="text-m text-sub">· {t("gaps2.split.line", { i: +x.id.split("~")[1]! + 1 })}</span></div>
       {:else if closed(x.date)}
-        <div class="mt-2 flex items-center gap-1.5 text-[15px] text-ink"><Icon name="lock" size={14} class="text-faint" />{catLabel(x.category)} <span class="text-[13px] text-sub">· {t("close.locked", { date: mdy(closeDate() ?? "") })}</span></div>
+        <div class="mt-2 flex items-center gap-2 text-m text-ink"><Icon name="lock" class="text-sub" />{catLabel(x.category)} <span class="text-m text-sub">· {t("close.locked", { date: mdy(closeDate() ?? "") })}</span></div>
       {:else}
         <div class="mt-2"><CategorySelect value={x.category} variant="pill" suggestions={() => suggest([x])} onchange={(c) => classify([x.id], c)} /></div>
       {/if}
     </div>
 
-    <dl class="border-t border-line px-4 py-2 text-[14px] sm:px-5">
+    <dl class="border-t border-line px-4 py-2 text-m sm:px-4">
       {#each rows as [k, v, user] (k)}
         <div class="flex gap-4 py-2">
           <dt class="w-32 shrink-0 text-sub">{k}</dt>
-          <dd class="ui-align min-w-0 flex-1 text-ink-2 [overflow-wrap:anywhere]" dir={user ? "auto" : undefined}>{v}</dd>
+          <dd class="ui-align min-w-0 flex-1 text-ink [overflow-wrap:anywhere]" dir={user ? "auto" : undefined}>{v}</dd>
         </div>
       {/each}
     </dl>
     {#if x.link?.url && /^https?:\/\//i.test(x.link.url)}
-      <div class="border-t border-line px-4 py-3 sm:px-5">
+      <div class="border-t border-line px-4 py-3 sm:px-4">
         <Button size="sm" iconEnd="external" href={x.link.url} target="_blank">
           {x.link.receipts ? t("txn.link.openReceipts", { n: x.link.receipts }) : t("txn.link.open")}
         </Button>
@@ -136,17 +136,17 @@
     {/if}
 
     {#if !journal}
-      <div class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-5">
-        <span class="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] {reviewed ? 'text-good' : 'text-sub'}"><Icon name="check" size={14} />{reviewed ? t("gaps2.reviewed") : t("gaps2.notReviewed")}</span>
+      <div class="flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-4">
+        <span class="flex min-w-0 flex-1 items-center gap-2 text-m {reviewed ? 'text-good' : 'text-sub'}"><Icon name="check" />{reviewed ? t("gaps2.reviewed") : t("gaps2.notReviewed")}</span>
         <Button size="sm" onclick={() => void setReviewed([x.id], !reviewed)}>{reviewed ? t("gaps2.markUnreviewed") : t("gaps2.markReviewed")}</Button>
       </div>
       <SplitEditor {x} currency={x.native?.currency ?? cur} />
     {/if}
 
     {#if !journal && !isSplit}
-      <div class="border-t border-line px-4 py-4 sm:px-5">
-        <label for="{me}-rule" class="text-[13px] text-sub">{t("txn.rule")}</label>
-        <p class="mt-1 text-[13px] text-sub">
+      <div class="border-t border-line px-4 py-4 sm:px-4">
+        <label for="{me}-rule" class="text-m text-sub">{t("txn.rule")}</label>
+        <p class="mt-1 text-m text-sub">
           {t("txn.ruleHelp")} <span class="text-ink">{catLabel(x.category)}</span>.
           {same.length > 1 ? t("txn.sameCount", { n: same.length }) : ""}
         </p>
@@ -156,34 +156,34 @@
             bind:value={rule}
             dir="auto"
             onkeydown={(e) => e.key === "Enter" && saveRule()}
-            class="ui-align h-8 min-w-40 flex-1 rounded-full bg-fill px-3 text-[14px] text-ink outline-none focus:ring-2 focus:ring-accent/50" />
+            class="ui-align h-8 min-w-40 flex-1 rounded-full bg-fill px-3 text-m text-ink" />
           <Button variant="primary" onclick={saveRule} disabled={x.category === "ask" || !rule.trim()}>{t("txns.createRule")}</Button>
         </div>
         {#if rule.trim()}
-          <p class="mt-2 text-[12px] text-sub" aria-live="polite">{x.category === "ask" ? t("txn34.pickFirst") : t("txn34.catches", { n: catches })}</p>
+          <p class="mt-2 text-s text-sub" aria-live="polite">{x.category === "ask" ? t("txn34.pickFirst") : t("txn34.catches", { n: catches })}</p>
         {/if}
       </div>
     {/if}
 
     {#if !journal}
-      <div class="border-t border-line px-4 py-4 sm:px-5">
-        <div class="text-[13px] text-sub">{t("txn.tags")}</div>
+      <div class="border-t border-line px-4 py-4 sm:px-4">
+        <div class="text-m text-sub">{t("txn.tags")}</div>
         {#if tg.tags.length}
-          <div class="mt-2 flex flex-wrap gap-1.5" role="group" aria-label={t("txn.tags")}>
+          <div class="mt-2 flex flex-wrap gap-2" role="group" aria-label={t("txn.tags")}>
             {#each offered as g (g.id)}
               {@const on = mine.includes(g.id)}
               <TagPill name={g.inactive ? `${g.name} ${t("gaps2.tag.inactiveMark")}` : g.name} color={g.color} {on} onclick={() => void saveTags(setTag(tg, [x.id], g.id, !on))} />
             {/each}
           </div>
-          {#if tg.groups.length}<p class="mt-2 text-[12px] text-faint">{t("gaps2.tag.onePerGroup")}</p>{/if}
+          {#if tg.groups.length}<p class="mt-2 text-s text-sub">{t("gaps2.tag.onePerGroup")}</p>{/if}
           {#if viaRules.length}
-            <p class="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-sub">
+            <p class="mt-2 flex flex-wrap items-center gap-2 text-s text-sub">
               {t("txn.tagsRules")}
               {#each viaRules as g (g?.id)}{#if g}<TagChip name={g.name} color={g.color} />{/if}{/each}
             </p>
           {/if}
         {:else}
-          <p class="mt-1 text-[13px] text-faint">{t("txn.tagsNone")}</p>
+          <p class="mt-1 text-m text-sub">{t("txn.tagsNone")}</p>
         {/if}
         <Button variant="ghost" size="sm" class="mt-2" onclick={() => leave("/tags")}>{t("txn.manageTags")}</Button>
       </div>
@@ -191,9 +191,9 @@
 
     {#if !journal}<TxnDeduction {x} onmanage={() => leave("/tags")} />{/if}
 
-    <div class="border-t border-line px-4 py-4 sm:px-5">
+    <div class="border-t border-line px-4 py-4 sm:px-4">
       <div class="flex flex-wrap items-center gap-2">
-        <span class="min-w-0 flex-1 text-[13px] text-sub">{t("txn.attachments")}</span>
+        <span class="min-w-0 flex-1 text-m text-sub">{t("txn.attachments")}</span>
         <Button size="sm" icon="upload" onclick={() => picker?.click()}>{t("txn.attach")}</Button>
       </div>
       <input
@@ -214,11 +214,11 @@
           href={fileUrl(f, `attachments/${baseId(x.id)}`)}
           target="_blank"
           rel="noopener"
-          class="mt-2 flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-[14px] text-ink-2 outline-none hover:bg-hover hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50">
-          <Icon name="file" size={15} /><span class="min-w-0 flex-1 [overflow-wrap:anywhere]" dir="auto">{f}</span><Icon name="external" size={13} class="text-faint" />
+          class="mt-2 flex items-center gap-2 rounded border border-line px-3 py-2 text-m text-ink hover:bg-fill hover:text-ink">
+          <Icon name="file" /><span class="min-w-0 flex-1 [overflow-wrap:anywhere]" dir="auto">{f}</span><Icon name="external" class="text-sub" />
         </a>
       {:else}
-        <p class="mt-1 text-[13px] text-faint">{t("txn34.attachHint")}</p>
+        <p class="mt-1 text-m text-sub">{t("txn34.attachHint")}</p>
       {/each}
     </div>
   {/if}

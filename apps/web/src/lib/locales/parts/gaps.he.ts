@@ -79,5 +79,4 @@ export default {
   "aging.hide": "הסתרת המסמכים",
 
   // home metrics
-  "home.m.title": "מספרים מרכזיים",
 };

@@ -3,87 +3,16 @@
 // Cross-Rail Payout Provenance (/provenance), Money Sauce (/taxximizer & /home), and Zero-CPA Self-Filing (/filings).
 export default {
   // ---- /home Active Compliance Cockpit & Spendable Cash Ring-Fence ----
-  "cockpit.title": "Spendable cash & compliance radar",
-  "cockpit.totalCash": "Total cash",
-  "cockpit.taxReserve": "Tax & statutory reserve",
-  "cockpit.spendableCash": "Spendable after-tax cash",
-  "cockpit.runway": "Unencumbered runway",
-  "cockpit.runwayGross": "Gross cash runway: {m} mo",
-  "cockpit.runwayMonths": "{m} mo",
-  "cockpit.runwayInfinite": "Cash-flow positive",
-  "cockpit.runwayDeficit": "Reserve deficit",
-  "cockpit.burnHint": "Avg outflow {burn}/mo",
-  "cockpit.reservePct": "{pct}% of cash ring-fenced",
-  "cockpit.res.incomeTax": "Income tax",
-  "cockpit.res.btl": "Bituach Leumi",
-  "cockpit.res.pension": "Mandatory pension",
-  "cockpit.res.vat": "Net VAT",
-  "cockpit.res.state": "State fees",
-  "cockpit.res.none": "All tracked tax reserves settled",
-
-  "cockpit.radar.title": "Compliance radar",
-  "cockpit.status.all": "All",
-  "cockpit.status.blocked": "Blocked",
-  "cockpit.status.must_do": "Must do",
 
   // Osek Patur ₪122,833 gauge
-  "cockpit.patur.breachTitle": "Osek Patur ceiling breached ({pct}%)",
-  "cockpit.patur.breachDetail": "Turnover ₪{turnover} exceeds ₪{ceiling} (incl. 0% exports). Register as Osek Murshe immediately.",
-  "cockpit.patur.critTitle": "Osek Patur ceiling critical ({pct}%)",
-  "cockpit.patur.critDetail": "Only ₪{left} left below ₪{ceiling} (0% exports count toward ceiling). Prepare Osek Murshe transition.",
-  "cockpit.patur.warnTitle": "Approaching Osek Patur ceiling ({pct}%)",
-  "cockpit.patur.warnDetail": "₪{left} headroom left below ₪{ceiling} (incl. 0%-VAT export sales).",
-  "cockpit.patur.okTitle": "Osek Patur turnover within ceiling ({pct}%)",
-  "cockpit.patur.okDetail": "₪{left} remaining below the ₪{ceiling} annual threshold.",
 
   // Foreign LLC + Osek Zair conflict
-  "cockpit.cb.zairConflictTitle": "Foreign LLC disqualifies Osek Zair 30% deduction",
-  "cockpit.cb.zairConflictDetail": "Owning a foreign LLC closes Osek Zair (§87ד). Resolve Circular 5/2004 look-through + file Form 150.",
-  "cockpit.cb.unresolvedTitle": "Resolve Circular 5/2004 position ({n} foreign LLC)",
-  "cockpit.cb.unresolvedDetail": "Choose transparent look-through (§204 FTC) vs opaque company treatment and attach Form 150.",
-  "cockpit.cb.form150Title": "Attach Form 150 for {y} foreign LLC holding",
-  "cockpit.cb.form150Detail": "Mandatory annual declaration of foreign entity holdings alongside Form 1301.",
 
   // Bituach Leumi 15% drift & Dec 31 Pension/KH
-  "cockpit.btl.offTitle": "Bituach Leumi advances turned off",
-  "cockpit.btl.offDetail": "Enable monthly advances so 52% (§47A) is deductible inside the tax year.",
-  "cockpit.btl.underTitle": "Bituach Leumi advance drift (+{pct}% above declared)",
-  "cockpit.btl.underDetail":
-    "Actual profit ~₪{actual}/mo vs ₪{declared}/mo declared. Raise advances before Dec 31 to avoid arrears & capture 52% §47A deduction.",
-  "cockpit.btl.overTitle": "Bituach Leumi advances exceed actual profit (−{pct}%)",
-  "cockpit.btl.overDetail": "Actual profit ~₪{actual}/mo vs ₪{declared}/mo declared. Adjust advances to free monthly cash.",
-  "cockpit.btl.okTitle": "Bituach Leumi advances aligned",
-  "cockpit.btl.okDetail": "Within 15% of declared ₪{declared}/mo basis.",
-
-  "cockpit.pension.dueTitle": "Dec 31 mandatory pension deposit ({days}d left)",
-  "cockpit.pension.dueDetail": "₪{pension} mandatory pension still unfunded (plus ₪{kh} Keren Hishtalmut tax-shelter room).",
 
   // US Form 5472 + Pro-Forma 1120 & State standing
-  "cockpit.us5472.doneTitle": "Form 5472 + Pro-Forma 1120 filed ({y})",
-  "cockpit.us5472.doneDetail": "IRS fax {fax} confirmation recorded.",
-  "cockpit.us5472.blockedTitle": "Form 5472 blocked on {n} missing fields ({y})",
-  "cockpit.us5472.blockedDetail": "$25,000 strict-liability penalty (IRC §6038A). Complete EIN, FTIN & Part VII before Apr 15 ({due}) · fax {fax}.",
-  "cockpit.us5472.readyTitle": "Fax Form 5472 + Pro-Forma 1120 for {y}",
-  "cockpit.us5472.readyDetail": "Due {due} ($25,000 penalty under IRC §6038A). Fax packet to IRS Ogden at {fax} and keep confirmation.",
-
-  "cockpit.wy.missingDateTitle": "Set Wyoming LLC formation date",
-  "cockpit.wy.missingDateDetail": "Annual report (${fee} min) is due the 1st day of the formation anniversary month.",
-  "cockpit.wy.overdueTitle": "Wyoming Annual Report past due ({due})",
-  "cockpit.wy.dueTitle": "Wyoming Annual Report due {due}",
-  "cockpit.wy.dueDetail": "${fee} minimum license fee due on the 1st day of formation anniversary month ({due}) at wyobiz.wyo.gov.",
-
-  "cockpit.de.dueTitle": "Delaware LLC Annual Tax due {due}",
-  "cockpit.de.detail": "${fee} flat annual tax due {due}.",
-  "cockpit.state.missingTitle": "Set US state of formation",
-  "cockpit.state.missingDetail": "Required to track Wyoming / Delaware annual report deadlines.",
 
   // Bookkeeping hygiene
-  "cockpit.hygiene.unreviewedTitle": "{n} uncategorized transactions",
-  "cockpit.hygiene.unreviewedDetail": "Assign ledger accounts so P&L and tax reserves stay exact.",
-  "cockpit.hygiene.transfersTitle": "{n} unlinked cross-entity transfers",
-  "cockpit.hygiene.transfersDetail": "Confirm LLC ↔ personal transfers so internal moves never inflate income.",
-  "cockpit.hygiene.receiptsTitle": "{n} business items missing receipts/docs",
-  "cockpit.hygiene.receiptsDetail": "Attach vendor invoices or issue receipts for audit readiness.",
 
   // ---- /reports: Pro-Forma & ROI + Form 1219 Net-Worth Bridge ----
   "reports.tab.proforma": "Pro-Forma & ROI",
@@ -112,11 +41,6 @@ export default {
   "pf.kpi.endCash": "Month-12 spendable cash",
   "pf.kpi.zeroWarn": "Cash depleted in Month {m}",
   "pf.kpi.solvent": "Solvent all 12 months",
-
-  "pf.chart.title": "Projected revenue, total costs & spendable cash",
-  "pf.chart.rev": "Revenue",
-  "pf.chart.out": "COGS + OpEx + Tax",
-  "pf.chart.cash": "Spendable cash",
 
   "pf.col.month": "Month",
   "pf.col.rev": "Revenue",

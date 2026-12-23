@@ -7,6 +7,8 @@ import {
   corpTax,
   DE_5472_FAX,
   defaultEquity5472Treatment,
+  ownerFlows,
+  transactions5472,
   defaultReferenceId,
   form1120,
   form1120ProForma,
@@ -75,7 +77,7 @@ describe("IRS helpers", () => {
     expect(vIsrair.total).toBe(472.45);
     expect(vIsrair.rows[1]!.kind).toBe("Distribution (refund)");
 
-    const stmt = renderPartVStatement({ year: 2026, legalName: "Dolmen Gate Media LLC", transactions: israir });
+    const stmt = renderPartVStatement({ year: 2026, legalName: "Example Studio Media LLC", transactions: israir });
     expect(stmt.markdown).toContain("Distribution (refund)");
     expect(stmt.markdown).toContain("-$219.81");
     expect(stmt.totals.distributions).toBe(472.45);
@@ -101,7 +103,7 @@ describe("IRS helpers", () => {
     expect(combined.contributions).toBe(188.84);
     expect(combined.distributions).toBe(3589.36);
     expect(combined.total).toBe(3778.2);
-    expect(form5472({ year: 2026, legalName: "Dolmen Gate Media LLC", transactions: combined.rows })["Page1[0].Line1f_ReadOrder[0].f1_12[0]"]).toBe("3,778");
+    expect(form5472({ year: 2026, legalName: "Example Studio Media LLC", transactions: combined.rows })["Page1[0].Line1f_ReadOrder[0].f1_12[0]"]).toBe("3,778");
   });
 
   it("Part IV vs Part V: owner service payment lands on Part IV line 29 (not Part V), while contribution stays in Part V", () => {
@@ -115,21 +117,21 @@ describe("IRS helpers", () => {
     expect(p4.totalPaid).toBe(1200);
     expect(p5.contributions).toBe(500);
     expect(p5.total).toBe(500);
-    const f = form5472({ year: 2026, legalName: "Dolmen Gate LLC", transactions: txns, partVII: ALL_NO });
+    const f = form5472({ year: 2026, legalName: "Example Studio LLC", transactions: txns, partVII: ALL_NO });
     expect(f["Page2[0].f2_32[0]"]).toBe("1,200"); // Part IV line 29
     expect(f["Page2[0].f2_40[0]"]).toBe("1,200"); // Part IV line 36 total paid
     expect(f["Page2[0].PartV[0].c2_6[0]"]).toBe("X"); // Part V checked because of the $500 contribution
     expect(f["Page1[0].Line1f_ReadOrder[0].f1_12[0]"]).toBe("1,700"); // 1f = 1,200 + 500
     // Only Part IV transactions -> Part V checkbox stays OFF
-    const onlyServices = form5472({ year: 2026, legalName: "Dolmen Gate LLC", transactions: [txns[1]!], partVII: ALL_NO });
+    const onlyServices = form5472({ year: 2026, legalName: "Example Studio LLC", transactions: [txns[1]!], partVII: ALL_NO });
     expect(onlyServices["Page2[0].f2_32[0]"]).toBe("1,200");
     expect(onlyServices["Page2[0].PartV[0].c2_6[0]"]).toBeUndefined();
     expect(onlyServices["Page1[0].Line1f_ReadOrder[0].f1_12[0]"]).toBe("1,200");
   });
 
   it("Reference ID numbers (4b(2) f1_22 & 8b(2) f2_3), U.S. TINs (4b(1) f1_21 & 8b(1) f2_2), deterministic generator, and strict validation", () => {
-    const gen1 = defaultReferenceId("Dolmen Gate Media LLC", "Daniel Elmaliah", 1);
-    const gen2 = defaultReferenceId("Dolmen Gate Media LLC", "Daniel Elmaliah", 1);
+    const gen1 = defaultReferenceId("Example Studio Media LLC", "Dana Levi", 1);
+    const gen2 = defaultReferenceId("Example Studio Media LLC", "Dana Levi", 1);
     expect(gen1).toBe(gen2);
     expect(REFERENCE_ID_RE.test(gen1)).toBe(true);
     expect(isValidReferenceId(gen1)).toBe(true);
@@ -137,16 +139,16 @@ describe("IRS helpers", () => {
     expect(isValidReferenceId("A".repeat(51))).toBe(false); // > 50 chars forbidden
 
     // Hebrew party names produce deterministic non-colliding ASCII alphanumeric Reference IDs
-    const hebA = defaultReferenceId("Dolmen LLC", "דנה לוי", 1);
-    const hebB = defaultReferenceId("Dolmen LLC", "יוסי כהן", 1);
+    const hebA = defaultReferenceId("Example LLC", "דנה לוי", 1);
+    const hebB = defaultReferenceId("Example LLC", "יוסי כהן", 1);
     expect(REFERENCE_ID_RE.test(hebA)).toBe(true);
     expect(hebA).not.toBe(hebB);
 
     // Explicit ownerReferenceId + rp.referenceId + usTin map to exact PDF fields
     const mapped = form5472({
       year: 2026,
-      legalName: "Dolmen Gate Media LLC",
-      owner: "Daniel Elmaliah",
+      legalName: "Example Studio Media LLC",
+      owner: "Dana Levi",
       ownerTin: "123456782",
       ownerReferenceId: gen1,
       partIII: {
@@ -170,8 +172,8 @@ describe("IRS helpers", () => {
     // autoReferenceId populates 4b(2) and 8b(2) automatically when no U.S. TIN is present
     const auto = form5472({
       year: 2026,
-      legalName: "Dolmen Gate Media LLC",
-      owner: "Daniel Elmaliah",
+      legalName: "Example Studio Media LLC",
+      owner: "Dana Levi",
       ownerTin: "123456782",
       autoReferenceId: true,
     });
@@ -181,16 +183,16 @@ describe("IRS helpers", () => {
     // validate5472 accepts Reference ID even if ownerTin is absent, and rejects hyphenated Reference IDs
     const baseValid: IrsInput = {
       year: 2026,
-      legalName: "Dolmen Gate Media LLC",
+      legalName: "Example Studio Media LLC",
       ein: "12-3456789",
       state: "WY",
-      formed: "2026-03-11",
+      formed: "2026-03-12",
       address: "30 N Gould St Ste R",
       cityStateZip: "Sheridan, WY 82801",
       naics: "512230",
       business: "Audio software & music",
       businessCountries: "Israel, United States",
-      owner: "Daniel Elmaliah",
+      owner: "Dana Levi",
       ownerAddress: "10 Herzl St, Rishon LeZion",
       ownerCountry: "Israel",
       partVII: ALL_NO,
@@ -204,15 +206,15 @@ describe("IRS helpers", () => {
   it("Part V statement & Part VI nonmonetary / IP licensing statement + c2_7 checkbox", () => {
     const d: IrsInput = {
       year: 2026,
-      legalName: "Dolmen Gate Media LLC",
+      legalName: "Example Studio Media LLC",
       ein: "33-1234567",
-      formed: "2026-03-11",
-      owner: "Daniel Elmaliah",
+      formed: "2026-03-12",
+      owner: "Dana Levi",
       ownerTin: "123456782",
-      ownerReferenceId: "REFDOLMENGATEDANIEL01",
+      ownerReferenceId: "REFEXAMPLESTUDIODANA01",
       transactions: [
         {
-          date: "2026-03-11",
+          date: "2026-03-12",
           desc: "Wyoming SOS & RA formation fee paid personally",
           amount: 199,
           treatment: "formation",
@@ -228,7 +230,7 @@ describe("IRS helpers", () => {
         scope: "MORF / KONTRA / KURV audio plugins and music master/publishing catalog",
         territory: "Worldwide",
         royaltyRatePct: 0,
-        effectiveDate: "2026-03-11",
+        effectiveDate: "2026-03-12",
       },
       partVII: ALL_NO,
     };
@@ -248,7 +250,7 @@ describe("IRS helpers", () => {
       total: 2299,
     });
     expect(s5.markdown).toContain("Bank of Israel");
-    expect(s5.markdown).toContain("REFDOLMENGATEDANIEL01");
+    expect(s5.markdown).toContain("REFEXAMPLESTUDIODANA01");
 
     const p6 = partVI(d);
     expect(p6.active).toBe(true);
@@ -270,11 +272,11 @@ describe("IRS helpers", () => {
 
     const ext = buildForm7004Extension({
       year: 2026,
-      legalName: "Dolmen Gate Media LLC",
+      legalName: "Example Studio Media LLC",
       ein: "33-1234567",
       address: "30 N Gould St Ste R",
       cityStateZip: "Sheridan, WY 82801",
-      formed: "2026-03-11",
+      formed: "2026-03-12",
     });
     expect(ext.formCode).toBe("12");
     expect(ext.headerAnnotation).toBe(PRO_FORMA_STAMP);
@@ -289,7 +291,7 @@ describe("IRS helpers", () => {
   it("multiple related parties produce separate Form 5472s with accurate line 1g count and line 1h combined total", () => {
     const forms = form5472Set({
       year: 2026,
-      legalName: "Dolmen Gate LLC",
+      legalName: "Example Studio LLC",
       owner: "Alex Cohen",
       ownerCountry: "Israel",
       partVII: ALL_NO,
@@ -327,7 +329,7 @@ describe("IRS helpers", () => {
   it("validate5472 catches Hebrew-only owner name, missing fields, and unanswered Part VII questions", () => {
     const issues = validate5472({
       year: 2026,
-      legalName: "Dolmen Gate LLC",
+      legalName: "Example Studio LLC",
       ein: "12-3456789",
       state: "DE",
       formed: "2026-01-15",
@@ -347,7 +349,7 @@ describe("IRS helpers", () => {
     // Supplying English legal spelling + explicit Part VII answers clears all issues
     const ok = validate5472({
       year: 2026,
-      legalName: "Dolmen Gate LLC",
+      legalName: "Example Studio LLC",
       ein: "12-3456789",
       state: "DE",
       formed: "2026-01-15",
@@ -444,5 +446,33 @@ describe("IRS helpers", () => {
       ["1042 / 1042-S", "2026-03-15"],
       ["State annual report", undefined],
     ]);
+  });
+});
+
+describe("transactions5472", () => {
+  const row = (id: string, amount: number, category = "equity:owner") => ({ id, date: "2026-05-01", desc: id, amount, category });
+  it("keeps the user's treatment, marks non-owner rows as related and adds only this year's off-bank events", () => {
+    const got = transactions5472(
+      [row("a", 100), row("b", -40), row("c", -30, "expense:software")],
+      {
+        treatments: { b: "reimbursement" },
+        events: {
+          "2026": [
+            { id: "e1", date: "2026-01-02", desc: "fee", amount: 500, treatment: "formation" },
+            { id: "e2", date: "2025-01-02", desc: "misfiled", amount: 9 },
+          ],
+          "2025": [{ id: "e3", date: "2025-03-02", desc: "last year", amount: 7 }],
+        },
+      },
+      2026,
+    );
+    expect(got.map((t) => [t.id, t.treatment, !!t.related])).toEqual([
+      ["a", undefined, false],
+      ["b", "reimbursement", false],
+      ["c", undefined, true],
+      ["e1", "formation", false],
+    ]);
+    // the setup cost the owner paid counts as money put in; the row they called a reimbursement as money taken out
+    expect(ownerFlows({ transactions: got })).toEqual({ paidIn: 600, tookOut: 70 });
   });
 });

@@ -4,7 +4,6 @@
   // Pass `children` to render the active panel: it receives the active key and is wired with role=tabpanel/aria-labelledby.
   import type { Snippet } from "svelte";
   import { nextIndex } from "./keys.ts";
-  import { ring } from "./styles.ts";
   import type { TabItem } from "./types.ts";
 
   let {
@@ -31,7 +30,7 @@
 </script>
 
 <div data-ui="tabs" class={["overflow-x-auto overflow-y-hidden border-b border-line [scrollbar-width:none]", cls]}>
-  <div bind:this={list} role="tablist" aria-label={label} tabindex="-1" onkeydown={key} class="flex w-max min-w-full gap-6 px-0.5">
+  <div bind:this={list} role="tablist" aria-label={label} tabindex="-1" onkeydown={key} class="flex w-max min-w-full gap-6 px-1">
     {#each items as it (it.key)}
       {@const on = value === it.key}
       <button
@@ -43,16 +42,15 @@
         tabindex={on ? 0 : -1}
         onclick={() => pick(it.key)}
         class={[
-          "relative -mb-px flex h-10 shrink-0 items-center gap-1.5 border-b-2 text-[14px] whitespace-nowrap transition-colors",
-          ring,
-          on ? "border-ink font-medium text-ink" : "border-transparent text-sub hover:text-ink",
+          "relative -mb-px flex h-10 shrink-0 items-center gap-2 border-b-2 text-m whitespace-nowrap transition-colors",
+          on ? "border-ink font-bold text-ink" : "border-transparent text-sub hover:text-ink",
         ]}>
         {it.label}
-        {#if it.count}<span class="num rounded-full bg-fill px-1.5 text-[11px] leading-[18px] text-ink-2">{it.count}</span>{/if}
+        {#if it.count}<span class="num rounded-full bg-fill px-2 text-s text-ink">{it.count}</span>{/if}
       </button>
     {/each}
   </div>
 </div>
 {#if children && value !== undefined}
-  <div role="tabpanel" id="{id}-p" aria-labelledby="{id}-t-{value}" tabindex="0" class="outline-none">{@render children(value)}</div>
+  <div role="tabpanel" id="{id}-p" aria-labelledby="{id}-t-{value}" tabindex="0" class="">{@render children(value)}</div>
 {/if}

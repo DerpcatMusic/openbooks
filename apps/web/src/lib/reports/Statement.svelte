@@ -32,7 +32,7 @@
     userLabels?: boolean;
     onopen?: (l: Line) => void;
   } = $props();
-  const pad = "px-3 first:ps-4 last:pe-4 sm:first:ps-5 sm:last:pe-5";
+  const pad = "px-3 first:ps-4 last:pe-4 sm:first:ps-4 sm:last:pe-4";
   const edge = (i: number) => (pin && i === cols.length - 1 ? "sticky end-0 z-[1] border-s" : "");
   const pct = (l: Line) => rel(l.v[0] ?? 0, l.v[1] ?? 0);
   const open = (l: Line) => (onopen && l.kind === "line" && l.key ? () => onopen(l) : undefined);
@@ -56,13 +56,13 @@
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrollable region must be keyboard-focusable to scroll) -->
 <div data-ui="table" class="st max-w-full overflow-x-auto overscroll-x-contain" role="region" aria-label={caption} tabindex="0">
-  <table class="w-full border-separate border-spacing-0 text-[14px]">
+  <table class="w-full border-separate border-spacing-0 text-m">
     <caption class="sr-only">{caption}</caption>
     <thead>
       <tr>
-        <th scope="col" class="sticky start-0 z-[2] h-9 border-b border-line bg-panel text-start text-[13px] font-normal whitespace-nowrap text-sub {pad}">{first}</th>
-        {#each cols as c, i (i)}<th scope="col" class="h-9 border-b border-line text-end text-[13px] font-normal whitespace-nowrap text-sub {pad} {edge(i)}">{c}</th>{/each}
-        {#if change}<th scope="col" class="h-9 border-b border-line text-end text-[13px] font-normal whitespace-nowrap text-sub {pad}">{t("reports.change")}</th>{/if}
+        <th scope="col" class="sticky start-0 z-[2] h-8 border-b border-line bg-panel text-start text-m font-normal whitespace-nowrap text-sub {pad}">{first}</th>
+        {#each cols as c, i (i)}<th scope="col" class="h-8 border-b border-line text-end text-m font-normal whitespace-nowrap text-sub {pad} {edge(i)}">{c}</th>{/each}
+        {#if change}<th scope="col" class="h-8 border-b border-line text-end text-m font-normal whitespace-nowrap text-sub {pad}">{t("reports.change")}</th>{/if}
       </tr>
     </thead>
     <tbody>
@@ -70,22 +70,22 @@
         {@const click = open(l)}
         {#if l.kind === "head"}
           <tr class="head">
-            <th scope="colgroup" class="sticky start-0 z-[1] h-9 border-b border-line text-start font-medium text-ink {pad}">
+            <th scope="colgroup" class="sticky start-0 z-[1] h-8 border-b border-line text-start font-bold text-ink {pad}">
               <button
                 type="button"
                 aria-expanded={!shut[l.label]}
                 onclick={() => (shut[l.label] = !shut[l.label])}
-                class="-mx-1.5 inline-flex items-center gap-2 rounded-md px-1.5 py-1 text-start outline-none focus-visible:ring-2 focus-visible:ring-accent/50">
-                <Icon name="chevron-right" size={13} class="transition-transform {shut[l.label] ? '' : 'rotate-90 rtl:-rotate-90'}" />{l.label}
+                class="-mx-2 inline-flex items-center gap-2 rounded px-2 py-1 text-start">
+                <Icon name="chevron-right" class="transition-transform {shut[l.label] ? '' : 'rotate-90 rtl:-rotate-90'}" />{l.label}
               </button>
             </th>
-            <td colspan={cols.length + (change ? 1 : 0)} class="h-9 border-b border-line {pad}"></td>
+            <td colspan={cols.length + (change ? 1 : 0)} class="h-8 border-b border-line {pad}"></td>
           </tr>
         {:else}
           <tr
             class={[
               l.kind,
-              click && "cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60",
+              click && "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60",
               l.kind === "line" && shut[under[r]!] && "hidden print:table-row",
             ]}
             tabindex={click ? 0 : undefined}
@@ -94,23 +94,23 @@
             <th
               scope="row"
               class={[
-                "sticky start-0 z-[1] h-11 max-w-[min(20rem,50vw)] min-w-40 border-b border-line py-2 text-start font-normal [overflow-wrap:break-word] sm:min-w-56",
+                "sticky start-0 z-[1] h-10 max-w-[min(20rem,50vw)] min-w-40 border-b border-line py-2 text-start font-normal [overflow-wrap:break-word] sm:min-w-56",
                 pad,
-                l.kind === "line" ? "ps-8! sm:ps-10! text-ink-2" : "font-medium text-ink",
+                l.kind === "line" ? "ps-8! sm:ps-10! text-ink" : "font-bold text-ink",
                 l.warn && "text-warn!",
               ]}>
               {#if userLabels && l.kind === "line" && !l.key?.startsWith("type:")}<bdi>{l.label}</bdi>{:else}{l.label}{/if}
             </th>
             {#each l.v as v, i (i)}
-              <td class="h-11 border-b border-line text-end whitespace-nowrap {pad} {edge(i)}">
-                {#if l.kind !== "total" && Math.abs(v) < 0.005}<span class="text-faint">—</span>
-                {:else}<Money value={v} {currency} class={[l.kind === "line" ? (l.warn ? "text-warn" : "text-ink-2") : "font-medium text-ink", l.kind === "total" && v < -0.005 && "text-bad!"].filter(Boolean).join(" ")} />{/if}
+              <td class="h-10 border-b border-line text-end whitespace-nowrap {pad} {edge(i)}">
+                {#if l.kind !== "total" && Math.abs(v) < 0.005}<span class="text-sub">—</span>
+                {:else}<Money value={v} {currency} class={[l.kind === "line" ? (l.warn ? "text-warn" : "text-ink") : "font-bold text-ink", l.kind === "total" && v < -0.005 && "text-bad!"].filter(Boolean).join(" ")} />{/if}
               </td>
             {/each}
             {#if change}
               {@const c = pct(l)}
-              <td class="num h-11 border-b border-line text-end whitespace-nowrap text-sub {pad}" dir="ltr">
-                {#if c === null || !isFinite(c)}<span class="text-faint">—</span>{:else}{c > 0 ? "+" : c < 0 ? "−" : ""}{Math.abs(c * 100).toFixed(1)}%{/if}
+              <td class="num h-10 border-b border-line text-end whitespace-nowrap text-sub {pad}" dir="ltr">
+                {#if c === null || !isFinite(c)}<span class="text-sub">—</span>{:else}{c > 0 ? "+" : c < 0 ? "−" : ""}{Math.abs(c * 100).toFixed(1)}%{/if}
               </td>
             {/if}
           </tr>
@@ -123,15 +123,15 @@
 <style>
   /* Sticky label cells need an opaque background; rows tint on hover through it. */
   .st :global(:is(th, td)) {
-    background: var(--panel);
+    background: var(--color-panel);
   }
   .st :global(tr.head > :is(th, td)) {
-    background: var(--side);
+    background: var(--color-bg);
   }
   .st :global(tbody tr:not(.head):hover > :is(th, td)) {
-    background: linear-gradient(var(--hover), var(--hover)), var(--panel);
+    background: linear-gradient(var(--color-fill), var(--color-fill)), var(--color-panel);
   }
   .st :global(tr.total > :is(th, td)) {
-    border-top: 1px solid var(--line-strong);
+    border-top: 1px solid var(--color-line);
   }
 </style>

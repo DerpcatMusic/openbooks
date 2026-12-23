@@ -3,7 +3,6 @@ export default {
   "taxUS.sub": "Foreign-owned single-member LLC · what the IRS needs this year",
   "taxUS.year": "Tax year",
   "taxUS.cc.sub": "LLC taxed as a C-corp · what the IRS needs this year",
-  "taxUS.cc.autoText": "Official Form 1120 + 5472 from irs.gov, filled from these books and the details on the right.",
   "taxUS.cc.income": "Corporate income tax (Form 1120)",
   "taxUS.cc.incomeText": "Taxable income {taxable} × {rate}% = {tax} federal tax. Page 1 is filled from the P&L; Schedules J, K and L are for your preparer.",
   "taxUS.cc.5472": "Form 5472, attached to the 1120",

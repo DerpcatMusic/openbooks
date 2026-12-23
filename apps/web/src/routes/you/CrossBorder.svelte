@@ -69,14 +69,14 @@
 
 <Card title={t("you.cb.title")} description={home ? t("you.cb.sub", { y, country: name(person.residence) }) : undefined}>
   {#if failed}
-    <p class="text-[13px] text-bad">{failed}</p>
+    <p class="text-m text-bad">{failed}</p>
   {:else if !biz}
-    <p class="mb-3 text-[13px] text-sub">{t("you.cb.loading")}</p>
+    <p class="mb-3 text-m text-sub">{t("you.cb.loading")}</p>
     <Skeleton class="h-24" />
   {:else if !abroad.length}
-    <p class="text-[14px] text-sub">{t("you.cb.none", { country: name(person.residence) })}</p>
+    <p class="text-m text-sub">{t("you.cb.none", { country: name(person.residence) })}</p>
   {:else if !home?.crossBorder}
-    <p class="text-[14px] text-sub">{t("you.cb.noHook", { country: name(person.residence) })}</p>
+    <p class="text-m text-sub">{t("you.cb.noHook", { country: name(person.residence) })}</p>
   {:else}
     <ul class="divide-y divide-line">
       {#each abroad as b (b.entity.id)}
@@ -85,14 +85,14 @@
             <div class="min-w-0 flex-1 basis-56">
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span aria-hidden="true">{b.pack.manifest.flag}</span>
-                <span class="text-[14px] font-medium text-ink" dir="auto">{b.entity.short || b.entity.name}</span>
+                <span class="text-m font-bold text-ink" dir="auto">{b.entity.short || b.entity.name}</span>
                 <Badge size="sm">{t(`biz.${b.year.type}`)}</Badge>
                 {#if b.year.ilTreatment === "unresolved"}
                   <Badge size="sm" tone="warn">{t("legal.1301.incomplete")}</Badge>
                 {/if}
               </div>
-              <div class="mt-0.5 text-[12px] text-sub">{t(`you.cb.treatment.${b.year.treatment}`)}</div>
-              <div class="mt-1 text-[13px] text-ink-2">
+              <div class="mt-0 text-s text-sub">{t(`you.cb.treatment.${b.year.treatment}`)}</div>
+              <div class="mt-1 text-m text-ink">
                 {t("you.cb.profit", { y })}: <Money value={b.year.revenue - b.year.expenses} currency={b.year.currency} cents={false} />
               </div>
             </div>
@@ -123,46 +123,46 @@
               onchange={(e) => setStr(taxDateKey(b.entity.id, y), e.currentTarget.value)} />
           </div>
           {#if person.residence === "il"}
-            <p class="text-[12px] text-faint">{t("legal.ilTreatmentHint")}</p>
+            <p class="text-s text-sub">{t("legal.ilTreatmentHint")}</p>
           {/if}
         </li>
       {/each}
     </ul>
     {#if cb && "unresolved" in cb && cb.unresolved?.length}
-      <p class="mt-4 rounded-xl border border-warn/30 bg-warn/8 px-3.5 py-2.5 text-[13px] text-ink" role="status">
+      <p class="mt-4 rounded-panel border border-warn/40 bg-warn/15 px-4 py-2 text-m text-ink" role="status">
         {t("legal.unresolvedBanner", { n: cb.unresolved.length })}
       </p>
     {/if}
     {#if cb && "missingFx" in cb && cb.missingFx.length}
-      <p class="mt-4 text-[13px] text-warn" role="status">
+      <p class="mt-4 text-m text-warn" role="status">
         {t("legal.fxMissingDates", { cur: [...new Set(cb.missingFx.map((m) => m.currency))].join(", "), n: cb.missingFx.length })}
       </p>
     {/if}
     {#if cb && "error" in cb}
-      <p class="mt-4 text-[13px] text-bad" dir="ltr">{cb.error}</p>
+      <p class="mt-4 text-m text-bad" dir="ltr">{cb.error}</p>
     {:else if cb}
       <div class="mt-4 grid divide-y divide-line border-t border-line pt-3 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-        <div class="pb-3 sm:pe-5 sm:pb-0">
-          <div class="text-[13px] text-sub">{t("you.cb.attributed", { country: name(person.residence) })}</div>
-          <div class="display mt-0.5 text-[22px] text-ink"><Money value={cb.attributedIncome} currency={home.manifest.currency} cents={false} /></div>
-          <p class="mt-1 text-[12px] text-sub">{t("you.cb.attributedHint")}</p>
+        <div class="pb-3 sm:pe-4 sm:pb-0">
+          <div class="text-m text-sub">{t("you.cb.attributed", { country: name(person.residence) })}</div>
+          <div class="display mt-0 text-l text-ink"><Money value={cb.attributedIncome} currency={home.manifest.currency} cents={false} /></div>
+          <p class="mt-1 text-s text-sub">{t("you.cb.attributedHint")}</p>
         </div>
-        <div class="pt-3 sm:ps-5 sm:pt-0">
-          <div class="text-[13px] text-sub">{t("you.cb.credit")}</div>
-          <div class="display mt-0.5 text-[22px] text-ink"><Money value={cb.foreignTaxCredit} currency={home.manifest.currency} cents={false} /></div>
-          <p class="mt-1 text-[12px] text-sub">{t("you.cb.creditHint", { country: name(person.residence) })}</p>
+        <div class="pt-3 sm:ps-4 sm:pt-0">
+          <div class="text-m text-sub">{t("you.cb.credit")}</div>
+          <div class="display mt-0 text-l text-ink"><Money value={cb.foreignTaxCredit} currency={home.manifest.currency} cents={false} /></div>
+          <p class="mt-1 text-s text-sub">{t("you.cb.creditHint", { country: name(person.residence) })}</p>
         </div>
       </div>
       {#if cb.blocked.length}
         <details class="mt-4 border-t border-line pt-3">
-          <summary class="cursor-pointer list-none text-[13px] font-medium text-sub transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+          <summary class="cursor-pointer list-none text-m font-bold text-sub transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
             {t("you.cb.rulesToggle")} ({cb.blocked.length})
           </summary>
-          <ul class="mt-2 space-y-1.5">
+          <ul class="mt-2 space-y-1">
             {#each cb.blocked as x (x.key)}
-              <li class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-ink-2">
+              <li class="flex flex-wrap items-center gap-x-2 gap-y-1 text-m text-ink">
                 <span>{has(`you.cb.blocked.${x.key}`) ? t(`you.cb.blocked.${x.key}`) : x.key}</span>
-                {#if x.url}<a class="text-[12px] text-accent-ink hover:underline" href={x.url} target="_blank" rel="noreferrer" dir="auto">{x.law}</a>{:else}<span class="text-[12px] text-faint" dir="auto">{x.law}</span>{/if}
+                {#if x.url}<a class="text-s text-accent hover:underline" href={x.url} target="_blank" rel="noreferrer" dir="auto">{x.law}</a>{:else}<span class="text-s text-sub" dir="auto">{x.law}</span>{/if}
               </li>
             {/each}
           </ul>
@@ -171,17 +171,17 @@
     {/if}
 
     {#if lines.length}
-      <div class="mt-5">
-        <h3 class="text-[13px] text-sub">{t("you.cb.file")}</h3>
+      <div class="mt-4">
+        <h3 class="text-m text-sub">{t("you.cb.file")}</h3>
         {#each byCountry as [c, ls] (c)}
-          <div class="mt-2 text-[13px] text-ink">{t("you.cb.fileIn", { flag: flag(c), country: name(c) })}</div>
+          <div class="mt-2 text-m text-ink">{t("you.cb.fileIn", { flag: flag(c), country: name(c) })}</div>
           <ul class="mt-1 divide-y divide-line">
             {#each ls ?? [] as l, n (n)}
-              <li class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2">
-                <span class="shrink-0 text-[14px] whitespace-nowrap text-ink" dir="auto">{formName(l.o)}</span>
-                <span class="min-w-0 flex-1 basis-56 text-[13px] text-ink-2" dir="auto">{why(l.o, l.b)}</span>
+              <li class="flex flex-wrap items-baseline gap-x-3 gap-y-0 py-2">
+                <span class="shrink-0 text-m whitespace-nowrap text-ink" dir="auto">{formName(l.o)}</span>
+                <span class="min-w-0 flex-1 basis-56 text-m text-ink" dir="auto">{why(l.o, l.b)}</span>
                 {#if l.o.due}
-                  <span class="text-[12px] whitespace-nowrap text-sub">
+                  <span class="text-s whitespace-nowrap text-sub">
                     {t("you.cb.due", { date: mdy(l.o.due) })}{#if l.o.extendedDue} · {t("you.cb.extended", { date: mdy(l.o.extendedDue) })}{/if}
                   </span>
                 {/if}
@@ -192,7 +192,7 @@
       </div>
     {/if}
     {#if cb && "blocked" in cb && cb.blocked.length}
-      <p class="mt-4 text-[12px] text-faint">{t("legal.confirmAccountant")}</p>
+      <p class="mt-4 text-s text-sub">{t("legal.confirmAccountant")}</p>
     {/if}
   {/if}
 </Card>

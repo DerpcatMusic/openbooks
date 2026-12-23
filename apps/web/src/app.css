@@ -1,32 +1,56 @@
 @import "tailwindcss";
+@import "./spectrum.gen.css";
 
-/* OpenBooks — Adobe Spectrum 2 × Mercury minimal tokens using light-dark(). */
+/* The whole visual language. Values come from Adobe Spectrum 2 (spectrum.gen.css); Tailwind's own palette, type, corners, weights and
+   shadows are off, so a class outside this list does nothing. ui.test.ts refuses hard-coded sizes and colours in the screens.
+   Colour is meaning: good = business money in, accent = personal money in, warn = business costs, pink = personal spending. */
+@theme {
+  --color-*: initial;
+  --color-bg: var(--s2-background-layer-1-color);
+  --color-panel: var(--s2-background-layer-2-color);
+  --color-fill: var(--s2-gray-100);
+  --color-line: var(--s2-gray-300);
+  --color-ink: var(--s2-neutral-content-color-default);
+  --color-sub: var(--s2-neutral-subdued-content-color-default);
+  --color-accent: var(--s2-blue-900);
+  --color-good: var(--s2-green-900);
+  --color-warn: var(--s2-orange-900);
+  --color-bad: var(--s2-red-900);
+  --color-pink: var(--s2-pink-900);
+  --color-violet: var(--s2-purple-900);
+  --color-paper: var(--s2-white);
+
+  --text-*: initial;
+  --text-s: var(--s2-font-size-75);
+  --text-s--line-height: var(--s2-line-height-200);
+  --text-m: var(--s2-font-size-100);
+  --text-m--line-height: var(--s2-line-height-200);
+  --text-l: var(--s2-font-size-300);
+  --text-l--line-height: var(--s2-line-height-100);
+  --text-xl: var(--s2-font-size-700);
+  --text-xl--line-height: var(--s2-line-height-100);
+  --font-weight-*: initial;
+  --font-weight-normal: 400;
+  --font-weight-bold: 600;
+  --font-sans: var(--app-font), "Noto Sans Hebrew", ui-sans-serif, system-ui, sans-serif;
+
+  --radius-*: initial;
+  --radius: var(--s2-corner-radius-medium-default);
+  --radius-panel: var(--s2-corner-radius-extra-large-default);
+  --shadow-*: initial;
+  --shadow-pop: 0 var(--s2-drop-shadow-elevated-y) var(--s2-drop-shadow-elevated-blur) var(--s2-drop-shadow-elevated-color);
+
+  --spacing: var(--s2-spacing-75);
+  --container-*: initial;
+  --container-rail: 18rem;
+  --container-text: 34rem;
+  --container-wide: 46rem;
+  --container-page: 66rem;
+}
+
 :root {
   color-scheme: light dark;
   --app-font: "Geist";
-  --bg: light-dark(#f6f7f9, #0c0d10);
-  --side: light-dark(#eff1f5, #12141a);
-  --panel: light-dark(#ffffff, #171921);
-  --line: light-dark(rgb(15 23 42 / 0.08), rgb(255 255 255 / 0.085));
-  --line-strong: light-dark(rgb(15 23 42 / 0.15), rgb(255 255 255 / 0.16));
-  --hover: light-dark(rgb(15 23 42 / 0.035), rgb(255 255 255 / 0.045));
-  --fill: light-dark(rgb(15 23 42 / 0.06), rgb(255 255 255 / 0.08));
-  --ink: light-dark(#111827, #f3f4f6);
-  --ink-2: light-dark(#334155, #d1d5db);
-  --sub: light-dark(#64748b, #9ca3af);
-  --faint: light-dark(#6e7681, #848d9a); /* >= 4.5:1 on --bg and --panel */
-  --accent: light-dark(#1473e6, #5b9bff);
-  --accent-ink: light-dark(#0d5ec4, #84b6ff);
-  --good: light-dark(#0e7c58, #3ec48c);
-  --warn: light-dark(#9a5b00, #ebb047);
-  --bad: light-dark(#c9252d, #f16e6e);
-  --s1: light-dark(#1473e6, #6ca4fa);
-  --s2: light-dark(#cb3b7a, #e879a5);
-  --s3: light-dark(#0e7c58, #4fc39a);
-  --s4: light-dark(#b87500, #e6b24c);
-  --s5: light-dark(#6d47d9, #a58cff);
-  --s6: #8b8d98;
-  --shadow: 0 12px 32px light-dark(rgb(15 23 42 / 0.09), rgb(0 0 0 / 0.55)), 0 2px 6px light-dark(rgb(15 23 42 / 0.04), rgb(0 0 0 / 0.35));
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -35,69 +59,181 @@
   color-scheme: dark;
 }
 
-@theme inline {
-  --font-sans: var(--app-font), "Noto Sans Hebrew", ui-sans-serif, system-ui, sans-serif;
-  --color-bg: var(--bg);
-  --color-side: var(--side);
-  --color-panel: var(--panel);
-  --color-line: var(--line);
-  --color-line-strong: var(--line-strong);
-  --color-hover: var(--hover);
-  --color-fill: var(--fill);
-  --color-ink: var(--ink);
-  --color-ink-2: var(--ink-2);
-  --color-sub: var(--sub);
-  --color-faint: var(--faint);
-  --color-accent: var(--accent);
-  --color-accent-ink: var(--accent-ink);
-  --color-good: var(--good);
-  --color-warn: var(--warn);
-  --color-bad: var(--bad);
-  --color-s1: var(--s1);
-  --color-s2: var(--s2);
-  --color-s3: var(--s3);
-  --color-s4: var(--s4);
-  --color-s5: var(--s5);
-  --color-s6: var(--s6);
+@layer base {
+  body {
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-size: var(--text-m);
+    line-height: var(--text-m--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+  [dir="rtl"],
+  .he {
+    font-family: "Noto Sans Hebrew", "Inter", sans-serif;
+  }
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line) transparent;
+    border-color: var(--color-line);
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 25%, transparent);
+  }
+  input[type="checkbox"] {
+    accent-color: var(--color-accent);
+  }
+  /* one focus indicator everywhere; a .field draws it around its input */
+  :focus-visible,
+  .field:focus-within {
+    outline: var(--s2-focus-indicator-thickness) solid var(--color-accent);
+    outline-offset: var(--s2-focus-indicator-gap);
+  }
+  .field :focus-visible,
+  dialog:focus-visible,
+  [tabindex="-1"]:focus-visible {
+    outline: none;
+  }
 }
 
-html,
-body {
-  background: var(--bg);
+/* The few shapes every screen is built from. They size themselves from their content and their container: no breakpoints. */
+@layer components {
+  .page {
+    max-width: var(--container-page);
+    margin-inline: auto;
+    padding: calc(var(--spacing) * 6) clamp(calc(var(--spacing) * 4), 3vw, calc(var(--spacing) * 8)) calc(var(--spacing) * 12);
+  }
+  .panel {
+    background: var(--color-panel);
+    border-radius: var(--radius-panel);
+  }
+  /* what floats above the page: menus, pickers, dialogs */
+  .pop {
+    max-width: calc(100vw - var(--spacing) * 4);
+    max-height: calc(100dvh - var(--spacing) * 4);
+    border: var(--s2-border-width-100) solid var(--color-line);
+    border-radius: var(--radius-panel);
+    background: var(--color-panel);
+    color: var(--color-ink);
+    box-shadow: var(--shadow-pop);
+  }
+  /* a quiet wash of the element's own colour (--c) */
+  .tint {
+    background: color-mix(in srgb, var(--c) 15%, transparent);
+    color: var(--c);
+  }
+  /* icons are as big as the text they sit in */
+  .icon {
+    display: block;
+    flex-shrink: 0;
+    width: 1.2em;
+    height: 1.2em;
+  }
+  /* main column and a side rail that drops under it when there is no room */
+  .split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: calc(var(--spacing) * 4);
+  }
+  .split > * {
+    flex: 1 1 var(--container-rail);
+    min-width: 0;
+  }
+  .split > :first-child {
+    flex: 999 1 calc(var(--container-page) / 2);
+  }
+  /* equal boxes, as many as fit */
+  .tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--tile, 10rem)), 1fr));
+    gap: calc(var(--spacing) * 2);
+  }
+  .display {
+    font-size: var(--text-xl);
+    line-height: var(--text-xl--line-height);
+    font-weight: var(--font-weight-bold);
+    letter-spacing: -0.02em;
+  }
+  .num {
+    font-variant-numeric: tabular-nums;
+    unicode-bidi: isolate;
+  }
+  .ui-align {
+    text-align: start;
+  }
+  :root[dir="rtl"] .flip-rtl {
+    transform: scaleX(-1);
+  }
+
+  .tbl {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    --pad: calc(var(--spacing) * 3);
+    --edge: calc(var(--spacing) * 4);
+  }
+  .tbl :is(th, td) {
+    padding: 0 var(--pad);
+    border-bottom: var(--s2-border-width-100) solid var(--color-line);
+  }
+  .tbl th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    height: var(--s2-component-height-200);
+    background: var(--color-bg);
+    text-align: start;
+    font-size: var(--text-s);
+    font-weight: var(--font-weight-normal);
+    color: var(--color-sub);
+    white-space: nowrap;
+  }
+  .tbl td {
+    height: var(--s2-component-height-300);
+  }
+  .tbl :is(th, td):first-child {
+    padding-inline-start: var(--edge);
+  }
+  .tbl :is(th, td):last-child {
+    padding-inline-end: var(--edge);
+  }
+  .tbl tbody tr:is(:hover, [aria-selected="true"]) {
+    background: var(--color-fill);
+  }
+  .tbl .r {
+    text-align: end;
+  }
+  .tbl tr:is(.sum, .head) td {
+    font-weight: var(--font-weight-bold);
+  }
+  .tbl-panel .tbl th {
+    background: var(--color-panel);
+  }
+  .tbl-panel .tbl tbody tr:last-child td {
+    border-bottom: 0;
+  }
 }
-body {
-  color: var(--ink);
-  font-size: 15px;
-  -webkit-font-smoothing: antialiased;
-  font-feature-settings: "ss01";
+
+[popover]:not([popover="manual"]) {
+  opacity: 0;
+  transition:
+    opacity 0.13s ease-out,
+    display 0.13s allow-discrete,
+    overlay 0.13s allow-discrete;
 }
-.num {
-  font-variant-numeric: tabular-nums;
-  unicode-bidi: isolate;
+[popover]:not([popover="manual"]):popover-open {
+  opacity: 1;
+  @starting-style {
+    opacity: 0;
+  }
 }
-.ui-align {
-  text-align: start;
-}
-:root[dir="rtl"] .flip-rtl {
-  transform: scaleX(-1);
-}
-.display {
-  font-weight: 600;
-  letter-spacing: -0.025em;
-}
-[dir="rtl"],
-.he {
-  font-family: "Noto Sans Hebrew", "Inter", sans-serif;
-}
-::selection {
-  background: color-mix(in srgb, var(--accent) 26%, transparent);
-}
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--fill) transparent;
-}
-input[type="checkbox"] {
-  accent-color: var(--accent);
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 @page {
@@ -110,129 +246,7 @@ input[type="checkbox"] {
 @media print {
   html,
   body {
-    background: #fff;
-  }
-}
-
-@layer components {
-  .tbl {
-    width: 100%;
-    border-collapse: separate;
-    border-spacing: 0;
-    font-size: 14px;
-  }
-  .tbl th {
-    position: sticky;
-    top: 0;
-    z-index: 1;
-    background: var(--bg);
-    height: 36px;
-    padding: 0 12px;
-    text-align: start;
-    font-weight: 500;
-    font-size: 11.5px;
-    letter-spacing: 0.015em;
-    color: var(--sub);
-    border-bottom: 1px solid var(--line);
-    white-space: nowrap;
-  }
-  .tbl td {
-    height: 46px;
-    padding: 0 12px;
-    border-bottom: 1px solid var(--line);
-    color: var(--ink-2);
-  }
-  .tbl :is(th, td):first-child {
-    padding-inline-start: 28px;
-  }
-  .tbl :is(th, td):last-child {
-    padding-inline-end: 28px;
-  }
-  .tbl tbody tr {
-    transition: background-color 0.1s;
-  }
-  .tbl tbody tr:hover {
-    background: var(--hover);
-  }
-  .tbl tbody tr[tabindex]:focus-visible {
-    outline: 2px solid color-mix(in srgb, var(--accent) 50%, transparent);
-    outline-offset: -2px;
-  }
-  .tbl tbody tr[aria-selected="true"] {
-    background: color-mix(in srgb, var(--accent) 9%, transparent);
-  }
-  .tbl .r {
-    text-align: end;
-  }
-  .tbl tr.sum td {
-    color: var(--ink);
-    font-weight: 500;
-  }
-  .tbl tr.head td {
-    color: var(--ink);
-    font-weight: 500;
-    background: var(--side);
-    height: 36px;
-  }
-
-  .panel {
-    background: var(--panel);
-    border-radius: 14px;
-    box-shadow:
-      0 1px 2px light-dark(rgb(15 23 42 / 0.04), rgb(0 0 0 / 0.36)),
-      0 0 0 1px var(--line);
-  }
-  .glow {
-    position: relative;
-  }
-  .tbl-panel .tbl th {
-    background: var(--panel);
-  }
-  .tbl-panel .tbl :is(th, td):first-child {
-    padding-inline-start: 20px;
-  }
-  .tbl-panel .tbl :is(th, td):last-child {
-    padding-inline-end: 20px;
-  }
-  .tbl-panel .tbl tbody tr:last-child td {
-    border-bottom: 0;
-  }
-}
-
-[popover]:not([popover="manual"]) {
-  opacity: 0;
-  transform: translateY(-4px) scale(0.985);
-  transition:
-    opacity 0.14s ease-out,
-    transform 0.14s ease-out,
-    display 0.14s ease-out,
-    overlay 0.14s ease-out;
-  transition-behavior: allow-discrete;
-}
-[popover]:not([popover="manual"]):popover-open {
-  opacity: 1;
-  transform: translateY(0) scale(1);
-  @starting-style {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.985);
-  }
-}
-@keyframes rise {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-.rise {
-  animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-@media (prefers-reduced-motion: reduce) {
-  [popover]:not([popover="manual"]) {
-    transition: none;
-    transform: none;
-  }
-  .rise {
-    animation: none;
+    background: var(--color-paper);
   }
 }
 
@@ -240,7 +254,6 @@ input[type="checkbox"] {
 html[data-private] :is(td, th, div, span, p, a, li, dt, dd, h1, h2, h3, button, bdi)[dir="auto"],
 html[data-private] :is(.pii, bdi, input[type="number"], input.num, textarea) {
   filter: blur(6px);
-  transition: filter 0.15s;
 }
 html[data-private] :is(.pii, input[type="number"], input.num):focus {
   filter: none;

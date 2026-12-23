@@ -22,17 +22,17 @@
 <Card title={t("fus.dl.title")} description={t("fus.dl.sub")} flush>
   <ul class="divide-y divide-line">
     {#each shown as d (d.date + d.id)}
-      <li class="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3 sm:px-5">
-        <span class="w-28 shrink-0 text-[13px] text-sub num">{mdy(d.date)}</span>
-        <span class="min-w-0 flex-1 basis-48 text-[14px] text-ink" dir="auto">{d.title[lang()]}</span>
+      <li class="flex flex-wrap items-start gap-x-3 gap-y-1 px-4 py-3 sm:px-4">
+        <span class="w-28 shrink-0 text-m text-sub num">{mdy(d.date)}</span>
+        <span class="min-w-0 flex-1 basis-48 text-m text-ink" dir="auto">{d.title[lang()]}</span>
         {#if d.form}<Badge size="sm">{d.form}</Badge>{/if}
-        {#if d.source}<a class="text-[12px] text-accent-ink underline" href={d.source} target="_blank" rel="noreferrer">{t("fus.dl.source")}</a>{/if}
+        {#if d.source}<a class="text-s text-accent underline" href={d.source} target="_blank" rel="noreferrer">{t("fus.dl.source")}</a>{/if}
       </li>
     {:else}
-      <li class="px-4 py-3 text-[14px] text-sub sm:px-5">{t("fus.dl.none")}</li>
+      <li class="px-4 py-3 text-m text-sub sm:px-4">{t("fus.dl.none")}</li>
     {/each}
   </ul>
   {#if list.length > shown.length || all}
-    <div class="border-t border-line px-4 py-2 sm:px-5"><Button size="sm" variant="ghost" onclick={() => (all = !all)}>{t(all ? "fus.dl.less" : "fus.dl.all", { n: list.length })}</Button></div>
+    <div class="border-t border-line px-4 py-2 sm:px-4"><Button size="sm" variant="ghost" onclick={() => (all = !all)}>{t(all ? "fus.dl.less" : "fus.dl.all", { n: list.length })}</Button></div>
   {/if}
 </Card>

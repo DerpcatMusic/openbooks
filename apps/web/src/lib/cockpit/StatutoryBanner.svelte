@@ -11,17 +11,17 @@
 <aside
   role="note"
   aria-label={t("statutory.banner.title")}
-  class="rounded-xl border border-line-strong bg-panel px-4 py-3 text-[13px] text-ink-2 {cls}">
-  <div class="flex items-start gap-2.5">
-    <Icon name="shield" size={15} class="mt-0.5 shrink-0 text-accent-ink" />
+  class="rounded-panel border border-line bg-panel px-4 py-3 text-m text-ink {cls}">
+  <div class="flex items-start gap-2">
+    <Icon name="shield" class="mt-0 shrink-0 text-accent" />
     <div class="min-w-0 flex-1 space-y-1">
-      <div class="font-medium text-ink">{t("statutory.banner.title")}</div>
-      <p class="leading-relaxed text-sub">
-        <span class="font-medium text-ink-2">{t("statutory.sec36.label")}</span>
+      <div class="font-bold text-ink">{t("statutory.banner.title")}</div>
+      <p class=" text-sub">
+        <span class="font-bold text-ink">{t("statutory.sec36.label")}</span>
         {t("statutory.sec36.text")}
       </p>
-      <p class="leading-relaxed text-sub">
-        <span class="font-medium text-ink-2">{t("statutory.alloc.label")}</span>
+      <p class=" text-sub">
+        <span class="font-bold text-ink">{t("statutory.alloc.label")}</span>
         {t("statutory.alloc.text")}
       </p>
     </div>

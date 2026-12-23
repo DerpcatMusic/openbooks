@@ -29,6 +29,7 @@ import legal from "./parts/legal.en.ts";
 import charts from "./parts/charts.en.ts";
 import assets from "./parts/assets.en.ts";
 import cockpit from "./parts/cockpit.en.ts";
+import picture from "./parts/picture.en.ts";
 export default {
   ...a,
   ...b,
@@ -59,6 +60,7 @@ export default {
   ...charts,
   ...assets,
   ...cockpit,
+  ...picture,
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.delete": "Delete",
@@ -99,8 +101,6 @@ export default {
   "nav.home": "Home",
   "nav.transactions": "Transactions",
   "nav.salesBills": "Sales & Bills",
-  "nav.taxHub": "Tax & Filings",
-  "nav.sidebarAccounts": "Accounts",
   "nav.backToApp": "Back to app",
   "settings.nav.search": "Search settings…",
   "settings.nav.general": "General",
@@ -111,9 +111,6 @@ export default {
   "txns.filters": "Filters",
   "txns.filtersClear": "Clear all",
   "txns.more": "More actions",
-  "home.quick.invoice": "New invoice",
-  "home.kpi.net": "Net profit",
-  "home.allTxns": "All transactions",
   "connections.personalAssets": "Personal assets & wallets (optional)",
   "connections.personalAssetsHint": "Pensions, brokerages and read-only crypto wallets for combined net worth",
   "nav.invoices": "Invoices",
@@ -267,32 +264,9 @@ export default {
   "period.to": "To",
 
   // ---- home ----
-  "home.greet.morning": "Good morning",
-  "home.greet.afternoon": "Good afternoon",
-  "home.greet.evening": "Good evening",
   "home.ask": { one: "{n} transaction needs a ledger account", other: "{n} transactions need a ledger account" },
-  "home.askHint": "usually under a minute with suggestions and shortcuts",
-  "home.start.title": "Start with your bank data",
-  "home.start.text": "Drop a statement or CSV export anywhere on this page, or connect a bank. Then clear the review queue and the reports fill in.",
-  "home.start.connect": "Connect a bank",
-  "home.reviewGo": "Review →",
-  "home.cash": "Cash",
-  "home.today": "today",
-  "home.endOf": "end of {month}",
   "home.payments": { one: "{n} payment", other: "{n} payments" },
-  "home.mode.revenue": "Revenue",
-  "home.mode.expenses": "Expenses",
-  "home.mode.profit": "Profit",
-  "home.mode.business": "Business income",
-  "home.mode.in": "All money in",
-  "home.netIncome": "Net income",
-  "home.refund": "Refund · {year}",
-  "home.taxToPay": "Tax to pay · {year}",
-  "home.afterPoints": "after {points} credit points",
   "home.credits": "Credits",
-  "home.zairCeiling": "Osek zair ceiling",
-  "home.chart.mode": "Chart",
-  "home.recent": "Recent activity",
 
   // ---- transactions ----
   "txns.tab.all": "All",

@@ -4,6 +4,7 @@ export * from "./registry.ts";
 export { aiTools, label, paletteTools, pl, r2, runTool, toolByName, tools } from "./tools.ts";
 export { INSTRUCTIONS, makeMcpServer, mcpHttpHandler, registerMcp, type Run, serveMcpStdio } from "./mcp.ts";
 export * from "./ai.ts";
+export { applyBatch, undoBatch, type BatchChange, type UndoStep } from "./actions.ts";
 export {
   BadPair,
   combinedFlow,

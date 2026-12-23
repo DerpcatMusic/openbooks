@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { Context, Data, Effect, Layer } from "effect";
 import { classify as classifyCore, cleanRules, closedMeta, splitProblem, type IssuedDoc } from "@openbooks/core";
 import type { CsvProfile, EntityMeta, RuleInput, SplitsDoc, StatementCheck, StoredTxn, Txn } from "@openbooks/schema";
-import { Actor, type ActorKind, audit, type AuditQuery, type AuditRow, readAudit } from "./audit.ts";
+import { Actor, type ActorKind, audit, type AuditQuery, type AuditRow, readAudit, reverse } from "./audit.ts";
 import { closeDate as closeOf, docRefusal, issuedWrite, ledgerOf, ledgerRefusal, type BooksView, type Change, type Closed, type Refusal } from "./guard.ts";
 import { Changes, type Topic } from "./changes.ts";
 import { isEntityId, ls, migrate, openDb, pySorted } from "./db.ts";
@@ -54,6 +54,12 @@ export interface BooksApi {
   state: (e: string) => Effect.Effect<State, UnknownEntity>;
   /** The audit trail, newest first. */
   audit: (e: string, q?: AuditQuery) => Effect.Effect<AuditRow[], UnknownEntity>;
+  /**
+   * Take back one change (its time in the audit trail; everything written at that moment goes together, like a category and its rule), or
+   * the latest one that can be. Refused when the same entries changed since, or when the period is closed. The undo is a change too, so
+   * undoing it brings the change back.
+   */
+  undo: (e: string, at?: string) => Effect.Effect<{ at: string; undone: string[] }, UnknownEntity | ClosedPeriod | BadInput>;
   /** Count a print of an issued invoice / receipt and return the count: 1 = the original, more = a copy. Drafts are not counted (0). */
   recordPrint: (e: string, id: string) => Effect.Effect<number, UnknownEntity | BadInput>;
   /** Idempotently migrate v1 tables into SQLite v2 double-entry tables and return the migration report. */
@@ -71,6 +77,10 @@ export interface BooksOptions {
   /** An already-open books.db (e.g. shared with the data_version poll); default openDb(home). */
   db?: Database;
 }
+
+/** What undo() takes back: choices made in the books. Imports, bank connections and issued documents have their own ways back. */
+const UNDOABLE: ReadonlySet<string> = new Set(["doc", "rules", "classify"]);
+const NO_UNDO: ReadonlySet<string> = new Set(["invoices", "bills", "csv-profiles", "filings"]);
 
 const isPseudo = (e: string) => /^_[a-z]+$/.test(e);
 
@@ -142,7 +152,7 @@ export const makeBooks = (opts: BooksOptions) =>
       throw "bad" in r ? new BadInput({ message: r.bad }) : new ClosedPeriod({ message: r.closed });
     };
     /** Write one doc and its audit row in one transaction (pseudo-entities are app settings, not books: not audited). No guard, no publish. */
-    const writeDoc = (e: string, name: string, value: unknown, actor: ActorKind, kind: "doc" | "rules" | "classify" = "doc") =>
+    const writeDoc = (e: string, name: string, value: unknown, actor: ActorKind, kind: "doc" | "rules" | "classify" = "doc", at?: string) =>
       db
         .transaction(() => {
           const before = getDoc<unknown>(e, name, null);
@@ -150,7 +160,7 @@ export const makeBooks = (opts: BooksOptions) =>
           if (value === null || value === undefined) db.query("delete from doc where entity = ? and name = ?").run(e, name);
           else db.query("insert or replace into doc values (?, ?, ?)").run(e, name, JSON.stringify(value));
           if (name === "csv-profiles") db.query("delete from statement where entity = ?").run(e); // CSVs read differently now: re-ingest
-          if (!isPseudo(e)) audit(db, { entity: e, actor, kind, target: name, before, after: value ?? null });
+          if (!isPseudo(e)) audit(db, { entity: e, actor, kind, target: name, before, after: value ?? null, ...(at ? { at } : {}) });
         })
         .immediate();
     /** writeDoc as an Effect: the refusals docRules throws become failures. */
@@ -282,8 +292,9 @@ export const makeBooks = (opts: BooksOptions) =>
                   on(e, () =>
                     db
                       .transaction(() => {
-                        if (rule) writeDoc(e, "rules", r.rules, actor, "classify");
-                        writeDoc(e, "overrides", r.overrides, actor, "classify");
+                        const at = new Date().toISOString(); // one moment: undo() takes both back together
+                        if (rule) writeDoc(e, "rules", r.rules, actor, "classify", at);
+                        writeDoc(e, "overrides", r.overrides, actor, "classify", at);
                       })
                       .immediate(),
                   ),
@@ -328,6 +339,54 @@ export const makeBooks = (opts: BooksOptions) =>
           });
         }),
       audit: (e, q) => on(e, () => readAudit(db, e, q)),
+      undo: (e, at) =>
+        on(e, () => {
+          const rows = readAudit(db, e, { limit: 1000 }).filter((r) => UNDOABLE.has(r.kind) && !NO_UNDO.has(r.target)),
+            when = at ?? rows[0]?.at;
+          return rows.filter((r) => r.at === when);
+        }).pipe(
+          Effect.flatMap((rows) => {
+            if (!rows.length) return Effect.fail(new BadInput({ message: "Nothing to undo there." }));
+            const next = new Map<string, unknown>();
+            try {
+              // newest first, so two writes of one doc at the same moment unwind in order
+              for (const r of rows) next.set(r.target, reverse(next.has(r.target) ? next.get(r.target) : getDoc<unknown>(e, r.target, null), r));
+            } catch (x) {
+              return Effect.fail(new BadInput({ message: (x as Error).message }));
+            }
+            const has = (n: string) => next.has(n);
+            const ledgerGuard =
+              has("rules") || has("overrides")
+                ? guardLedger(e, {
+                    ...(has("rules") ? { rules: (next.get("rules") ?? []) as RuleInput[] } : {}),
+                    ...(has("overrides") ? { overrides: (next.get("overrides") ?? {}) as Record<string, string> } : {}),
+                  })
+                : Effect.void;
+            const docs = [...next].filter(([n]) => n !== "rules" && n !== "overrides");
+            return ledgerGuard.pipe(
+              Effect.andThen(Effect.forEach(docs, ([n, v]) => guardDoc(e, n, v), { discard: true })),
+              Effect.andThen(
+                Actor.use((actor) =>
+                  Effect.suspend(() => {
+                    const stamp = new Date().toISOString();
+                    try {
+                      db.transaction(() => {
+                        for (const [n, v] of next) writeDoc(e, n, v, actor, rows.find((r) => r.target === n)!.kind as "doc" | "rules" | "classify", stamp);
+                      }).immediate();
+                    } catch (x) {
+                      if (x instanceof BadInput || x instanceof ClosedPeriod) return Effect.fail(x);
+                      throw x;
+                    }
+                    return Effect.succeed({ at: stamp, undone: [...next.keys()] });
+                  }),
+                ),
+              ),
+              Effect.tap(() => Effect.sync(syncV2)),
+              Effect.tap(() => (has("rules") ? publish(e, ["rules"]) : Effect.void)),
+              Effect.tap(() => publish(e, ["docs"], [...next.keys()])),
+            );
+          }),
+        ),
       recordPrint: (e, id) =>
         Actor.use((actor) =>
           on(e, () =>

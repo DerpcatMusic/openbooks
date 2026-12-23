@@ -12,7 +12,7 @@
     points,
     label,
     currency = "USD",
-    color = "var(--color-s1)",
+    color = "var(--color-accent)",
     height = 200,
     valueLabel = "",
     threshold = null,
@@ -40,7 +40,7 @@
 
   const plotW = $derived(Math.max(1, w - padL - padR)),
     plotH = $derived(Math.max(1, height - padT - padB));
-  const secColor = $derived(secondary?.color ?? "var(--color-s2)");
+  const secColor = $derived(secondary?.color ?? "var(--color-pink)");
   const allVals = $derived([...points.map((p) => p.v), ...(secondary?.values ?? []), ...(threshold ? [threshold.value] : [])]);
   const rawMin = $derived(allVals.length ? Math.min(0, ...allVals) : 0),
     rawMax = $derived(allVals.length ? Math.max(0, ...allVals) : 1);
@@ -83,12 +83,12 @@
     {/if}
     {#each ticks as tk (tk)}
       <line x1={padL} x2={w - padR} y1={Y(tk)} y2={Y(tk)} stroke="var(--color-line)" stroke-dasharray={tk === 0 ? "" : "2 3"} />
-      <text x={padL - 8} y={Y(tk) + 4} text-anchor="end" class="num fill-faint text-[11px]">{short(tk)}</text>
+      <text x={padL - 8} y={Y(tk) + 4} text-anchor="end" class="num fill-sub text-s">{short(tk)}</text>
     {/each}
     {#if threshold}
       {@const ty = Y(threshold.value)}
-      <line x1={padL} x2={w - padR} y1={ty} y2={ty} stroke={threshold.color ?? "var(--color-line-strong)"} stroke-dasharray="4 4" stroke-width="1.25" />
-      <text x={w - padR - 4} y={ty < padT + 14 ? ty + 12 : ty - 5} text-anchor="end" class="num text-[11px]" fill={threshold.color ?? "var(--color-sub)"}>{threshold.label}</text>
+      <line x1={padL} x2={w - padR} y1={ty} y2={ty} stroke={threshold.color ?? "var(--color-line)"} stroke-dasharray="4 4" stroke-width="1.25" />
+      <text x={w - padR - 4} y={ty < padT + 14 ? ty + 12 : ty - 5} text-anchor="end" class="num text-s" fill={threshold.color ?? "var(--color-sub)"}>{threshold.label}</text>
     {/if}
     {#if points.length}
       {#if area && points.length > 1}<path d="{dMain} L{X(points.length - 1)},{baseY} L{X(0)},{baseY} Z" fill="url(#tl{uid})" />{/if}
@@ -96,10 +96,10 @@
       {#if points.length > 1}<path d={dMain} fill="none" stroke={color} stroke-width="2" stroke-linejoin="round" />{/if}
       {#if points.length === 1}<circle cx={X(0)} cy={Y(points[0]!.v)} r="4" fill="var(--color-panel)" stroke={color} stroke-width="2" />{/if}
       {#each points as pt, i (`${i}-${pt.label}`)}
-        {#if showX(i)}<text x={X(i)} y={height - 8} text-anchor={points.length === 1 ? "middle" : i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} class={["pointer-events-none text-[11px]", hover === i ? "fill-ink" : "fill-faint"]}>{pt.label}</text>{/if}
+        {#if showX(i)}<text x={X(i)} y={height - 8} text-anchor={points.length === 1 ? "middle" : i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} class={["pointer-events-none text-s", hover === i ? "fill-ink" : "fill-sub"]}>{pt.label}</text>{/if}
       {/each}
       {#if hp}
-        <line x1={X(hover)} x2={X(hover)} y1={padT} y2={padT + plotH} stroke="var(--color-line-strong)" />
+        <line x1={X(hover)} x2={X(hover)} y1={padT} y2={padT + plotH} stroke="var(--color-line)" />
         {#if secondary && secondary.values[hover] !== undefined}<circle cx={X(hover)} cy={Y(secondary.values[hover]!)} r="3.5" fill="var(--color-panel)" stroke={secColor} stroke-width="2" />{/if}
         <circle cx={X(hover)} cy={Y(hp.v)} r="4" fill="var(--color-panel)" stroke={color} stroke-width="2" />
       {/if}
@@ -108,24 +108,24 @@
   {#if hp}
     {@const cx = X(hover)}
     {@const tipLeft = cx + 12 + tipW <= w ? cx + 12 : Math.max(padL, cx - 12 - tipW)}
-    <div class="pointer-events-none absolute top-2 z-20 rounded-xl border border-line-strong bg-panel/96 px-3 py-2 text-[12px] shadow-[var(--shadow)] backdrop-blur" style:width="{tipW}px" style:left="{tipLeft}px">
+    <div class="pointer-events-none absolute top-2 z-20 rounded-panel border border-line bg-panel/96 px-3 py-2 text-s shadow-pop backdrop-blur" style:width="{tipW}px" style:left="{tipLeft}px">
       <div class="mb-1 text-sub" dir="auto">{hp.sub ?? hp.label}</div>
       <div class="flex items-center justify-between gap-2">
-        <span class="flex items-center gap-1.5 text-ink-2"><span class="size-2 rounded-full" style:background={color}></span>{valueLabel || label}</span>
+        <span class="flex items-center gap-2 text-ink"><span class="size-2 rounded-full" style:background={color}></span>{valueLabel || label}</span>
         <Money value={hp.v} {currency} class="text-ink" />
       </div>
       {#if secondary && secondary.values[hover] !== undefined}
-        <div class="mt-0.5 flex items-center justify-between gap-2">
-          <span class="flex items-center gap-1.5 text-ink-2"><span class="size-2 rounded-full" style:background={secColor}></span>{secondary.label}</span>
+        <div class="mt-0 flex items-center justify-between gap-2">
+          <span class="flex items-center gap-2 text-ink"><span class="size-2 rounded-full" style:background={secColor}></span>{secondary.label}</span>
           <Money value={secondary.values[hover]!} {currency} class="text-ink" />
         </div>
       {/if}
     </div>
   {/if}
   {#if secondary}
-    <div class="mt-2 flex flex-wrap gap-3 text-[12px] text-sub ltr:ps-14">
-      <span class="inline-flex items-center gap-1.5"><span class="inline-block h-[2px] w-3 rounded-full" style:background={color}></span>{valueLabel || label}</span>
-      <span class="inline-flex items-center gap-1.5"><span class="inline-block h-[2px] w-3 rounded-full" style:background={secColor}></span>{secondary.label}</span>
+    <div class="mt-2 flex flex-wrap gap-3 text-s text-sub ltr:ps-12">
+      <span class="inline-flex items-center gap-2"><span class="inline-block h-0.5 w-3 rounded-full" style:background={color}></span>{valueLabel || label}</span>
+      <span class="inline-flex items-center gap-2"><span class="inline-block h-0.5 w-3 rounded-full" style:background={secColor}></span>{secondary.label}</span>
     </div>
   {/if}
 </div>

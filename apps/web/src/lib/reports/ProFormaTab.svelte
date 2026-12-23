@@ -126,7 +126,7 @@
     saveCsv(`${ent().short ?? "books"} pro-forma-${preset}`, csv);
   }
 
-  const cellPad = "px-3 py-2.5 first:ps-4 last:pe-4 whitespace-nowrap";
+  const cellPad = "px-3 py-2 first:ps-4 last:pe-4 whitespace-nowrap";
 </script>
 
 <div class="space-y-6 pb-12">
@@ -135,7 +135,6 @@
     {#snippet actions()}
       <div class="flex flex-wrap items-center gap-2 print:hidden">
         <Segmented
-          size="sm"
           label={t("pf.title")}
           value={preset}
           onchange={(k) => seedFromBooks(k as ScenarioPreset)}
@@ -161,36 +160,36 @@
     </div>
 
     <!-- 4 Headline Pro-Forma KPIs -->
-    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-      <div class="rounded-xl border border-line bg-fill/35 p-3.5">
-        <div class="text-[12px] text-sub">{t("pf.kpi.rev12")}</div>
-        <div class="display mt-1 text-[20px] text-ink"><Money value={pf.totals.revenue} currency={cur} cents={false} /></div>
-        <div class="mt-0.5 text-[11px] text-sub num">{pf.totals.grossMarginPct}% gross margin</div>
+    <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="rounded-panel border border-line bg-fill p-4">
+        <div class="text-s text-sub">{t("pf.kpi.rev12")}</div>
+        <div class="display mt-1 text-l text-ink"><Money value={pf.totals.revenue} currency={cur} cents={false} /></div>
+        <div class="mt-0 text-s text-sub num">{pf.totals.grossMarginPct}% gross margin</div>
       </div>
-      <div class="rounded-xl border border-line bg-fill/35 p-3.5">
-        <div class="text-[12px] text-sub">{t("pf.kpi.arr12")}</div>
-        <div class="display mt-1 text-[20px] text-ink"><Money value={pf.totals.arrMonth12} currency={cur} cents={false} /></div>
-        <div class="mt-0.5 text-[11px] text-sub num">{monthYear(pf.months[11]!.ym)}</div>
+      <div class="rounded-panel border border-line bg-fill p-4">
+        <div class="text-s text-sub">{t("pf.kpi.arr12")}</div>
+        <div class="display mt-1 text-l text-ink"><Money value={pf.totals.arrMonth12} currency={cur} cents={false} /></div>
+        <div class="mt-0 text-s text-sub num">{monthYear(pf.months[11]!.ym)}</div>
       </div>
-      <div class="rounded-xl border border-line bg-fill/35 p-3.5">
-        <div class="text-[12px] text-sub">{t("pf.kpi.net12")}</div>
-        <div class="display mt-1 text-[20px]"><Money value={pf.totals.netAfterTax} currency={cur} cents={false} class={pf.totals.netAfterTax >= 0 ? "text-good" : "text-bad"} /></div>
-        <div class="mt-0.5 text-[11px] text-sub">{t("pf.col.tax")}: <Money value={pf.totals.taxReserve} currency={cur} cents={false} /></div>
+      <div class="rounded-panel border border-line bg-fill p-4">
+        <div class="text-s text-sub">{t("pf.kpi.net12")}</div>
+        <div class="display mt-1 text-l"><Money value={pf.totals.netAfterTax} currency={cur} cents={false} class={pf.totals.netAfterTax >= 0 ? "text-good" : "text-bad"} /></div>
+        <div class="mt-0 text-s text-sub">{t("pf.col.tax")}: <Money value={pf.totals.taxReserve} currency={cur} cents={false} /></div>
       </div>
-      <div class="rounded-xl border border-line-strong bg-fill/55 p-3.5">
+      <div class="rounded-panel border border-line bg-fill p-4">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[12px] font-medium text-sub">{t("pf.kpi.endCash")}</span>
+          <span class="text-s font-bold text-sub">{t("pf.kpi.endCash")}</span>
           <Badge size="sm" tone={pf.totals.cashZeroMonth !== null ? "bad" : "good"}>{pf.totals.cashZeroMonth !== null ? `M${pf.totals.cashZeroMonth}` : "12m+"}</Badge>
         </div>
-        <div class="display mt-1 text-[20px]"><Money value={pf.totals.endingSpendableCash} currency={cur} cents={false} class={pf.totals.endingSpendableCash >= 0 ? "text-good" : "text-bad"} /></div>
-        <div class="mt-0.5 text-[11px] text-sub">{pf.totals.cashZeroMonth !== null ? t("pf.kpi.zeroWarn", { m: pf.totals.cashZeroMonth }) : t("pf.kpi.solvent")}</div>
+        <div class="display mt-1 text-l"><Money value={pf.totals.endingSpendableCash} currency={cur} cents={false} class={pf.totals.endingSpendableCash >= 0 ? "text-good" : "text-bad"} /></div>
+        <div class="mt-0 text-s text-sub">{pf.totals.cashZeroMonth !== null ? t("pf.kpi.zeroWarn", { m: pf.totals.cashZeroMonth }) : t("pf.kpi.solvent")}</div>
       </div>
     </div>
   </Card>
 
   <!-- 12-Month Spendable Cash Runway (cash stock axis only + zero floor) -->
-  <section class="panel p-4 sm:p-5">
-    <h3 class="mb-3 text-[14px] font-medium text-ink">{t("pf.kpi.endCash")}</h3>
+  <section class="panel p-4 sm:p-4">
+    <h3 class="mb-3 text-m font-bold text-ink">{t("pf.kpi.endCash")}</h3>
     <ThresholdLine
       points={pf.months.map((m) => ({ label: monthYear(m.ym), v: m.endingSpendableCash }))}
       label={t("pf.kpi.endCash")}
@@ -202,10 +201,10 @@
   <!-- 12-Month Pro-Forma Statement Table -->
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="panel max-w-full overflow-x-auto overscroll-x-contain" data-ui="table" role="region" aria-label={t("pf.title")} tabindex="0">
-    <table class="w-full border-separate border-spacing-0 text-[13px]">
+    <table class="w-full border-separate border-spacing-0 text-m">
       <caption class="sr-only">{t("pf.title")}</caption>
       <thead>
-        <tr class="[&>th]:border-b [&>th]:border-line [&>th]:bg-side [&>th]:font-medium [&>th]:text-sub">
+        <tr class="[&>th]:border-b [&>th]:border-line [&>th]:bg-bg [&>th]:font-bold [&>th]:text-sub">
           <th scope="col" class="text-start {cellPad}">{t("pf.col.month")}</th>
           <th scope="col" class="text-end {cellPad}">{t("pf.col.rev")}</th>
           <th scope="col" class="text-end {cellPad}">{t("pf.col.cogs")}</th>
@@ -220,22 +219,22 @@
       </thead>
       <tbody class="divide-y divide-line">
         {#each pf.months as m (m.ym)}
-          <tr class="hover:bg-hover">
-            <td class="font-medium text-ink num {cellPad}">{monthYear(m.ym)}</td>
-            <td class="text-end text-ink-2 {cellPad}"><Money value={m.revenue} currency={cur} cents={false} /></td>
+          <tr class="hover:bg-fill">
+            <td class="font-bold text-ink num {cellPad}">{monthYear(m.ym)}</td>
+            <td class="text-end text-ink {cellPad}"><Money value={m.revenue} currency={cur} cents={false} /></td>
             <td class="text-end text-sub {cellPad}"><Money value={-m.cogs} currency={cur} cents={false} /></td>
-            <td class="text-end text-ink-2 {cellPad}"><Money value={m.grossProfit} currency={cur} cents={false} /></td>
+            <td class="text-end text-ink {cellPad}"><Money value={m.grossProfit} currency={cur} cents={false} /></td>
             <td class="text-end text-sub {cellPad}"><Money value={-m.fixedOpex} currency={cur} cents={false} /></td>
             <td class="text-end {cellPad}"><Money value={m.operatingProfit} currency={cur} cents={false} class={m.operatingProfit >= 0 ? "text-ink" : "text-bad"} /></td>
             <td class="text-end text-warn {cellPad}"><Money value={-m.taxReserve} currency={cur} cents={false} /></td>
-            <td class="text-end font-medium {cellPad}"><Money value={m.netAfterTax} currency={cur} cents={false} class={m.netAfterTax >= 0 ? "text-good" : "text-bad"} /></td>
-            <td class="text-end font-medium {cellPad}"><Money value={m.endingSpendableCash} currency={cur} cents={false} class={m.endingSpendableCash >= 0 ? "text-ink" : "text-bad"} /></td>
+            <td class="text-end font-bold {cellPad}"><Money value={m.netAfterTax} currency={cur} cents={false} class={m.netAfterTax >= 0 ? "text-good" : "text-bad"} /></td>
+            <td class="text-end font-bold {cellPad}"><Money value={m.endingSpendableCash} currency={cur} cents={false} class={m.endingSpendableCash >= 0 ? "text-ink" : "text-bad"} /></td>
             <td class="text-end text-sub {cellPad}"><Money value={m.convertedSpendableCash} currency={counterCur} cents={false} /></td>
           </tr>
         {/each}
       </tbody>
       <tfoot>
-        <tr class="font-medium text-ink [&>td]:border-t [&>td]:border-line-strong [&>td]:bg-side">
+        <tr class="font-bold text-ink [&>td]:border-t [&>td]:border-line [&>td]:bg-bg">
           <td class={cellPad}>{t("common.total")}</td>
           <td class="text-end {cellPad}"><Money value={pf.totals.revenue} currency={cur} cents={false} /></td>
           <td class="text-end {cellPad}"><Money value={-pf.totals.cogs} currency={cur} cents={false} /></td>
@@ -261,7 +260,7 @@
       <Input label={t("pf.ue.in.disc")} type="number" step="0.5" min="0" max="100" numeric bind:value={ueDiscountRatePct} />
     </div>
 
-    <div class="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+    <div class="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
       {#each [
         { k: "mrr", label: t("pf.ue.mrrArr"), val: ue.mrr, money: true, sub: `ARR ${moneyText(scramble(ue.arr), cur, false)}` },
         { k: "margins", label: t("pf.ue.margins"), text: `${ue.grossMarginPct}% / ${ue.contributionMarginPct}%`, sub: `${moneyText(scramble(ue.contributionPerCustomer), cur)} / unit` },
@@ -273,12 +272,12 @@
         { k: "npv", label: `${t("pf.ue.npv")} (@ ${ueDiscountRatePct}%)`, val: ue.npv, money: true, span: "sm:col-span-2", tone: ue.npv >= 0 ? "text-good" : "text-bad" },
         { k: "irr", label: t("pf.ue.irr"), text: ue.irrAnnualPct !== null ? `${ue.irrAnnualPct}%` : t("pf.ue.na"), tone: ue.irrAnnualPct !== null && ue.irrAnnualPct >= 0 ? "text-good" : "text-ink" },
       ] as c (c.k)}
-        <div class="rounded-xl border border-line p-3.5 {c.span ?? ''}">
-          <div class="text-[12px] text-sub">{c.label}</div>
-          <div class="display mt-1 text-[17px] num {c.tone ?? 'text-ink'}">
+        <div class="rounded-panel border border-line p-4 {c.span ?? ''}">
+          <div class="text-s text-sub">{c.label}</div>
+          <div class="display mt-1 text-l num {c.tone ?? 'text-ink'}">
             {#if c.money}{#if c.val != null}<Money value={c.val} currency={cur} cents={false} class={c.tone ?? "text-ink"} />{:else}{c.inf ? "∞" : t("pf.ue.na")}{/if}{:else}{c.text}{/if}
           </div>
-          {#if c.sub}<div class="mt-0.5 text-[11px] text-sub num">{c.sub}</div>{/if}
+          {#if c.sub}<div class="mt-0 text-s text-sub num">{c.sub}</div>{/if}
         </div>
       {/each}
     </div>

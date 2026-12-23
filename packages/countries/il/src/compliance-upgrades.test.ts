@@ -73,7 +73,7 @@ describe("Spec 1: Osek Zair strict statutory disqualification (ITO §§87B–87E
 
   it("blocks controlling shareholder (≥10% under ITO §32(9)) in an UNRESOLVED foreign LLC, company, or domestic Ltd", () => {
     const unresolvedLlc = {
-      entity: "dolmen-llc",
+      entity: "example-llc",
       country: "us",
       type: "llc-disregarded",
       treatment: "transparent" as const,
@@ -397,8 +397,8 @@ describe("Spec 3: Per-basket Foreign Tax Credit (ITO §§199–210) & Form 150 g
     // Case A: Transparent US LLC under Circular 5/2004 with a foreign loss -> ring-fence warning, M&C mitigated
     const f150Transparent = buildForm150(
       {
-        entity: "dolmen-llc",
-        entityName: "Dolmen Gate Media LLC",
+        entity: "example-llc",
+        entityName: "Example Studio Media LLC",
         ein: "98-7654321",
         country: "US",
         type: "llc-disregarded",
@@ -410,7 +410,7 @@ describe("Spec 3: Per-basket Foreign Tax Credit (ITO §§199–210) & Form 150 g
         expenses: 14_000,
         foreignTaxPaid: 0,
       },
-      { id: "123456782", name: "Daniel Elmaliah", residence: "il" },
+      { id: "123456782", name: "Dana Levi", residence: "il" },
       2026,
       fx,
     );

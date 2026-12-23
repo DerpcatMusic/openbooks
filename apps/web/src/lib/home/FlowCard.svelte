@@ -9,7 +9,7 @@
   import { Badge, Button, Money, Sankey, Segmented } from "#lib/ui/index.ts";
   import type { FlowNode } from "#lib/ui/sankey.ts";
   import { go } from "#lib/reports/go.ts";
-  import { counts, flowData, flowKey, foldCardAccounts, hubFlowData, type FlowMode, type HubFlowTxn } from "./flow.ts";
+  import { counts, flowData, flowKey, foldCardAccounts, hubFlowData, type FlowBuckets, type FlowMode, type HubFlowTxn } from "./flow.ts";
 
   let {
     ts,
@@ -22,6 +22,8 @@
     taxReserve = 0,
     lockedScope = undefined,
     hideTitle = false,
+    buckets = undefined,
+    onpick = undefined,
   }: {
     ts: readonly Txn[];
     currency: string;
@@ -33,6 +35,9 @@
     taxReserve?: number;
     lockedScope?: "this" | "all";
     hideTitle?: boolean;
+    buckets?: FlowBuckets;
+    /** a click on a source or target, instead of opening Transactions */
+    onpick?: (key: string) => void;
   } = $props();
 
   const multiEntity = $derived((S.data?.entities.length ?? 0) > 1);
@@ -122,7 +127,7 @@
 
   // Fold card accounts into each entity's primary bank before counting distinct hubs.
   const distinctAccounts = $derived(new Set(foldCardAccounts(activeRows, entityBankFallback).map((r) => `${r.entity}:${r.account}`)).size);
-  const useHubs = $derived(viaBanks && (scope === "all" || distinctAccounts > 1));
+  const useHubs = $derived((viaBanks || !!buckets) && (scope === "all" || distinctAccounts > 1));
 
   const flat = $derived(flowData(native || fresh ? ts : [], mode, catLabel, t("charts.flow.other")));
   const multi = $derived(
@@ -134,6 +139,7 @@
           other: t("charts.flow.other"),
           expandedEntities: expandedSet,
           entityBankFallback,
+          buckets,
         })
       : null,
   );
@@ -166,12 +172,13 @@
   );
 </script>
 
+{#if !buckets}
 <div class="mb-4 flex flex-wrap items-start gap-3">
   <div class="min-w-0 flex-1 basis-60">
-    {#if !hideTitle}<h2 class="text-[16px] text-ink">{t("charts.flow.title")}</h2>{/if}
-    <p class="text-[13px] text-sub">
+    {#if !hideTitle}<h2 class="text-m text-ink">{t("charts.flow.title")}</h2>{/if}
+    <p class="text-m text-sub">
       {#if !hideTitle && sub}{sub} ·{/if}
-      {t("charts.flow.in")} <Money value={tin} {currency} cents={false} class="text-ink-2" /> · {t("charts.flow.out")} <Money value={tout} {currency} cents={false} class="text-ink-2" /> · {t("charts.flow.netted")}
+      {t("charts.flow.in")} <Money value={tin} {currency} cents={false} class="text-ink" /> · {t("charts.flow.out")} <Money value={tout} {currency} cents={false} class="text-ink" /> · {t("charts.flow.netted")}
     </p>
   </div>
   <div class="flex flex-wrap items-center gap-2">
@@ -182,7 +189,6 @@
           scopePref = k as "this" | "all";
           expanded = [];
         }}
-        size="sm"
         label={t("charts.flow.scope")}
         items={[
           { key: "this", label: t("charts.flow.scopeThis") },
@@ -200,7 +206,6 @@
     <Segmented
       value={mode}
       onchange={(k) => (mode = k as FlowMode)}
-      size="sm"
       label={t("charts.flow.by")}
       items={[
         { key: "account", label: t("charts.flow.byAccount") },
@@ -208,9 +213,10 @@
       ]} />
   </div>
 </div>
+{/if}
 
 {#if useHubs && scope === "all" && multiEntity}
-  <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-[12px] text-sub">
+  <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-s text-sub">
     <span>{t("charts.flow.expandHint")}</span>
     {#if expanded.length}
       <div class="flex items-center gap-2">
@@ -233,15 +239,16 @@
   {taxReserve}
   {taxReserveMeta}
   {spendableMeta}
-  mid={{ key: "mid", label: t("charts.flow.total"), color: "var(--color-s6)" }}
+  mid={{ key: "mid", label: t("charts.flow.total"), color: "var(--color-sub)" }}
   surplus={{ key: "~surplus", label: t("charts.flow.surplus"), color: "var(--color-good)" }}
   deficit={{ key: "~deficit", label: t("charts.flow.deficit"), color: "var(--color-bad)" }}
   onhubclick={handleHubClick}
   onselect={(n) => {
     const k = flowKey(n.key);
-    if (k) void go("transactions", mode === "account" ? `cat:${k}` : k);
+    if (k && onpick) onpick(k);
+    else if (k) void go("transactions", mode === "account" ? `cat:${k}` : k);
   }} />
 
 {#if scope === "all" && multiEntity && activeCombined && !failed}
-  <p class="mt-2.5 text-[11px] text-faint">{t("charts.flow.fxNote", { cur: currency })}</p>
+  <p class="mt-2 text-s text-sub">{t("charts.flow.fxNote", { cur: currency })}</p>
 {/if}

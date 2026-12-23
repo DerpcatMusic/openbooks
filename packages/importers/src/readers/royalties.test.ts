@@ -4,7 +4,7 @@ import { read, type ReadContext } from "../read.ts";
 import { detectRoyaltyProvider, extractRoyaltyTaxSummary, parseRoyaltyStatement } from "./royalties.ts";
 
 const ctx: ReadContext = {
-  meta: { name: "Daniel Elmaliah", kind: "il-osek-patur", currency: "ILS" },
+  meta: { name: "Dana Levi", kind: "il-osek-patur", currency: "ILS" },
   profile: {},
   csvProfiles: [],
   siblingPdfPeriods: () => [],

@@ -165,15 +165,11 @@ export default {
   "taxUS.israelText":
     "You're an Israeli resident, so the LLC's {y} profit most likely belongs on your {y} Israeli return (and how Israel treats an LLC — transparent or a company — changes the tax). Ask an Israeli advisor before filing {y}.",
   "taxUS.autoTitle": "Auto-filled IRS forms for {y}",
-  "taxUS.autoText": "Official Form 5472 + pro forma 1120 from irs.gov, filled from these books and the details on the right.",
   "taxUS.filling": "Filling…",
-  "taxUS.packet": "Filing packet",
   "taxUS.review": "Review",
   "taxUS.partVTitle": "Part V · transactions with the owner in {y}",
   "taxUS.noOwner": "No transactions with the owner. Tag them with “{cat}”.",
   "taxUS.companyOwner": "Company & owner",
-  "taxUS.savedWith": "Saved with these books; used on 5472 Parts I–II.",
-  "taxUS.disclaimer": "A checklist, not tax advice. Have a CPA who files 5472s review your first year.",
 
   // Planner.svelte
 
@@ -346,7 +342,6 @@ export default {
   "cmd.bank": "Bank account",
   "cmd.hint.move": "↑↓ move",
   "cmd.hint.open": "↵ open",
-  "cmd.hint.ask": "tab ask AI",
   "cmd.hint.close": "esc close",
   "cmd.hint.send": "↵ send",
   "cmd.hint.search": "tab search",

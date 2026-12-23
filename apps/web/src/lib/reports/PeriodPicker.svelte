@@ -56,7 +56,7 @@
     pop.style.left = `${at.left}px`;
     pop.querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
   }
-  const item = "outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
+  const item = "";
 </script>
 
 <button
@@ -66,8 +66,8 @@
   aria-expanded={open}
   aria-haspopup="dialog"
   aria-label={t("period.label", { period: label })}
-  class="inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-full bg-fill ps-3 pe-2.5 text-[14px] whitespace-nowrap text-ink-2 transition-colors hover:bg-line-strong hover:text-ink {item}">
-  <Icon name="calendar" size={15} /><span>{label}</span><Icon name="chevron-down" size={14} class="opacity-70" />
+  class="inline-flex min-h-8 shrink-0 items-center gap-2 rounded-full bg-fill ps-3 pe-2 text-m whitespace-nowrap text-ink transition-colors hover:bg-line hover:text-ink {item}">
+  <Icon name="calendar" /><span>{label}</span><Icon name="chevron-down" class="opacity-70" />
 </button>
 
 <div
@@ -77,30 +77,30 @@
   role="dialog"
   aria-label={t("period.title")}
   ontoggle={toggled}
-  class="fixed inset-auto m-0 max-h-[calc(100vh-16px)] w-[min(420px,calc(100vw-16px))] overflow-y-auto rounded-2xl border border-line-strong bg-panel text-[14px] text-ink shadow-[var(--shadow)]">
+  class="fixed inset-auto m-0 w-text overflow-y-auto rounded-panel border border-line bg-panel text-m text-ink shadow-pop">
   <div class="flex max-sm:flex-col">
-    <div class="border-line p-1.5 max-sm:grid max-sm:grid-cols-2 max-sm:border-b sm:w-44 sm:shrink-0 sm:border-e">
+    <div class="border-line p-2 max-sm:grid max-sm:grid-cols-2 max-sm:border-b sm:w-44 sm:shrink-0 sm:border-e">
       {#each presets as x (x.label)}
         <button
           type="button"
           onclick={() => pick(x.p)}
           aria-pressed={!!S.period && same(x.p, p)}
-          class="flex w-full items-center rounded-lg px-2.5 py-1.5 text-start {item} {S.period && same(x.p, p) ? 'bg-accent/10 text-ink' : 'text-ink-2 hover:bg-hover hover:text-ink'}"
+          class="flex w-full items-center rounded px-2 py-1 text-start {item} {S.period && same(x.p, p) ? 'bg-accent/15 text-ink' : 'text-ink hover:bg-fill hover:text-ink'}"
           >{x.label}</button>
       {/each}
     </div>
     <div class="min-w-0 flex-1 p-4">
-      <div class="text-[12px] text-sub">{t("period.taxYear")}</div>
-      <div class="mt-2 flex flex-wrap gap-1.5">
+      <div class="text-s text-sub">{t("period.taxYear")}</div>
+      <div class="mt-2 flex flex-wrap gap-2">
         {#each years as y (y)}
           <button
             type="button"
             onclick={() => year(y)}
             aria-pressed={!S.period && S.year === y}
-            class="num h-7 rounded-full px-3 text-[13px] {item} {!S.period && S.year === y ? 'bg-ink text-panel' : 'bg-fill text-ink-2 hover:text-ink'}">{y}</button>
+            class="num h-8 rounded-full px-3 text-m {item} {!S.period && S.year === y ? 'bg-ink text-panel' : 'bg-fill text-ink hover:text-ink'}">{y}</button>
         {/each}
       </div>
-      <div class="mt-5 text-[12px] text-sub">{t("period.custom")}</div>
+      <div class="mt-4 text-s text-sub">{t("period.custom")}</div>
       <div class="mt-2 grid gap-2">
         <label class="flex items-center gap-2"
           ><span class="w-12 shrink-0 text-sub">{t("period.from")}</span><input
@@ -108,16 +108,16 @@
             dir="ltr"
             value={p.from}
             onchange={(e) => setFrom(e.currentTarget.value)}
-            class="h-8 min-w-0 tabular-nums flex-1 rounded-lg border border-line bg-transparent px-2 text-ink {item}" /></label>
+            class="h-8 min-w-0 tabular-nums flex-1 rounded border border-line bg-transparent px-2 text-ink {item}" /></label>
         <label class="flex items-center gap-2"
           ><span class="w-12 shrink-0 text-sub">{t("period.to")}</span><input
             type="month"
             dir="ltr"
             value={p.to}
             onchange={(e) => setTo(e.currentTarget.value)}
-            class="h-8 min-w-0 tabular-nums flex-1 rounded-lg border border-line bg-transparent px-2 text-ink {item}" /></label>
+            class="h-8 min-w-0 tabular-nums flex-1 rounded border border-line bg-transparent px-2 text-ink {item}" /></label>
       </div>
-      <div class="mt-3 text-[12px] text-faint">{monthYear(p.from)} – {monthYear(p.to)}</div>
+      <div class="mt-3 text-s text-sub">{monthYear(p.from)} – {monthYear(p.to)}</div>
     </div>
   </div>
 </div>

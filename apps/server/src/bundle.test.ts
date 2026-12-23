@@ -24,11 +24,11 @@ describe("Zero-CPA Deterministic Cryptographic Audit Bundle, Endpoint & MCP Tool
       fxUsdToIls: () => 3.6,
       ilEntity: {
         id: "zz-il",
-        name: "Daniel Refael Elmaliah",
+        name: "Dana Levi",
         country: "il" as const,
         businessType: "osek-patur",
         currency: "ILS",
-        profile: { id: "322554411", first: "Daniel", last: "Elmaliah", discharge: "2025-02-15", serviceMonths: 32 },
+        profile: { id: "322554411", first: "Dana", last: "Levi", discharge: "2025-02-15", serviceMonths: 32 },
         filingsSettings: { vatId: "322554411", vatStatus: "patur" },
         txns: [
           {
@@ -60,19 +60,19 @@ describe("Zero-CPA Deterministic Cryptographic Audit Bundle, Endpoint & MCP Tool
         ],
       },
       usEntity: {
-        id: "dolmen-gate",
-        name: "Dolmen Gate Media LLC",
+        id: "example-studio",
+        name: "Example Studio Media LLC",
         country: "us" as const,
         businessType: "llc-disregarded",
         currency: "USD",
-        formedDate: "2026-03-11",
+        formedDate: "2026-03-12",
         profile: {
-          legalName: "Dolmen Gate Media LLC",
+          legalName: "Example Studio Media LLC",
           ein: "98-1234567",
           state: "WY",
-          stateFilingId: "2026-001915867",
-          formed: "2026-03-11",
-          ownerLegalName: "Daniel Refael Elmaliah",
+          stateFilingId: "2026-000000001",
+          formed: "2026-03-12",
+          ownerLegalName: "Dana Levi",
           ownerCountry: "IL",
           ownerTin: "322554411",
         },
@@ -175,7 +175,7 @@ describe("Zero-CPA Deterministic Cryptographic Audit Bundle, Endpoint & MCP Tool
         generatedAt: "2027-01-15T12:00:00.000Z",
         usEntity: {
           id: "us",
-          name: "Dolmen Gate Media LLC",
+          name: "Example Studio Media LLC",
           country: "us",
           businessType: "llc-disregarded",
           currency: "USD",
@@ -300,11 +300,11 @@ describe("Zero-CPA Deterministic Cryptographic Audit Bundle, Endpoint & MCP Tool
 
     test("MCP tool zero_cpa_portal_playbook returns complete structured guidance across IL Form 1301/150/BTL & US §6038A", async () => {
       await http(srv.port, "POST", "/api/profile?e=acme", {
-        legalName: "Dolmen Gate Media LLC",
+        legalName: "Example Studio Media LLC",
         ein: "98-7654321",
         state: "WY",
-        formed: "2026-03-11",
-        ownerLegalName: "Daniel Refael Elmaliah",
+        formed: "2026-03-12",
+        ownerLegalName: "Dana Levi",
         ownerTin: "322554411",
       });
       await http(srv.port, "POST", "/api/person", {

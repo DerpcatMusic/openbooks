@@ -3,7 +3,6 @@ export default {
   "taxUS.sub": "LLC של בעלים יחיד בבעלות זרה · מה ה־IRS צריך השנה",
   "taxUS.year": "שנת מס",
   "taxUS.cc.sub": "LLC שממוסה כ־C-corp · מה ה־IRS צריך השנה",
-  "taxUS.cc.autoText": "טופס 1120 + 5472 הרשמיים מ־irs.gov, ממולאים מהספרים האלה ומהפרטים שבצד.",
   "taxUS.cc.income": "מס חברות (טופס 1120)",
   "taxUS.cc.incomeText": "הכנסה חייבת {taxable} × {rate}% = מס פדרלי {tax}. עמוד 1 ממולא מדוח רווח והפסד; נספחים J, ‏K ו־L בשביל מי שמכין את הדוח.",
   "taxUS.cc.5472": "טופס 5472, מצורף ל־1120",

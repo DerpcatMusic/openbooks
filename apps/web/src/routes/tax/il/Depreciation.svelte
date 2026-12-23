@@ -25,7 +25,7 @@
 </script>
 
 <div class="space-y-4 px-4 py-4 sm:px-8">
-  <p class="text-[14px] text-sub">{t("dep.intro")}</p>
+  <p class="text-m text-sub">{t("dep.intro")}</p>
   {#if !reg.rows.length}
     <EmptyState icon="file" title={t("dep.empty")} text={t("dep.emptyText")} />
   {:else}
@@ -41,15 +41,15 @@
           {:else}<Money value={r[c.key as "cost"]} cents={false} />{/if}
         {/snippet}
         {#snippet foot()}
-          <tr class="font-medium">
-            <td class="px-3 py-2 ps-4 sm:ps-5" colspan="3">{t("dep.total")}</td>
+          <tr class="font-bold">
+            <td class="px-3 py-2 ps-4 sm:ps-4" colspan="3">{t("dep.total")}</td>
             {#each ["cost", null, "amount", "accumulated", "remaining"] as const as k, i (i)}
-              <td class="num px-3 py-2 text-end {k === 'remaining' ? 'pe-4 sm:pe-5' : ''}">{#if k}<Money value={reg.totals[k]} cents={false} />{/if}</td>
+              <td class="num px-3 py-2 text-end {k === 'remaining' ? 'pe-4 sm:pe-4' : ''}">{#if k}<Money value={reg.totals[k]} cents={false} />{/if}</td>
             {/each}
           </tr>
         {/snippet}
       </Table>
     </Card>
-    <p class="text-[12px] text-faint">{t("dep.note")}</p>
+    <p class="text-s text-sub">{t("dep.note")}</p>
   {/if}
 </div>

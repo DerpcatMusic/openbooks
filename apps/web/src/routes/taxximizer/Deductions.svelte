@@ -32,7 +32,7 @@
     { key: "full", color: "var(--color-good)" },
     { key: "partial", color: "var(--color-accent)" },
     { key: "none", color: "var(--color-bad)" },
-    { key: "untreated", color: "var(--color-line-strong)" },
+    { key: "untreated", color: "var(--color-line)" },
   ] as const;
   const grossAll = $derived(Math.max(1, res?.totals.gross ?? 1));
 
@@ -76,11 +76,11 @@
 <Card title={t("taxtags.tx.title")} description={t("taxtags.tx.sub", { y })}>
   <div id="deductions" class="space-y-6">
     {#if !res}
-      <p class="text-[14px] text-sub">{t("taxtags.tx.noRules")}</p>
+      <p class="text-m text-sub">{t("taxtags.tx.noRules")}</p>
     {:else}
       {#if res.effect === "zair"}
-        <div class="flex items-start gap-2.5 rounded-lg bg-accent/8 p-3 text-[13px] text-ink-2">
-          <Icon name="info" size={16} class="mt-0.5 shrink-0 text-accent-ink" />
+        <div class="flex items-start gap-2 rounded bg-accent/15 p-3 text-m text-ink">
+          <Icon name="info" class="mt-0 shrink-0 text-accent" />
           <div class="min-w-0 space-y-1">
             <p>{t("taxtags.tx.zairNote")}</p>
             {#if zair && !zair.over}
@@ -92,22 +92,22 @@
           </div>
         </div>
       {:else if res.effect === "noEci"}
-        <div class="space-y-3 rounded-lg bg-warn/10 p-3 text-[13px] text-ink-2">
-          <div class="flex items-start gap-2.5">
-            <Icon name="alert" size={16} class="mt-0.5 shrink-0 text-warn" />
+        <div class="space-y-3 rounded bg-warn/15 p-3 text-m text-ink">
+          <div class="flex items-start gap-2">
+            <Icon name="alert" class="mt-0 shrink-0 text-warn" />
             <p>{t("taxtags.tx.noEciNote")}</p>
           </div>
           <Checkbox label={t("taxtags.tx.attest")} description={t("taxtags.tx.attestHint")} checked={attest} onchange={(v) => void setProfile({ usTrade: v })} />
         </div>
       {/if}
 
-      {#if family() === "us"}<p class="text-[12px] text-faint">{t("taxtags.tx.usNotModeled")}</p>{/if}
+      {#if family() === "us"}<p class="text-s text-sub">{t("taxtags.tx.usNotModeled")}</p>{/if}
 
       <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
         {#each [["gross", res.totals.gross, ""], ["deductible", res.totals.deductible, "text-good"], ["nonDeductible", res.totals.nonDeductible, res.totals.nonDeductible ? "text-warn" : ""], ["vat", res.totals.vatReclaimable, ""]] as [k, v, tone] (k)}
           <div class="min-w-0">
-            <dt class="text-[13px] text-sub">{t(`taxtags.tx.stat.${k}`)}</dt>
-            <dd class="display num text-[20px] leading-7 whitespace-nowrap {tone || 'text-ink'}">{fmt(v as number)}</dd>
+            <dt class="text-m text-sub">{t(`taxtags.tx.stat.${k}`)}</dt>
+            <dd class="display num text-l whitespace-nowrap {tone || 'text-ink'}">{fmt(v as number)}</dd>
           </div>
         {/each}
       </dl>
@@ -116,38 +116,38 @@
         <div class="flex h-2.5 overflow-hidden rounded-full bg-fill" role="img" aria-label={t("taxtags.tx.bucketsAria")}>
           {#each BUCKETS as b (b.key)}<div style:width="{(res.byBucket[b.key].gross / grossAll) * 100}%" style:background={b.color}></div>{/each}
         </div>
-        <ul class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-[13px] sm:grid-cols-2">
+        <ul class="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-m sm:grid-cols-2">
           {#each BUCKETS as b (b.key)}
             <li class="flex items-baseline gap-2">
               <span class="size-2 shrink-0 translate-y-px rounded-full" style:background={b.color}></span>
-              <span class="min-w-0 flex-1 text-ink-2">{t(`taxtags.bucket.${b.key}`)} <span class="text-faint">· {res.byBucket[b.key].n}</span></span>
+              <span class="min-w-0 flex-1 text-ink">{t(`taxtags.bucket.${b.key}`)} <span class="text-sub">· {res.byBucket[b.key].n}</span></span>
               <span class="num text-ink">{fmt(res.byBucket[b.key].gross)}</span>
             </li>
           {/each}
         </ul>
-        <p class="mt-2 text-[12px] text-faint">{t("taxtags.tx.untreatedNote")}</p>
+        <p class="mt-2 text-s text-sub">{t("taxtags.tx.untreatedNote")}</p>
       </div>
 
       {#if sg.length}
         <section aria-labelledby="ded-left">
           <div class="flex flex-wrap items-baseline gap-x-3">
-            <h3 id="ded-left" class="text-[14px] text-ink">{t("taxtags.tx.leftTitle")}</h3>
-            {#if claimable > 0}<span class="text-[13px] text-good">{t("taxtags.tx.claimable", { amount: fmt(claimable) })}</span>{/if}
+            <h3 id="ded-left" class="text-m text-ink">{t("taxtags.tx.leftTitle")}</h3>
+            {#if claimable > 0}<span class="text-m text-good">{t("taxtags.tx.claimable", { amount: fmt(claimable) })}</span>{/if}
           </div>
-          <p class="text-[13px] text-sub">{t("taxtags.tx.leftSub")}</p>
+          <p class="text-m text-sub">{t("taxtags.tx.leftSub")}</p>
           <ul class="mt-2 divide-y divide-line">
             {#each sg as s (s.kind + s.rule)}
               {@const r = ruleOf(s.rule)}
               <li class="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
                 <div class="min-w-0 flex-1 basis-56">
-                  <div class="flex flex-wrap items-center gap-1.5">
-                    <span class="text-[14px] text-ink" dir="auto">{ruleName(s.rule)}</span>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-m text-ink" dir="auto">{ruleName(s.rule)}</span>
                     {#if r}<Badge size="sm" tone={r.incomeTaxPct === null ? "warn" : r.incomeTaxPct >= 100 ? "good" : r.incomeTaxPct > 0 ? "accent" : "bad"}>{r.incomeTaxPct === null ? t("taxtags.byUseShort") : pct(r.incomeTaxPct)}</Badge>{/if}
                     {#if r && shaky(r)}<Badge size="sm" tone="warn">{t("taxtags.verify")}</Badge>{/if}
                     <Badge size="sm">{t(`taxtags.tx.kind.${s.kind}`)}</Badge>
                   </div>
-                  <div class="text-[12px] text-sub [overflow-wrap:anywhere]" dir="auto">{sample(s)}</div>
-                  <div class="text-[12px] text-sub">
+                  <div class="text-s text-sub [overflow-wrap:anywhere]" dir="auto">{sample(s)}</div>
+                  <div class="text-s text-sub">
                     {#if s.kind === "uncategorized"}
                       {s.deductible === null ? t("taxtags.tx.needsShare") : t("taxtags.tx.upTo", { amount: fmt(s.deductible) })}{#if s.capped} <span class="text-warn">{t("trips.tx.capped")}</span>{/if}
                     {:else}
@@ -155,7 +155,7 @@
                     {/if}
                   </div>
                 </div>
-                <div class="num text-[14px] whitespace-nowrap text-ink">{fmt(s.gross)}</div>
+                <div class="num text-m whitespace-nowrap text-ink">{fmt(s.gross)}</div>
                 <Button size="sm" variant="primary" icon="tag" onclick={() => tagAs(s)}>{t("taxtags.tx.tagN", { n: s.ids.length, rule: bidi(ruleName(s.rule)) })}</Button>
               </li>
             {/each}
@@ -165,14 +165,14 @@
 
       {#if losses.length}
         <section aria-labelledby="ded-lost">
-          <h3 id="ded-lost" class="text-[14px] text-ink">{t("taxtags.tx.lostTitle")}</h3>
-          <p class="text-[13px] text-sub">{t("taxtags.tx.lostSub")}</p>
-          <div class="-mx-4 mt-2 sm:-mx-5">
+          <h3 id="ded-lost" class="text-m text-ink">{t("taxtags.tx.lostTitle")}</h3>
+          <p class="text-m text-sub">{t("taxtags.tx.lostSub")}</p>
+          <div class="-mx-4 mt-2 sm:-mx-4">
             <Table {columns} rows={all ? losses : losses.slice(0, 8)} key={(r) => r.id} caption={t("taxtags.tx.lostTitle")} {sort} {onsort} onrowclick={(r) => open(r.id)}>
               {#snippet cell(r, c)}
                 {#if c.key === "date"}{mdy(r.date)}
                 {:else if c.key === "desc"}<span dir="auto" class="text-ink">{r.desc}</span>
-                {:else if c.key === "rule"}<span dir="auto" class="text-ink-2">{r.rule ? ruleName(r.rule) : "—"}</span>
+                {:else if c.key === "rule"}<span dir="auto" class="text-ink">{r.rule ? ruleName(r.rule) : "—"}</span>
                 {:else if c.key === "gross"}{fmt(r.gross)}
                 {:else if c.key === "pct"}{pct(r.pct)}
                 {:else if c.key === "deductible"}{fmt(r.deductible)}
@@ -186,21 +186,21 @@
 
       {#if res.byRule.length}
         <section aria-labelledby="ded-by">
-          <h3 id="ded-by" class="text-[14px] text-ink">{t("taxtags.tx.byRule")}</h3>
+          <h3 id="ded-by" class="text-m text-ink">{t("taxtags.tx.byRule")}</h3>
           <BarList items={res.byRule.map((x) => ({ key: x.rule, label: ruleName(x.rule), value: x.deductible }))} currency={cur} />
         </section>
       {/if}
 
       <section aria-labelledby="ded-trips">
         <div class="flex flex-wrap items-baseline gap-x-3">
-          <h3 id="ded-trips" class="text-[14px] text-ink">{t("trips.tx.title")}</h3>
-          <a class="text-[13px] text-accent-ink hover:underline" href={url("/trips")}>{res.trips.length ? t("trips.tx.manage") : t("trips.tx.add")}</a>
+          <h3 id="ded-trips" class="text-m text-ink">{t("trips.tx.title")}</h3>
+          <a class="text-m text-accent hover:underline" href={url("/trips")}>{res.trips.length ? t("trips.tx.manage") : t("trips.tx.add")}</a>
         </div>
         {#if res.trips.length}
-          <p class="text-[13px] text-sub">{t("trips.tx.sub")}</p>
+          <p class="text-m text-sub">{t("trips.tx.sub")}</p>
           <ul class="mt-2 divide-y divide-line">
             {#each res.trips as r (r.trip.id)}
-              <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2.5 text-[13px]">
+              <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2 text-m">
                 <a class="min-w-0 flex-1 basis-44 text-ink [overflow-wrap:anywhere] hover:underline" href={url("/trips")} dir="auto">{r.trip.name}</a>
                 {#if r.fxMissing}<Badge size="sm" tone="warn">{t("trips.fxMissingShort")}</Badge>{/if}
                 {#if r.mixed}<Badge size="sm">{t("trips.mixed", { b: r.trip.businessDays, d: r.days })}</Badge>{/if}
@@ -209,23 +209,23 @@
               </li>
             {/each}
           </ul>
-        {:else}<p class="text-[13px] text-sub">{t("trips.tx.none")}</p>{/if}
+        {:else}<p class="text-m text-sub">{t("trips.tx.none")}</p>{/if}
       </section>
 
       {#if res.caps.length}
         <section aria-labelledby="ded-caps">
-          <h3 id="ded-caps" class="text-[14px] text-ink">{t("taxtags.tx.capsTitle")}</h3>
+          <h3 id="ded-caps" class="text-m text-ink">{t("taxtags.tx.capsTitle")}</h3>
           <ul class="mt-2 space-y-3">
             {#each res.caps as c (c.rule)}
               <li>
-                <div class="flex flex-wrap items-baseline gap-x-2 text-[13px]">
-                  <span class="min-w-0 flex-1 text-ink-2" dir="auto">{ruleName(c.rule)}</span>
+                <div class="flex flex-wrap items-baseline gap-x-2 text-m">
+                  <span class="min-w-0 flex-1 text-ink" dir="auto">{ruleName(c.rule)}</span>
                   <span class="num text-ink">{t("taxtags.tx.capUsed", { used: fmt(c.used), amount: fmt(c.amount), per: t(`taxtags.per.${c.per}`) })}</span>
                 </div>
-                <div class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fill" role="meter" aria-label={ruleName(c.rule)} aria-valuemin={0} aria-valuemax={c.amount} aria-valuenow={Math.min(c.used, c.amount)}>
+                <div class="mt-1 h-1.5 overflow-hidden rounded-full bg-fill" role="meter" aria-label={ruleName(c.rule)} aria-valuemin={0} aria-valuemax={c.amount} aria-valuenow={Math.min(c.used, c.amount)}>
                   <div class="h-full rounded-full {c.used >= c.amount ? 'bg-bad' : c.used >= c.amount * 0.8 ? 'bg-warn' : 'bg-good'}" style:width="{Math.min(100, (c.used / c.amount) * 100)}%"></div>
                 </div>
-                {#if c.over}<div class="mt-1 text-[12px] text-warn">{t("taxtags.tx.capOver", { n: c.over })}</div>{/if}
+                {#if c.over}<div class="mt-1 text-s text-warn">{t("taxtags.tx.capOver", { n: c.over })}</div>{/if}
               </li>
             {/each}
           </ul>
@@ -234,14 +234,14 @@
 
       {#if gaps.length}
         <section aria-labelledby="ded-gaps">
-          <h3 id="ded-gaps" class="text-[14px] text-ink">{t("taxtags.tx.gapsTitle")}</h3>
-          <p class="text-[13px] text-sub">{t("taxtags.tx.gapsCount", { n: gaps.length, amount: fmt(gapSum) })}</p>
+          <h3 id="ded-gaps" class="text-m text-ink">{t("taxtags.tx.gapsTitle")}</h3>
+          <p class="text-m text-sub">{t("taxtags.tx.gapsCount", { n: gaps.length, amount: fmt(gapSum) })}</p>
           <ul class="mt-1 divide-y divide-line">
             {#each gaps.slice(0, 6) as r (r.id)}
               <li>
-                <button type="button" onclick={() => open(r.id)} class="flex w-full items-center gap-3 rounded-md py-2 text-start text-[13px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50">
-                  <Icon name="alert" size={14} class="shrink-0 text-warn" />
-                  <span class="min-w-0 flex-1 text-ink-2 [overflow-wrap:anywhere]" dir="auto">{r.desc}</span>
+                <button type="button" onclick={() => open(r.id)} class="flex w-full items-center gap-3 rounded py-2 text-start text-m hover:bg-fill">
+                  <Icon name="alert" class="shrink-0 text-warn" />
+                  <span class="min-w-0 flex-1 text-ink [overflow-wrap:anywhere]" dir="auto">{r.desc}</span>
                   <span class="text-sub">{mdy(r.date)}</span>
                   <span class="num text-ink">{fmt(r.deductible)}</span>
                 </button>
@@ -253,37 +253,37 @@
 
       {#if mv.relevant.length || mv.other.length}
         <section aria-labelledby="ded-moves">
-          <h3 id="ded-moves" class="text-[14px] text-ink">{t("taxtags.tx.movesTitle")}</h3>
+          <h3 id="ded-moves" class="text-m text-ink">{t("taxtags.tx.movesTitle")}</h3>
           <ul class="mt-2 divide-y divide-line">
             {#each mv.relevant as m (m.id)}
-              <li class="py-2.5">
+              <li class="py-2">
                 <details>
-                  <summary class="cursor-pointer text-[14px] text-ink" dir="auto">{m.title[lang()]}</summary>
-                  <div class="mt-2 space-y-1.5 text-[13px] text-ink-2" dir="auto" lang="en">
+                  <summary class="cursor-pointer text-m text-ink" dir="auto">{m.title[lang()]}</summary>
+                  <div class="mt-2 space-y-1 text-m text-ink" dir="auto" lang="en">
                     <p>{m.effect}</p>
                     <p class="text-sub">{m.when}</p>
-                    <p>{#each m.sources as s (s.url)}<a class="me-3 text-accent-ink hover:underline" href={s.url} target="_blank" rel="noreferrer">{s.title}</a>{/each}</p>
+                    <p>{#each m.sources as s (s.url)}<a class="me-3 text-accent hover:underline" href={s.url} target="_blank" rel="noreferrer">{s.title}</a>{/each}</p>
                   </div>
                 </details>
               </li>
             {/each}
           </ul>
           {#if mv.other.length}
-            <details class="mt-2 text-[13px]">
+            <details class="mt-2 text-m">
               <summary class="cursor-pointer text-sub hover:text-ink">{t("taxtags.tx.movesOther", { n: mv.other.length })}</summary>
-              <ul class="mt-2 list-disc space-y-1 ps-5 text-ink-2">{#each mv.other as m (m.id)}<li dir="auto">{m.title[lang()]}</li>{/each}</ul>
+              <ul class="mt-2 list-disc space-y-1 ps-4 text-ink">{#each mv.other as m (m.id)}<li dir="auto">{m.title[lang()]}</li>{/each}</ul>
             </details>
           {/if}
         </section>
       {/if}
 
-      <div class="space-y-1 border-t border-line pt-3 text-[12px] text-faint">
+      <div class="space-y-1 border-t border-line pt-3 text-s text-sub">
         <p>{t("taxtags.tx.disclaimer")}</p>
         {#if table()?.disclaimer}<p dir="auto" lang="en">{table()!.disclaimer}</p>{/if}
         {#if sources.length}
           <details>
             <summary class="cursor-pointer hover:text-ink">{t("taxtags.tx.sources", { n: sources.length })}</summary>
-            <ul class="mt-1 space-y-0.5">{#each sources as s (s.url)}<li><a class="text-accent-ink [overflow-wrap:anywhere] hover:underline" href={s.url} target="_blank" rel="noreferrer" dir="auto">{s.title}</a></li>{/each}</ul>
+            <ul class="mt-1 space-y-0">{#each sources as s (s.url)}<li><a class="text-accent [overflow-wrap:anywhere] hover:underline" href={s.url} target="_blank" rel="noreferrer" dir="auto">{s.title}</a></li>{/each}</ul>
           </details>
         {/if}
       </div>

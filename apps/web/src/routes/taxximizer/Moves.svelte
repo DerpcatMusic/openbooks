@@ -83,7 +83,7 @@
   {/snippet}
 
   <div class="mb-3 overflow-x-auto pb-1">
-    <Segmented value={bucket} onchange={(k) => (bucket = k as Bucket)} size="sm" label={t("moves.title")} items={bucketItems} />
+    <Segmented value={bucket} onchange={(k) => (bucket = k as Bucket)} label={t("moves.title")} items={bucketItems} />
   </div>
 
   <ul class="divide-y divide-line">
@@ -92,28 +92,28 @@
       <li class="py-3">
         <button
           type="button"
-          class="-mx-2 flex w-[calc(100%+1rem)] items-start gap-2.5 rounded-lg px-2 py-1 text-start outline-none transition-colors hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50"
+          class="-mx-2 flex w-[calc(100%+1rem)] items-start gap-2 rounded px-2 py-1 text-start transition-colors hover:bg-fill"
           aria-expanded={isOpen}
           onclick={() => (open = isOpen ? null : m.id)}
         >
-          <span class="mt-2 size-1.5 shrink-0 rounded-full {dotClass(m.confidence)}" aria-hidden="true"></span>
+          <span class="mt-2 size-2 shrink-0 rounded-full {dotClass(m.confidence)}" aria-hidden="true"></span>
           <span class="min-w-0 flex-1">
-            <span class="block text-[14px] font-medium text-ink" dir="auto">{m.title[lang()]}</span>
-            <span class="mt-1 flex flex-wrap items-center gap-1.5">
+            <span class="block text-m font-bold text-ink" dir="auto">{m.title[lang()]}</span>
+            <span class="mt-1 flex flex-wrap items-center gap-2">
               <Badge size="sm">{catLabel(m.cat)}</Badge>
-              {#if m.statute}<span class="truncate text-[11px] text-faint" dir="ltr">{m.statute}</span>{/if}
+              {#if m.statute}<span class="truncate text-s text-sub" dir="ltr">{m.statute}</span>{/if}
             </span>
           </span>
-          <span class="flex shrink-0 flex-col items-end gap-0.5 pt-0.5">
+          <span class="flex shrink-0 flex-col items-end gap-1 pt-1">
             {#if r && r.now > 0}
-              <span class="num text-[14px] font-medium whitespace-nowrap text-good">{t(r.deferred ? "moves.nowDeferred" : "moves.now", { amount: ils(r.now) })}</span>
+              <span class="num text-m font-bold whitespace-nowrap text-good">{t(r.deferred ? "moves.nowDeferred" : "moves.now", { amount: ils(r.now) })}</span>
             {/if}
             {#if r?.later && r.later > 0}
-              <span class="num text-[12px] whitespace-nowrap text-accent-ink">{t("moves.later", { amount: ils(r.later) })}</span>
+              <span class="num text-s whitespace-nowrap text-accent">{t("moves.later", { amount: ils(r.later) })}</span>
             {/if}
-            {#if !r}<span class="text-[12px] text-faint">{t("moves.needFx")}</span>{/if}
+            {#if !r}<span class="text-s text-sub">{t("moves.needFx")}</span>{/if}
           </span>
-          <Icon name="chevron-right" size={14} class="mt-1.5 shrink-0 text-faint transition-transform duration-150 {isOpen ? 'rotate-90' : 'rtl:-scale-x-100'}" />
+          <Icon name="chevron-right" class="mt-1 shrink-0 text-sub transition-transform duration-150 {isOpen ? 'rotate-90' : 'rtl:-scale-x-100'}" />
         </button>
 
         {#if isOpen}
@@ -123,11 +123,11 @@
                 <Input numeric type="number" step="any" label={`${x.label[lang()]}${unit[x.kind] ? ` (${unit[x.kind]})` : ""}`} value={shown(m, x.key)} oninput={(e) => set(m, x.key, e.currentTarget.value)} />
               {/each}
             </div>
-            <p class="text-[13px] text-ink-2" dir="auto">{m.how[lang()]}</p>
-            <p class="text-[12px] text-warn" dir="auto">{m.risk[lang()]}</p>
-            <div class="flex flex-wrap items-center gap-2 text-[12px] text-sub">
+            <p class="text-m text-ink" dir="auto">{m.how[lang()]}</p>
+            <p class="text-s text-warn" dir="auto">{m.risk[lang()]}</p>
+            <div class="flex flex-wrap items-center gap-2 text-s text-sub">
               <Badge size="sm" tone={m.confidence === "high" ? "good" : m.confidence === "medium" ? "warn" : "bad"}>{t(`moves.conf.${m.confidence}`)}</Badge>
-              {#each m.src as s, n (n)}<a class="text-accent-ink hover:underline" href={s} target="_blank" rel="noreferrer">{t("taxximizer.source")} {n + 1}</a>{/each}
+              {#each m.src as s, n (n)}<a class="text-accent hover:underline" href={s} target="_blank" rel="noreferrer">{t("taxximizer.source")} {n + 1}</a>{/each}
             </div>
           </div>
         {/if}
@@ -142,5 +142,5 @@
       </Button>
     </div>
   {/if}
-  <p class="mt-2 text-[12px] text-faint">{t("moves.guardrail")}</p>
+  <p class="mt-2 text-s text-sub">{t("moves.guardrail")}</p>
 </Card>

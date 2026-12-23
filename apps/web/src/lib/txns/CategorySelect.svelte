@@ -9,7 +9,7 @@
   import { group } from "@openbooks/core";
   import { catGroups, catLabel, typeLabel, isUS, isArchived, setAccount } from "#lib/stores/books.svelte.ts";
   import { t, bidi } from "#lib/i18n.svelte.ts";
-  import { Icon, place } from "#lib/ui/index.ts";
+  import { Icon, place, type SelectGroup } from "#lib/ui/index.ts";
   import { slug } from "./txns.ts";
 
   let {
@@ -22,6 +22,8 @@
     disabled = false,
     class: cls = "",
     children,
+    groups: given,
+    text: shownAs,
   }: {
     value?: string;
     onchange: (category: string) => void;
@@ -33,6 +35,10 @@
     disabled?: boolean;
     class?: string;
     children?: Snippet;
+    /** The accounts to offer instead of the open business's (rows of another business); nothing can be created then. */
+    groups?: () => SelectGroup[];
+    /** What the trigger shows instead of the account's own label. */
+    text?: string;
   } = $props();
 
   const id = $props.id();
@@ -48,13 +54,13 @@
     /** the list's popover element is created on first open: a long table only pays for its trigger buttons */
     made = $state(false);
   const ask = $derived(!value || value === "ask");
-  const text = $derived(ask ? (placeholder ?? t("common.uncategorized")) : catLabel(value));
+  const text = $derived(shownAs ?? (ask ? (placeholder ?? t("common.uncategorized")) : catLabel(value)));
 
   const groups = $derived.by(() => {
     if (!shown) return [];
     const s = q.trim().toLowerCase();
     const match = (o: { value: string; label: string }) => !s || o.label.toLowerCase().includes(s) || o.value.includes(s);
-    const all = catGroups();
+    const all = given ? given() : catGroups();
     const out: { label: string; options: Opt[] }[] = [];
     const live = sugg.filter((c) => !isArchived(c)); // archived accounts are out of the pickers
     if (live.length && !s) out.push({ label: t("combo.suggested"), options: live.map((c) => ({ value: c, label: catLabel(c), hint: typeLabel(group(c)) })) });
@@ -63,7 +69,7 @@
       if (options.length) out.push({ label: g.label, options });
     }
     const name = q.trim();
-    if (name && slug(name) && !all.some((g) => g.options.some((o) => o.label.toLowerCase() === s)))
+    if (!given && name && slug(name) && !all.some((g) => g.options.some((o) => o.label.toLowerCase() === s)))
       out.push({
         label: t("combo.create"),
         options: (isUS() ? ["expense", "cogs", "revenue", "other-income"] : ["business", "personal", "own", "capital"]).map((g) => ({
@@ -90,7 +96,7 @@
   function pick(c: string) {
     close();
     if (c && c !== value) {
-      if (isArchived(c)) void setAccount(c, { archived: false }); // naming an archived account again brings it back
+      if (!given && isArchived(c)) void setAccount(c, { archived: false }); // naming an archived account again brings it back
       onchange(c);
     }
   }
@@ -140,17 +146,17 @@
   class={children
     ? cls
     : [
-        "inline-flex max-w-full items-center gap-1.5 text-start outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-50",
-        variant === "pill" ? "min-h-8 rounded-full bg-fill py-1 ps-3 pe-2.5 text-[14px] hover:bg-line-strong" : "-mx-1.5 h-7 rounded-md px-1.5 whitespace-nowrap hover:bg-fill",
-        ask ? "text-warn" : "text-ink-2 hover:text-ink",
+        "inline-flex max-w-full items-center gap-2 text-start transition-colors disabled:opacity-40",
+        variant === "pill" ? "min-h-8 rounded-full bg-fill py-1 ps-3 pe-2 text-m hover:bg-line" : "-mx-2 h-8 rounded px-2 whitespace-nowrap hover:bg-fill",
+        ask ? "text-warn" : "text-ink hover:text-ink",
         cls,
       ]}>
   {#if children}
     {@render children()}
   {:else}
-    {#if ask && variant === "inline"}<span class="size-1.5 shrink-0 rounded-full bg-warn"></span>{/if}
+    {#if ask && variant === "inline"}<span class="size-2 shrink-0 rounded-full bg-warn"></span>{/if}
     <span class="min-w-0 [overflow-wrap:anywhere]">{text}</span>
-    <Icon name="chevron-down" size={13} class="opacity-60" />
+    <Icon name="chevron-down" class="opacity-40" />
   {/if}
 </button>
 
@@ -165,12 +171,12 @@
   ontoggle={toggled}
   onclick={(e) => e.stopPropagation()}
   class={[
-    "fixed inset-auto m-0 max-h-[min(372px,calc(100dvh-16px))] w-[min(320px,calc(100vw-16px))] flex-col overflow-hidden rounded-xl border border-line-strong bg-panel p-0 text-ink shadow-[var(--shadow)] open:flex",
-    above && "h-[min(372px,calc(100dvh-16px))]",
+    "fixed inset-auto m-0 max-h-96 w-rail flex-col overflow-hidden rounded-panel border border-line bg-panel p-0 text-ink shadow-pop open:flex",
+    above && "max-h-96",
   ]}>
   {#if shown}
-    <label class="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3 text-sub">
-      <Icon name="search" size={15} />
+    <label class="flex h-10 shrink-0 items-center gap-2 border-b border-line px-3 text-sub">
+      <Icon name="search" />
       <input
         bind:this={input}
         bind:value={q}
@@ -184,11 +190,11 @@
         aria-controls="{id}-list"
         aria-autocomplete="list"
         aria-activedescendant={flat[active] ? `${id}-o${active}` : undefined}
-        class="ui-align h-full w-full min-w-0 bg-transparent text-[14px] text-ink outline-none placeholder:text-faint" />
+        class="ui-align h-full w-full min-w-0 bg-transparent text-m text-ink placeholder:text-sub" />
     </label>
     <div class="min-h-0 flex-1 overflow-y-auto p-1" role="listbox" id="{id}-list" aria-label={t("common.ledgerAccount")}>
       {#each groups as g, gi (gi)}
-        <div role="presentation" class="px-2.5 pt-2 pb-1 text-[11px] font-medium tracking-wide text-faint uppercase">{g.label}</div>
+        <div role="presentation" class="px-2 pt-2 pb-1 text-s font-bold text-sub uppercase">{g.label}</div>
         {#each g.options as o (o.value + gi)}
           {@const i = flat.indexOf(o)}
           <button
@@ -199,15 +205,15 @@
             aria-selected={i === active}
             onmouseenter={() => (active = i)}
             onclick={() => pick(o.value)}
-            class="flex min-h-9 w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-start text-[14px] {i === active ? 'bg-fill text-ink' : 'text-ink-2'}">
-            {#if o.create}<Icon name="plus" size={14} class="text-accent-ink" />{/if}
+            class="flex min-h-8 w-full items-center gap-2 rounded px-2 py-1 text-start text-m {i === active ? 'bg-fill text-ink' : 'text-ink'}">
+            {#if o.create}<Icon name="plus" class="text-accent" />{/if}
             <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{o.label}</span>
-            {#if o.hint}<span class="shrink-0 text-[12px] whitespace-nowrap text-faint">{o.hint}</span>{/if}
-            {#if o.value === value}<Icon name="tick" size={14} class="text-accent-ink" />{/if}
+            {#if o.hint}<span class="shrink-0 text-s whitespace-nowrap text-sub">{o.hint}</span>{/if}
+            {#if o.value === value}<Icon name="tick" class="text-accent" />{/if}
           </button>
         {/each}
       {:else}
-        <div class="px-3 py-6 text-center text-[13px] text-sub">{t("combo.none")}</div>
+        <div class="px-3 py-6 text-center text-m text-sub">{t("combo.none")}</div>
       {/each}
     </div>
   {/if}

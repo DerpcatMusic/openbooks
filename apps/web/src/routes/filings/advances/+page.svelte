@@ -108,25 +108,25 @@
     </div>
 
     <Card title={t("adv.tax")} description={t("adv.taxHint")} flush>
-      <div class="grid gap-3 border-b border-line px-4 py-4 sm:grid-cols-3 sm:px-5">
+      <div class="grid gap-3 border-b border-line px-4 py-4 sm:grid-cols-3 sm:px-4">
         <Input label={t("adv.rate")} type="number" step="0.01" min="0" numeric value={s.taxAdvanceRatePct || ""} placeholder="0" hint={t("adv.rateHint")} onchange={(e) => patchIl({ taxAdvanceRatePct: Math.max(0, +e.currentTarget.value || 0) })} />
         <Select label={t("filings.taxAdvanceFrequency")} value={s.taxAdvanceFrequency} options={[{ value: "monthly", label: t("filings.monthly") }, { value: "bimonthly", label: t("filings.bimonthly") }, { value: "none", label: t("filings.noAdvances") }]} onchange={(v) => patchIl({ taxAdvanceFrequency: v as "monthly" | "bimonthly" | "none" })} />
       </div>
       {#if s.taxAdvanceFrequency === "none"}
-        <p class="px-4 py-5 text-[14px] text-sub sm:px-5">{t("adv.noneText")}</p>
+        <p class="px-4 py-4 text-m text-sub sm:px-4">{t("adv.noneText")}</p>
       {:else}
-        {#if !s.taxAdvanceRatePct}<p role="note" class="border-b border-warn/30 bg-warn/8 px-4 py-2.5 text-[13px] text-warn sm:px-5">{t("adv.rateMissing")}</p>{/if}
+        {#if !s.taxAdvanceRatePct}<p role="note" class="border-b border-warn/40 bg-warn/15 px-4 py-2 text-m text-warn sm:px-4">{t("adv.rateMissing")}</p>{/if}
         {@render advanceTable("tax", taxRows, t("adv.tax"))}
       {/if}
     </Card>
 
     {#if sole}
       <Card title={t("adv.bl")} description={t("adv.blHint")} flush>
-        <div class="grid gap-3 border-b border-line px-4 py-4 sm:grid-cols-3 sm:px-5">
+        <div class="grid gap-3 border-b border-line px-4 py-4 sm:grid-cols-3 sm:px-4">
           <Input label={t("adv.blIncome")} type="number" step="1" min="0" numeric value={s.blMonthlyIncome ?? ""} placeholder={String(blIncome)} hint={t("adv.blIncomeHint", { y: y - 1, v: money(Math.round(lastProfit / 12)) })} onchange={(e) => patchIl({ blMonthlyIncome: e.currentTarget.value === "" ? null : Math.max(0, +e.currentTarget.value || 0) })} />
         </div>
         {#if blRows.length}{@render advanceTable("bl", blRows, t("adv.bl"))}
-        {:else}<p class="px-4 py-5 text-[14px] text-sub sm:px-5">{t("adv.blOff")}</p>{/if}
+        {:else}<p class="px-4 py-4 text-m text-sub sm:px-4">{t("adv.blOff")}</p>{/if}
       </Card>
     {/if}
 
@@ -134,8 +134,8 @@
       <Card title={t("adv.payments")} flush>
         <ul class="divide-y divide-line">
           {#each mine as p (p.id)}
-            <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2.5 text-[14px] sm:px-5">
-              <span class="num w-24 shrink-0 text-ink-2">{mdy(p.date)}</span>
+            <li class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-2 text-m sm:px-4">
+              <span class="num w-24 shrink-0 text-ink">{mdy(p.date)}</span>
               <Badge size="sm">{t(`adv.kind.${p.kind}`)}</Badge>
               <span class="min-w-0 flex-1 text-sub">{p.row || t("adv.extra")}{p.txn ? ` · ${t("adv.linked")}` : ""}</span>
               <span class="num"><Money value={p.amount} cents={false} /></span>
@@ -145,7 +145,7 @@
         </ul>
       </Card>
     {/if}
-    <p class="text-[12px] text-faint">{t("adv.disclaimer")}</p>
+    <p class="text-s text-sub">{t("adv.disclaimer")}</p>
   {/if}
 </div>
 

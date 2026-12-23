@@ -4,7 +4,6 @@
   // Icon-only items must have `title` (used as aria-label).
   import Icon from "./Icon.svelte";
   import { nextIndex } from "./keys.ts";
-  import { ring } from "./styles.ts";
   import type { SegmentedItem } from "./types.ts";
 
   let {
@@ -12,9 +11,8 @@
     value = $bindable(),
     onchange,
     label,
-    size = "md",
     class: cls = "",
-  }: { items: SegmentedItem[]; value?: string; onchange?: (key: string) => void; label: string; size?: "sm" | "md"; class?: string } = $props();
+  }: { items: SegmentedItem[]; value?: string; onchange?: (key: string) => void; label: string; class?: string } = $props();
   let el = $state<HTMLElement>();
   const pick = (k: string) => {
     value = k;
@@ -36,7 +34,7 @@
   aria-label={label}
   tabindex="-1"
   onkeydown={key}
-  class={["inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-[18px] bg-fill p-0.5", cls]}>
+  class={["inline-flex max-w-full flex-wrap items-center gap-1 rounded-full bg-fill p-1", cls]}>
   {#each items as it (it.key)}
     {@const on = value === it.key}
     <button
@@ -49,13 +47,12 @@
       lang={it.lang}
       onclick={() => pick(it.key)}
       class={[
-        "inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full whitespace-nowrap transition-colors",
-        ring,
-        size === "sm" ? "h-6 text-[12px]" : "h-7 text-[13px]",
-        it.label ? "px-3" : size === "sm" ? "w-6" : "w-7",
-        on ? "bg-panel text-ink shadow-[0_1px_2px_rgb(0_0_0/0.12)]" : "text-sub hover:text-ink",
+        "inline-flex shrink-0 items-center justify-center gap-2 rounded-full whitespace-nowrap transition-colors",
+        "h-6 text-s",
+        it.label ? "px-3" : "w-8",
+        on ? "bg-panel text-ink " : "text-sub hover:text-ink",
       ]}>
-      {#if it.icon}<Icon name={it.icon} size={14} />{/if}{it.label ?? ""}
+      {#if it.icon}<Icon name={it.icon} />{/if}{it.label ?? ""}
     </button>
   {/each}
 </div>

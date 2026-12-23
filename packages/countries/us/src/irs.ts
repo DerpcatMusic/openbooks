@@ -40,7 +40,7 @@
 //   Page1[0].f1_14 1a gross receipts, f1_16 1c, f1_17 2 COGS, f1_18 3 gross profit, f1_19..f1_25 lines 4-10, f1_26 11 total income,
 //   f1_27..f1_41 lines 12-26 (f1_37 22 advertising, f1_41 26 other deductions), f1_42 27 total deductions,
 //   f1_43 28 taxable income before NOL, f1_47 30 taxable income, f1_48 31 total tax
-import { isCard, type FormHook, type Obligation } from "@openbooks/core";
+import { group, isCard, type FormHook, type Obligation } from "@openbooks/core";
 import { dueOn } from "./dates.ts";
 import type { IpLicenseArrangement5472, NonmonetaryTxn5472, PartVIIAnswers, UsProfile } from "./forms.ts";
 import type { UsTable } from "./schema.ts";
@@ -214,6 +214,38 @@ export function defaultEquity5472Treatment(t: { amount: number; kind?: string; a
   return undefined;
 }
 
+/** What the books keep for Form 5472 (doc "form5472"): treatment and party per transaction, off-bank events per tax year, more related parties. */
+export interface Form5472Doc {
+  treatments?: Readonly<Record<string, Part5472Treatment>>;
+  parties?: Readonly<Record<string, string>>;
+  relatedParties?: readonly RelatedParty5472[];
+  events?: Readonly<Record<string, readonly IrsTxn[]>>;
+}
+/** The off-bank events saved under tax year `y`; one dated in another year isn't this return's. */
+export const events5472 = (doc: Form5472Doc, y: number): IrsTxn[] => (doc.events?.[String(y)] ?? []).filter((ev) => !ev.date || ev.date.startsWith(`${y}-`));
+/** The year's reportable transactions: the owner and related-party ledger rows as the user treated them, then the off-bank events. */
+export const transactions5472 = (
+  rows: readonly { id: string; date: string; desc: string; memo?: string; amount: number; category: string; kind?: string; account?: string }[],
+  doc: Form5472Doc,
+  y: number,
+): IrsTxn[] => [
+  ...rows.map((t) => {
+    const equity = group(t.category) === "equity",
+      treatment = doc.treatments?.[t.id] ?? (equity ? defaultEquity5472Treatment(t) : undefined),
+      partyId = doc.parties?.[t.id];
+    return {
+      id: t.id,
+      date: t.date,
+      desc: t.memo ? `${t.desc} · ${t.memo}` : t.desc,
+      amount: t.amount,
+      ...(equity ? {} : { related: true }),
+      ...(treatment ? { treatment } : {}),
+      ...(partyId ? { partyId } : {}),
+    };
+  }),
+  ...events5472(doc, y),
+];
+
 /** Resolve the effective treatment of an IrsTxn (respects explicit `treatment`, falls back to legacy equity / related flag). */
 export function treatmentOf(t: IrsTxn): Part5472Treatment {
   if (t.treatment) return t.treatment;
@@ -241,6 +273,18 @@ export const PART_IV_MAP: Readonly<
   interest: iv("Page2[0].f2_20[0]", "Page2[0].f2_36[0]", "18", "32"),
   "other-part4": iv("Page2[0].f2_23[0]", "Page2[0].f2_39[0]", "21", "35"),
 };
+
+/** What the owner put in and took out, whatever the form calls it: contributions and costs they paid for the company, distributions net of refunds. */
+export function ownerFlows(d: Pick<IrsInput, "transactions">) {
+  let paidIn = 0,
+    tookOut = 0;
+  for (const t of d.transactions ?? []) {
+    const a = +t.amount || 0;
+    if (treatmentOf(t) === "distribution" || a < 0) tookOut -= a;
+    else paidIn += a;
+  }
+  return { paidIn: Math.round(paidIn * 100) / 100, tookOut: Math.round(tookOut * 100) / 100 };
+}
 
 /** Part IV monetary transactions summary (lines 9–22 received, lines 23–36 paid). */
 export function partIV(d: Pick<IrsInput, "transactions">) {
@@ -557,7 +601,7 @@ export function fields() {
 }
 
 /** Map Part VII question keys to their PDF checkbox index (c3_N[0] = Yes, c3_N[1] = No). */
-const PART_VII_BOX: Readonly<Record<keyof PartVIIAnswers, number>> = {
+export const PART_VII_BOX: Readonly<Record<keyof PartVIIAnswers, number>> = {
   q37: 1,
   q38a: 2,
   q38c: 3,

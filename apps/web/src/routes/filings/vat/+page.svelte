@@ -97,27 +97,27 @@
       <Button href="/filings">{t("filings.title")}</Button>
     </EmptyState>
   {:else}
-    <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div class="split items-start gap-4">
       <Card title={t("vat.fields")} description={t("vat.fieldsHint")} flush>
         <dl class="divide-y divide-line">
           {#each fields as f (f.key)}
-            <div class="flex items-baseline justify-between gap-4 px-4 py-3 sm:px-5 {f.strong ? 'bg-fill' : ''}">
-              <dt class="min-w-0 text-[14px] {f.strong ? 'font-medium text-ink' : 'text-ink-2'}">{f.label}</dt>
-              <dd class="num shrink-0 text-[15px] {f.strong ? 'font-medium text-ink' : ''}"><Money value={f.value} cents={false} /></dd>
+            <div class="flex items-baseline justify-between gap-4 px-4 py-3 sm:px-4 {f.strong ? 'bg-fill' : ''}">
+              <dt class="min-w-0 text-m {f.strong ? 'font-bold text-ink' : 'text-ink'}">{f.label}</dt>
+              <dd class="num shrink-0 text-m {f.strong ? 'font-bold text-ink' : ''}"><Money value={f.value} cents={false} /></dd>
             </div>
           {/each}
         </dl>
-        <p class="px-4 py-3 text-[12px] text-faint sm:px-5">{t("vat.rounding")}</p>
+        <p class="px-4 py-3 text-s text-sub sm:px-4">{t("vat.rounding")}</p>
       </Card>
 
       <div class="space-y-4">
         <Card title={t("vat.due")}>
-          <dl class="space-y-2 text-[14px]">
+          <dl class="space-y-2 text-m">
             {#each dueRows as [k, d, strong] (k)}
-              <div class="flex justify-between gap-3"><dt class="text-sub">{t(`vat.due.${k}`)}</dt><dd class="num {strong ? 'font-medium' : ''}">{mdy(d)}</dd></div>
+              <div class="flex justify-between gap-3"><dt class="text-sub">{t(`vat.due.${k}`)}</dt><dd class="num {strong ? 'font-bold' : ''}">{mdy(d)}</dd></div>
             {/each}
           </dl>
-          <p class="mt-3 text-[12px] text-faint">{t("vat.due.note")}</p>
+          <p class="mt-3 text-s text-sub">{t("vat.due.note")}</p>
           <Button class="mt-3" size="sm" href="/filings">{t("vat.markOnHub")}</Button>
         </Card>
         <Card title={t("vat.file")}>
@@ -128,9 +128,9 @@
               <Button variant="primary" icon="download" onclick={get} disabled={!file?.text}>{t("vat.download")}</Button>
               {#if file && !file.problems.length && !file.error}<Badge tone="good" icon="check">{t("vat.fileOk")}</Badge>{/if}
             </div>
-            {#each file?.problems ?? [] as x (x.code)}<p class="mt-2 text-[12px] text-bad">{t(`vat.check.${x.code}`, { a: x.a ?? 0, b: x.b ?? 0 })}</p>{/each}
-            {#if file?.error}<p class="mt-2 text-[12px] text-bad" dir="auto">{t("vat.check.build", { msg: bidi(file.error) })}</p>{/if}
-            <p class="mt-3 text-[12px] text-faint">{t("vat.fileNote")}</p>
+            {#each file?.problems ?? [] as x (x.code)}<p class="mt-2 text-s text-bad">{t(`vat.check.${x.code}`, { a: x.a ?? 0, b: x.b ?? 0 })}</p>{/each}
+            {#if file?.error}<p class="mt-2 text-s text-bad" dir="auto">{t("vat.check.build", { msg: bidi(file.error) })}</p>{/if}
+            <p class="mt-3 text-s text-sub">{t("vat.fileNote")}</p>
           {/if}
         </Card>
       </div>
@@ -140,7 +140,7 @@
       <Card title={t("vat.issues")} flush>
         <ul class="divide-y divide-line">
           {#each r.issues as i, n (n)}
-            <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2.5 text-[13px] sm:px-5">
+            <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2 text-m sm:px-4">
               <Badge size="sm" tone={ISSUE_LEVEL[i.level]}>{t(`vat.level.${i.level}`)}</Badge>
               <span class="min-w-0 flex-1" dir="auto">{t(`vat.issue.${i.code}`, { ref: i.receipt ? t("vat.receiptRef", { n: i.ref ?? "" }) : (i.ref ?? ""), v: i.v ?? 0 })}</span>
             </li>
@@ -168,12 +168,12 @@
           {:else if c.key === "date"}{l.date}
           {:else}<Money value={l[c.key as "net" | "vat"]} cents={false} />{/if}
         {/snippet}
-        {#snippet empty()}<p class="px-4 py-6 text-[14px] text-sub sm:px-5">{t("vat.noLines")}</p>{/snippet}
+        {#snippet empty()}<p class="px-4 py-6 text-m text-sub sm:px-4">{t("vat.noLines")}</p>{/snippet}
       </Table>
     </Card>
 
     <Card title={t("vat.steps")}>
-      <ol class="list-decimal space-y-1.5 ps-5 text-[14px] text-ink-2">
+      <ol class="list-decimal space-y-1 ps-4 text-m text-ink">
         {#each [1, 2, 3, 4, 5, 6] as n (n)}<li>{t(`vat.step.${n}`)}</li>{/each}
       </ol>
     </Card>

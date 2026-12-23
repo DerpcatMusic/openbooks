@@ -34,3 +34,5 @@ export * from "./sha1.ts";
 export * from "./assets.ts";
 export * from "./provenance.ts";
 export * from "./categorize.ts";
+export * from "./services.ts";
+export * from "./picture.ts";

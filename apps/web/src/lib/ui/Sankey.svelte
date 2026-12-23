@@ -8,7 +8,6 @@
   import { moneyText } from "./money.ts";
   import { scramble } from "../privacy.svelte.ts";
   import { bandPath, sankey, sankeyHubs, type FlowHubEdge, type FlowItem, type FlowNode } from "./sankey.ts";
-  import { ring } from "./styles.ts";
   type Meta = Omit<FlowItem, "value">;
   let {
     sources,
@@ -87,7 +86,7 @@
 <div data-ui="sankey" class="relative min-w-0" bind:clientWidth={w} role="figure" aria-label={label}>
   {#if lay.total}
     {#if columns}
-      <div class="mb-2 flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.06em] text-faint" aria-hidden="true">
+      <div class="mb-2 flex items-center justify-between text-s font-bold uppercase text-sub" aria-hidden="true">
         <span class="truncate px-1" style:width="{inset - 8}px" style:text-align={rtl ? "left" : "right"}>{columns[0]}</span>
         <span class="truncate text-center">{columns[1]}</span>
         <span class="truncate px-1" style:width="{inset - 8}px" style:text-align={rtl ? "right" : "left"}>{columns[2]}</span>
@@ -136,9 +135,8 @@
       <button
         type="button"
         class={[
-          "absolute flex flex-col justify-center rounded-md px-1 leading-tight transition-opacity duration-150 hover:bg-hover",
-          ring,
-          hover && hover !== n.key && "opacity-45",
+          "absolute flex flex-col justify-center rounded px-1 transition-opacity duration-150 hover:bg-fill",
+          hover && hover !== n.key && "opacity-40",
         ]}
         style:top="{n.cy - SLOT / 2}px"
         style:height="{SLOT}px"
@@ -152,20 +150,20 @@
         onfocus={() => (hover = n.key)}
         onblur={() => (hover = null)}
         onclick={() => click(n)}>
-        <span class="block max-w-full truncate text-[12px] text-ink-2" dir="auto"><bdi>{n.label}</bdi></span>
-        <span class="block text-[12px] whitespace-nowrap"
-          ><Money value={n.value} {currency} cents={false} class="text-ink" /> <span class="num text-[11px] text-sub">{share(n.value)}</span></span>
+        <span class="block max-w-full truncate text-s text-ink" dir="auto"><bdi>{n.label}</bdi></span>
+        <span class="block text-s whitespace-nowrap"
+          ><Money value={n.value} {currency} cents={false} class="text-ink" /> <span class="num text-s text-sub">{share(n.value)}</span></span>
       </button>
     {/each}
 
     {#if !multiHub && midNodes[0]}
       {@const midNode = midNodes[0]}
       <div
-        class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-lg border border-line bg-panel/95 px-2 py-1 text-center text-[11px] leading-tight shadow-[var(--shadow)]"
+        class="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded border border-line bg-panel/95 px-2 py-1 text-center text-s shadow-pop"
         style:left="{X(midNode.x) + NW / 2}px"
         style:top="{midNode.y + midNode.h / 2}px">
         <div class="text-sub">{midNode.label}</div>
-        <Money value={midNode.value} {currency} cents={false} class="text-[13px] text-ink" />
+        <Money value={midNode.value} {currency} cents={false} class="text-m text-ink" />
       </div>
     {:else if multiHub}
       {#each midNodes as mn (mn.key)}
@@ -174,11 +172,10 @@
           type="button"
           disabled={!clickable}
           class={[
-            "absolute -translate-x-1/2 -translate-y-1/2 rounded-lg border px-2.5 py-1 text-center text-[11px] leading-tight shadow-[var(--shadow)] backdrop-blur transition-all duration-150",
-            mn.isChild ? "border-dashed border-accent/60 bg-panel/95" : "border-line-strong bg-panel/95",
-            clickable ? "cursor-pointer hover:border-accent hover:bg-hover" : "cursor-default",
-            ring,
-            hover && hover !== mn.key && "opacity-45",
+            "absolute -translate-x-1/2 -translate-y-1/2 rounded border px-2 py-1 text-center text-s shadow-pop backdrop-blur transition-all duration-150",
+            mn.isChild ? "border-dashed border-accent/40 bg-panel/95" : "border-line bg-panel/95",
+            clickable ? "cursor-pointer hover:border-accent hover:bg-fill" : "cursor-default",
+            hover && hover !== mn.key && "opacity-40",
           ]}
           style:left="{X(mn.x) + NW / 2}px"
           style:top="{mn.cy}px"
@@ -189,14 +186,14 @@
           onfocus={() => (hover = mn.key)}
           onblur={() => (hover = null)}
           onclick={() => click(mn)}>
-          <div class="flex items-center justify-center gap-1 truncate text-ink-2" dir="auto">
-            {#if mn.isChild}<span class="text-accent-ink">↳</span>{/if}
-            <span class="truncate font-medium"><bdi>{mn.label}</bdi></span>
-            {#if mn.expandable}<span class="shrink-0 text-[10px] text-accent-ink">▸</span>{/if}
+          <div class="flex items-center justify-center gap-1 truncate text-ink" dir="auto">
+            {#if mn.isChild}<span class="text-accent">↳</span>{/if}
+            <span class="truncate font-bold"><bdi>{mn.label}</bdi></span>
+            {#if mn.expandable}<span class="shrink-0 text-s text-accent">▸</span>{/if}
           </div>
           <div class="flex items-center justify-center gap-1 whitespace-nowrap">
-            <Money value={mn.value} {currency} cents={false} class="text-[12px] text-ink" />
-            {#if mn.sub}<span class="truncate text-[10px] text-sub">· {mn.sub}</span>{/if}
+            <Money value={mn.value} {currency} cents={false} class="text-s text-ink" />
+            {#if mn.sub}<span class="truncate text-s text-sub">· {mn.sub}</span>{/if}
           </div>
         </button>
       {/each}
@@ -207,7 +204,7 @@
     {/if}
     </div>
   {:else}
-    <p class="py-10 text-center text-[14px] text-sub">{t("chart.nothing")}</p>
+    <p class="py-8 text-center text-m text-sub">{t("chart.nothing")}</p>
   {/if}
 </div>
 

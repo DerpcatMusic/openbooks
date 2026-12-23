@@ -1,8 +1,8 @@
 // The writer refuses a form it cannot fill completely; every field the 5472 / 1120 maps write exists in the blanks next to this file.
 import { readFileSync } from "node:fs";
-import { PDFDocument } from "pdf-lib";
+import { PDFDict, PDFDocument, PDFStream } from "pdf-lib";
 import { describe, expect, it } from "vite-plus/test";
-import { defaultReferenceId, form1120, form1120ProForma, form5472, PRO_FORMA_STAMP, type IrsInput } from "@openbooks/country-us";
+import { defaultReferenceId, form1120, form1120ProForma, form5472, IRS_PREFIX, PRO_FORMA_STAMP, type IrsInput } from "@openbooks/country-us";
 import { fill1120, filingPacket, NoBlank, writeFields } from "./pdf.ts";
 
 const blank = (f: string) => PDFDocument.load(readFileSync(new URL(`./${f}`, import.meta.url)));
@@ -71,6 +71,22 @@ describe("every field the IRS maps write exists in the blank", () => {
     expect(writeFields(await blank("f1120.pdf"), form1120ProForma({ ...full, year: 2026, forcePeriodHeader: true }))).toEqual([]);
     expect(writeFields(await blank("f1120.pdf"), form1120(corp))).toEqual([]);
   });
+  it("draws ticks as shapes, so a box never prints empty where ZapfDingbats is missing", async () => {
+    const doc = await blank("f5472.pdf");
+    writeFields(doc, { "Page1[0].c1_4[0]": "X" });
+    const [w] = doc.getForm().getCheckBox(`${IRS_PREFIX}Page1[0].c1_4[0]`).acroField.getWidgets();
+    const on = doc.context.lookup((w!.getNormalAppearance() as PDFDict).get(w!.getAppearanceState()!));
+    expect(on).toBeInstanceOf(PDFStream);
+    expect(String((on as PDFStream).dict)).not.toContain("ZaDb");
+  });
+  it("prints a line that is too long smaller instead of cutting it off", async () => {
+    const doc = await blank("f5472.pdf");
+    writeFields(doc, { "Page1[0].f1_22[0]": "REF" + "W".repeat(37), "Page1[0].f1_21[0]": "REF1" });
+    const size = (n: string) =>
+      Number(/([\d.]+) Tf/.exec(doc.getForm().getTextField(`${IRS_PREFIX}Page1[0].${n}`).acroField.getDefaultAppearance() ?? "")?.[1]);
+    expect(size("f1_22[0]")).toBeLessThan(6);
+    expect(size("f1_21[0]")).toBeGreaterThanOrEqual(8);
+  });
   it("a field the blank lacks is reported, not skipped", async () => {
     expect(writeFields(await blank("f5472.pdf"), { "Page9[0].nope[0]": "x" })).toEqual([expect.stringContaining("Page9[0].nope[0]")]);
   });
@@ -84,12 +100,12 @@ describe("1120 blank resolution & 2026 DE pro-forma support", () => {
 
   it("renders 2026 foreign-owned DE pro-forma 1120 and full filing packet (1120 + 5472 + Part V + Part VI)", async () => {
     await withLocalPdfFetch(async () => {
-      const proFormaBytes = await fill1120({ ...full, year: 2026, formed: "2026-03-11" });
+      const proFormaBytes = await fill1120({ ...full, year: 2026, formed: "2026-03-12" });
       const loaded1120 = await PDFDocument.load(proFormaBytes);
       expect(loaded1120.getPageCount()).toBeGreaterThanOrEqual(1);
       expect(PRO_FORMA_STAMP).toBe("Foreign-owned U.S. DE");
 
-      const packetBytes = await filingPacket({ ...full, year: 2026, formed: "2026-03-11" });
+      const packetBytes = await filingPacket({ ...full, year: 2026, formed: "2026-03-12" });
       const loadedPacket = await PDFDocument.load(packetBytes);
       // 1 page (1120 pro-forma) + 3 pages (Form 5472) + 1 page (Part V statement) + 1 page (Part VI statement) = 6 pages
       expect(loadedPacket.getPageCount()).toBe(6);

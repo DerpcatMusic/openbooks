@@ -2,14 +2,9 @@
 export default {
   "type.loan": "Loans",
 
-  "money.transfers.title": "Transfers between your accounts",
-  "money.transfers.sub": "These look like money moving between your own accounts. Confirm to file both sides; a pair you reject isn't suggested again.",
-  "money.transfers.out": "Out of",
-  "money.transfers.in": "Into",
+  "money.transfers.title": "Same money?",
   "money.transfers.confirm": "Confirm",
   "money.transfers.reject": "Not a transfer",
-  "money.transfers.diff": "{pct} apart at the day's rate",
-  "money.transfers.as": "Files as: {out} · {in}",
 
   "money.anchor.col": "Opening balance",
   "money.anchor.set": "Set",

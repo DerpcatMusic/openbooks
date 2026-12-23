@@ -49,7 +49,7 @@
 
 <div class="space-y-6 px-4 py-4 sm:px-8">
   <StatutoryBanner />
-  <div role="note" class="rounded-lg border border-warn/30 bg-warn/8 px-4 py-3 text-[13px] text-warn">{t("uniform.notRegistered")}</div>
+  <div role="note" class="rounded border border-warn/40 bg-warn/15 px-4 py-3 text-m text-warn">{t("uniform.notRegistered")}</div>
   {#if !S.data || !isIL() || !bizType()}
     <EmptyState icon="download" title={t("filings.noType")} text={t("adv.ilOnly")} />
   {:else}
@@ -61,28 +61,28 @@
       </div>
       <div class="mt-4 flex flex-wrap items-center gap-3">
         <Button variant="primary" icon="download" onclick={get} disabled={!out}>{t("uniform.download")}</Button>
-        {#if bad}<span class="text-[13px] text-bad">{t("uniform.badRange")}</span>
-        {:else if !s.vatId}<span class="text-[13px] text-sub">{t("uniform.needId")}</span>{/if}
+        {#if bad}<span class="text-m text-bad">{t("uniform.badRange")}</span>
+        {:else if !s.vatId}<span class="text-m text-sub">{t("uniform.needId")}</span>{/if}
       </div>
     </Card>
 
     {#if out}
       <Card title={t("uniform.summary")} description={out.dir}>
-        <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-[14px] sm:grid-cols-4">
+        <dl class="grid grid-cols-2 gap-x-6 gap-y-2 text-m sm:grid-cols-4">
           {#each Object.entries(out.counts) as [k, n] (k)}
-            <div><dt class="text-[12px] text-sub"><Badge size="sm">{k}</Badge> {t(`uniform.rec.${k}`)}</dt><dd class="num mt-1 text-[18px]">{n}</dd></div>
+            <div><dt class="text-s text-sub"><Badge size="sm">{k}</Badge> {t(`uniform.rec.${k}`)}</dt><dd class="num mt-1 text-l">{n}</dd></div>
           {/each}
         </dl>
-        {#each out.notes.slice(0, 6) as n, i (i)}<p class="mt-2 text-[13px] text-warn" dir="auto">{t(`uniform.note.${n.code}`, { n: n.n ?? 0, ref: n.ref ?? "" })}</p>{/each}
-        {#if out.notes.length > 6}<p class="mt-2 text-[13px] text-sub">{t("uniform.moreNotes", { n: out.notes.length - 6 })}</p>{/if}
+        {#each out.notes.slice(0, 6) as n, i (i)}<p class="mt-2 text-m text-warn" dir="auto">{t(`uniform.note.${n.code}`, { n: n.n ?? 0, ref: n.ref ?? "" })}</p>{/each}
+        {#if out.notes.length > 6}<p class="mt-2 text-m text-sub">{t("uniform.moreNotes", { n: out.notes.length - 6 })}</p>{/if}
       </Card>
     {/if}
 
     <Card title={t("uniform.how")}>
-      <ol class="list-decimal space-y-1.5 ps-5 text-[14px] text-ink-2">
+      <ol class="list-decimal space-y-1 ps-4 text-m text-ink">
         {#each [1, 2, 3, 4] as n (n)}<li>{t(`uniform.step.${n}`)}</li>{/each}
       </ol>
-      <p class="mt-3 text-[12px] text-faint">{t("uniform.unverified")}</p>
+      <p class="mt-3 text-s text-sub">{t("uniform.unverified")}</p>
     </Card>
   {/if}
 </div>

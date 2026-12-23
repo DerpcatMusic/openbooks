@@ -222,7 +222,7 @@
   const share = (n: number) => (r?.best ? Math.max(0, Math.min(1, scramble(n) / Math.max(1, ...r.ranked.map((x) => scramble(x.keep))))) : 0);
 
   // "test it": keep vs revenue, same expense ratio, every structure → where the lines cross is where switching pays
-  const COLORS: Record<string, string> = { patur: "var(--color-s1)", murshe: "var(--color-s2)", ltd: "var(--color-s3)", llc: "var(--color-s4)", ccorp: "var(--color-s5)" };
+  const COLORS: Record<string, string> = { patur: "var(--color-accent)", murshe: "var(--color-pink)", ltd: "var(--color-good)", llc: "var(--color-warn)", ccorp: "var(--color-violet)" };
   let cw = $state(640);
   const padL = 64,
     padR = 12,
@@ -321,20 +321,20 @@
   {/snippet}
 </PageHeader>
 
-<div class="px-4 pt-5 pb-12 sm:px-8">
+<div class="px-4 pt-4 pb-12 sm:px-8">
   {#if !S.data}
     <Skeleton class="h-64" />
   {:else if !ready}
-    <Card><p class="text-[14px] text-sub">{t("taxximizer.noRates", { y })}</p></Card>
+    <Card><p class="text-m text-sub">{t("taxximizer.noRates", { y })}</p></Card>
   {:else if noFx || !r}
     <Card>
-      <p class="text-[14px] text-warn">{t("taxximizer.fxMissing")}</p>
+      <p class="text-m text-warn">{t("taxximizer.fxMissing")}</p>
       <Input class="mt-3 w-full sm:w-52" numeric type="number" step="any" label={t("taxximizer.fx")} value="" hint={t("taxximizer.fxHintUS")} onchange={(e) => set("fx", num(e))} />
     </Card>
   {:else}
-    <div class="grid gap-4 2xl:grid-cols-[320px_minmax(0,1fr)]">
+    <div class="grid gap-4 2xl:grid-cols-[var(--container-rail)_minmax(0,1fr)]">
       <!-- inputs: one column beside the results on wide screens, two columns above them below 2xl (the table needs the width) -->
-      <aside class="panel grid h-fit min-w-0 content-start gap-4 p-4 sm:p-5 md:grid-cols-2 2xl:grid-cols-1" aria-label={t("taxximizer.inputs")}>
+      <aside class="panel grid h-fit min-w-0 content-start gap-4 p-4 sm:p-4 md:grid-cols-2 2xl:grid-cols-1" aria-label={t("taxximizer.inputs")}>
         <Segmented class="w-full md:col-span-2 2xl:col-span-1" label={t("taxximizer.inputs")} items={MODES} value={mode} onchange={(v) => set("mode", v)} />
         {#if whatif}
           <Input numeric type="number" step="any" label={t("taxximizer.revenue")} value={i.revenue} hint={t("taxximizer.revenueHint", { amount: ils(toIls(P.revenue)), y })} onchange={(e) => set("revenue", num(e))} />
@@ -348,37 +348,37 @@
             hint={t("taxximizer.vatExpensesHint")}
             onchange={(e) => set("vatExpenses", num(e))} />
         {:else}
-          <dl class="space-y-1.5 text-[14px]">
+          <dl class="space-y-1 text-m">
             <div class="flex gap-3"><dt class="flex-1 text-sub">{t("taxximizer.revenueY", { y })}</dt><dd class="num text-ink">{ils(i.revenue)}</dd></div>
             <div class="flex gap-3"><dt class="flex-1 text-sub">{t("taxximizer.expensesY", { y })}</dt><dd class="num text-ink">{ils(i.expenses)}</dd></div>
-            {#if cut > 0}<div class="text-[12px] text-sub">{t("taxtags.tx.cutNote", { amount: ils(toIls(cut)) })} <a class="text-accent-ink hover:underline" href="#deductions">{t("taxtags.tx.title")}</a></div>{/if}
-            {#if P.uncat}<div class="text-[12px] text-warn">{t("taxximizer.uncat", { amount: ils(Math.abs(toIls(P.uncat))) })}</div>{/if}
-            {#if isUS()}<div class="text-[12px] text-faint">{t("taxximizer.dollarBooks", { fx: ltr(String(fx ?? "")) })}</div>{/if}
+            {#if cut > 0}<div class="text-s text-sub">{t("taxtags.tx.cutNote", { amount: ils(toIls(cut)) })} <a class="text-accent hover:underline" href="#deductions">{t("taxtags.tx.title")}</a></div>{/if}
+            {#if P.uncat}<div class="text-s text-warn">{t("taxximizer.uncat", { amount: ils(Math.abs(toIls(P.uncat))) })}</div>{/if}
+            {#if isUS()}<div class="text-s text-sub">{t("taxximizer.dollarBooks", { fx: ltr(String(fx ?? "")) })}</div>{/if}
           </dl>
         {/if}
-        <div class="text-[13px] text-sub">
+        <div class="text-m text-sub">
           <div>{t("taxximizer.whoPays")}</div>
           <Segmented class="mt-1 w-full" label={t("taxximizer.whoPays")} items={CLIENTS} value={i.clients} onchange={(v) => set("clients", v)} />
-          <span class="mt-1 block text-[12px] text-faint">{t(`taxximizer.clientsHint.${i.clients}`)}</span>
+          <span class="mt-1 block text-s text-sub">{t(`taxximizer.clientsHint.${i.clients}`)}</span>
         </div>
         <Input numeric type="number" step="any" label={t("taxximizer.points")} value={i.points} hint={t("taxximizer.pointsHint")} onchange={(e) => set("points", num(e))} />
         <Input numeric type="number" step="any" label={t("taxximizer.fx")} value={fx ?? ""} hint={t(isUS() ? "taxximizer.fxHintUS" : "taxximizer.fxHint")} onchange={(e) => set("fx", num(e))} />
         <Checkbox label={t("taxximizer.paturOk")} description={t("taxximizer.paturOkHint")} checked={i.paturOk} onchange={(v) => set("paturOk", v)} />
-        <details class="border-t border-line pt-3 text-[13px] md:col-span-2 2xl:col-span-1">
+        <details class="border-t border-line pt-3 text-m md:col-span-2 2xl:col-span-1">
           <summary class="cursor-pointer text-sub hover:text-ink">{t("taxximizer.costs")}</summary>
           <div class="mt-3 space-y-2">
             {#each COSTS as k (k)}
-              <label class="flex items-center gap-2 text-ink-2">
+              <label class="flex items-center gap-2 text-ink">
                 <span class="min-w-0 flex-1">{t(`taxximizer.cost.${k}`)}</span>
                 <input
                   type="number"
                   value={i.costs[k] ?? T.costs?.[k] ?? 0}
                   onchange={(e) => set("costs", { ...i.costs, [k]: num(e) })}
                   dir="ltr"
-                  class="num h-8 w-24 shrink-0 rounded-lg border border-line-strong bg-panel px-2 text-end text-[13px] text-ink outline-none focus:ring-2 focus:ring-accent/50" />
+                  class="num h-8 w-24 shrink-0 rounded border border-line bg-panel px-2 text-end text-m text-ink" />
               </label>
             {/each}
-            <p class="text-[12px] text-faint">
+            <p class="text-s text-sub">
               {t("taxximizer.costsNote", { llc: U.costs?.llc ?? 0, ccorp: U.costs?.ccorp ?? 0 })}
               {#if T.costsNote}<span dir="auto">{T.costsNote}</span>{/if}
             </p>
@@ -388,57 +388,57 @@
 
       <div class="min-w-0 space-y-4">
         {#if r.best}
-          <section class="panel glow p-4 sm:p-5">
+          <section class="panel p-4 sm:p-4">
             <div class="flex flex-wrap items-start gap-x-3 gap-y-3">
-              <Icon name="sparkle" size={20} class="mt-1 shrink-0 text-accent-ink" />
+              <Icon name="sparkle" class="mt-1 shrink-0 text-accent" />
               <div class="min-w-0 flex-1 basis-56">
-                <div class="text-[13px] text-sub">{t("taxximizer.keepsMost")}</div>
-                <div class="display text-[24px] leading-8 text-ink">{L(r.best)}</div>
-                <div class="mt-1 text-[14px] text-ink-2">{levers(r.best)}</div>
+                <div class="text-m text-sub">{t("taxximizer.keepsMost")}</div>
+                <div class="display text-l text-ink">{L(r.best)}</div>
+                <div class="mt-1 text-m text-ink">{levers(r.best)}</div>
               </div>
               <div class="text-end">
-                <div class="text-[13px] text-sub">{t("taxximizer.youKeep")}</div>
-                <div class="display num text-[28px] leading-8 whitespace-nowrap text-ink">{ils(r.best.keep)}</div>
-                {#if base?.ok && base.key !== r.best.key}<div class="text-[13px] text-good">{t("taxximizer.vs", { amount: ils(r.best.keep - base.keep), label: L(base) })}</div>{/if}
+                <div class="text-m text-sub">{t("taxximizer.youKeep")}</div>
+                <div class="display num text-xl whitespace-nowrap text-ink">{ils(r.best.keep)}</div>
+                {#if base?.ok && base.key !== r.best.key}<div class="text-m text-good">{t("taxximizer.vs", { amount: ils(r.best.keep - base.keep), label: L(base) })}</div>{/if}
               </div>
             </div>
-            {#if base}<div class="mt-3 text-[12px] text-faint">{t("taxximizer.setUp", { biz: bidi(bizLabel()), y })}</div>{/if}
+            {#if base}<div class="mt-3 text-s text-sub">{t("taxximizer.setUp", { biz: bidi(bizLabel()), y })}</div>{/if}
           </section>
         {/if}
 
-        <Segmented value={txmTab} onchange={(k) => (txmTab = k as typeof txmTab)} size="sm" label={t("taxximizer.title")} items={txmTabItems} />
+        <Segmented value={txmTab} onchange={(k) => (txmTab = k as typeof txmTab)} label={t("taxximizer.title")} items={txmTabItems} />
 
         {#if txmTab === "moves"}
         <Card title={t("taxximizer.strat.title")} description={t("taxximizer.strat.sub", { types: types.map(typeLabel).join(" + ") || bizLabel(), y })}>
           {#snippet actions()}
             {#if totalPlaySave > 0}
               <div class="text-end">
-                <div class="text-[12px] text-sub">{t("taxximizer.strat.total")}</div>
-                <div class="display num text-[20px] whitespace-nowrap text-good">+{ils(totalPlaySave)}</div>
+                <div class="text-s text-sub">{t("taxximizer.strat.total")}</div>
+                <div class="display num text-l whitespace-nowrap text-good">+{ils(totalPlaySave)}</div>
               </div>
             {/if}
           {/snippet}
           {#if !plays.length}
-            <p class="text-[13px] text-sub">{t("taxximizer.strat.empty", { y })}</p>
+            <p class="text-m text-sub">{t("taxximizer.strat.empty", { y })}</p>
           {:else}
             <ul class="-mt-2 divide-y divide-line">
               {#each plays as play (play.id)}
-                <li class="py-3.5">
+                <li class="py-4">
                   <div class="flex flex-wrap items-start gap-x-3 gap-y-2">
                     <div class="min-w-0 flex-1 basis-60">
                       <div class="flex flex-wrap items-center gap-2">
                         <Badge size="sm" tone={play.category === "crossborder" ? "warn" : "accent"}>{t(`taxximizer.strat.cat.${play.category}`)}</Badge>
                         {#if play.risk !== "none"}<Badge size="sm" tone={play.risk === "high" ? "bad" : "warn"}>{t(`taxximizer.risk.${play.risk}`)}</Badge>{/if}
-                        <a class="text-[11px] text-accent-ink hover:underline" dir="ltr" href={play.sourceUrl} target="_blank" rel="noreferrer">{play.statute}</a>
+                        <a class="text-s text-accent hover:underline" dir="ltr" href={play.sourceUrl} target="_blank" rel="noreferrer">{play.statute}</a>
                       </div>
-                      <h3 class="mt-1.5 text-[14px] font-medium text-ink">{he ? play.title_he : play.title_en}</h3>
-                      <p class="mt-1 text-[13px] text-ink-2">{he ? play.summary_he : play.summary_en}</p>
-                      <p class="mt-1.5 text-[12px] text-sub"><strong>{t("taxximizer.strat.why")}</strong> {he ? play.appliesBecause_he : play.appliesBecause_en}</p>
-                      <p class="mt-1 text-[12px] text-faint"><strong>{t("taxximizer.strat.guardrail")}</strong> {he ? play.guardrail_he : play.guardrail_en}</p>
+                      <h3 class="mt-1 text-m font-bold text-ink">{he ? play.title_he : play.title_en}</h3>
+                      <p class="mt-1 text-m text-ink">{he ? play.summary_he : play.summary_en}</p>
+                      <p class="mt-1 text-s text-sub"><strong>{t("taxximizer.strat.why")}</strong> {he ? play.appliesBecause_he : play.appliesBecause_en}</p>
+                      <p class="mt-1 text-s text-sub"><strong>{t("taxximizer.strat.guardrail")}</strong> {he ? play.guardrail_he : play.guardrail_en}</p>
                     </div>
-                    <div class="flex shrink-0 flex-col items-end gap-1.5">
-                      {#if play.annualSavingIls > 0}<span class="num text-[15px] font-medium whitespace-nowrap text-good">+{ils(play.annualSavingIls)}</span>{/if}
-                      {#if play.deferralIls}<span class="text-[11px] whitespace-nowrap text-sub">{t("taxximizer.strat.deferral", { amount: ils(play.deferralIls) })}</span>{/if}
+                    <div class="flex shrink-0 flex-col items-end gap-2">
+                      {#if play.annualSavingIls > 0}<span class="num text-m font-bold whitespace-nowrap text-good">+{ils(play.annualSavingIls)}</span>{/if}
+                      {#if play.deferralIls}<span class="text-s whitespace-nowrap text-sub">{t("taxximizer.strat.deferral", { amount: ils(play.deferralIls) })}</span>{/if}
                       <Button variant="ghost" size="sm" href="{BASE}{play.actionHref}">{t("taxximizer.strat.action")}</Button>
                     </div>
                   </div>
@@ -452,8 +452,8 @@
           {#snippet actions()}
             {#if totalSave}
               <div class="text-end">
-                <div class="text-[12px] text-sub">{t("taxximizer.foundSoFar")}</div>
-                <div class="display num text-[20px] whitespace-nowrap text-good">{ils(totalSave)}</div>
+                <div class="text-s text-sub">{t("taxximizer.foundSoFar")}</div>
+                <div class="display num text-l whitespace-nowrap text-good">{ils(totalSave)}</div>
               </div>
             {/if}
           {/snippet}
@@ -464,31 +464,31 @@
               {#each [...saves, ...todo, ...(showAll ? asks : asks.slice(0, 6))] as x (x.item.id)}
                 {@const it = x.item}
                 <li class="py-3">
-                  <button class="flex w-full items-start gap-3 rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-accent/60" aria-expanded={open === it.id} onclick={() => (open = open === it.id ? null : it.id)}>
+                  <button class="flex w-full items-start gap-3 rounded text-start" aria-expanded={open === it.id} onclick={() => (open = open === it.id ? null : it.id)}>
                     <Icon
                       name={x.status === "save" ? "sparkle" : x.status === "check" ? "alert" : "check"}
-                      size={16}
-                      class="mt-0.5 shrink-0 {x.status === 'save' ? 'text-good' : x.status === 'check' ? 'text-warn' : 'text-faint'}" />
+                     
+                      class="mt-0 shrink-0 {x.status === 'save' ? 'text-good' : x.status === 'check' ? 'text-warn' : 'text-sub'}" />
                     <span class="min-w-0 flex-1">
-                      <span class="block text-[14px] text-ink">{he ? it.title_he : it.title_en}</span>
-                      <span class="block text-[12px] text-sub">
+                      <span class="block text-m text-ink">{he ? it.title_he : it.title_en}</span>
+                      <span class="block text-s text-sub">
                         {x.status === "ask" ? t("taxximizer.status.ask", { n: x.missing.length }) : x.status === "info" || x.status === "check" ? t(`taxximizer.status.${x.status}`) : he ? it.how_he : it.how_en}
                       </span>
                     </span>
                     <span class="flex shrink-0 flex-col items-end gap-1">
-                      {#if x.saving}<span class="num text-[14px] whitespace-nowrap text-good">+{ils(x.saving)}</span>{/if}
+                      {#if x.saving}<span class="num text-m whitespace-nowrap text-good">+{ils(x.saving)}</span>{/if}
                       {#if it.risk && it.risk !== "none"}<Badge size="sm" tone={it.risk === "high" ? "bad" : "warn"}>{t(`taxximizer.risk.${it.risk}`)}</Badge>{/if}
                     </span>
                   </button>
                   {#if open === it.id}
-                    <div class="mt-3 space-y-3 ps-7 text-[13px]">
+                    <div class="mt-3 space-y-3 ps-6 text-m">
                       {#each it.ask as q (q.key)}
                         <Ask {q} value={answerOf(answers, q.key)} onchange={(v) => answer(q.key, v)} />
                       {/each}
-                      <p class="text-ink-2">{he ? it.how_he : it.how_en}</p>
-                      <p class="text-[12px] text-faint">{t("taxximizer.rule")} <span dir="ltr" lang="en">{it.rule}</span></p>
-                      <p class="text-[12px] text-faint">
-                        {#each it.source.split(/\s*;\s*/) as src, n (n)}{#if src.startsWith("http")}<a class="me-2 text-accent-ink hover:underline" href={src} target="_blank" rel="noreferrer">{t("taxximizer.source")}</a>{:else}<span class="me-2" dir="auto">{src}</span>{/if}{/each}{t(it.verified ? "taxximizer.verified" : "taxximizer.unverified")}
+                      <p class="text-ink">{he ? it.how_he : it.how_en}</p>
+                      <p class="text-s text-sub">{t("taxximizer.rule")} <span dir="ltr" lang="en">{it.rule}</span></p>
+                      <p class="text-s text-sub">
+                        {#each it.source.split(/\s*;\s*/) as src, n (n)}{#if src.startsWith("http")}<a class="me-2 text-accent hover:underline" href={src} target="_blank" rel="noreferrer">{t("taxximizer.source")}</a>{:else}<span class="me-2" dir="auto">{src}</span>{/if}{/each}{t(it.verified ? "taxximizer.verified" : "taxximizer.unverified")}
                       </p>
                     </div>
                   {/if}
@@ -497,7 +497,7 @@
             </ul>
             <div class="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
               {#if asks.length > 6}<Button variant="ghost" size="sm" onclick={() => (showAll = !showAll)}>{showAll ? t("taxximizer.showFewer") : t("taxximizer.showAll", { n: asks.length })}</Button>{/if}
-              <span class="text-[12px] text-faint">{t("taxximizer.answersOnce")} <a class="text-accent-ink hover:underline" href="{BASE}/you">{t("taxximizer.youLink")}</a></span>
+              <span class="text-s text-sub">{t("taxximizer.answersOnce")} <a class="text-accent hover:underline" href="{BASE}/you">{t("taxximizer.youLink")}</a></span>
             </div>
           {/if}
         </Card>
@@ -512,21 +512,21 @@
               {#if c.key === "structure"}
                 <div class="py-1" data-k={x.key}>
                   <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-ink">
-                    <span class="size-2.5 shrink-0 rounded-full" style:background={COLORS[x.key]}></span>
+                    <span class="size-2 shrink-0 rounded-full" style:background={COLORS[x.key]}></span>
                     <span>{L(x)}</span>
                     {#if r.best?.key === x.key}<Badge size="sm" tone="accent">{t("taxximizer.best")}</Badge>{/if}
                     {#if base?.key === x.key}<Badge size="sm">{t("taxximizer.now")}</Badge>{/if}
                   </div>
                   {#if x.ok}
-                    <div class="mt-1 text-[12px] text-ink-2">{levers(x)}</div>
-                    <div class="mt-1 max-w-[46ch] text-[12px] text-faint">{t(`taxximizer.note.${x.noteKey}`)}</div>
+                    <div class="mt-1 text-s text-ink">{levers(x)}</div>
+                    <div class="mt-1 max-w-[46ch] text-s text-sub">{t(`taxximizer.note.${x.noteKey}`)}</div>
                   {:else}
-                    <div class="mt-1 text-[12px] text-bad">{t(`taxximizer.why.${x.why.k}`, { amount: ils(x.why.amount ?? 0) })}</div>
+                    <div class="mt-1 text-s text-bad">{t(`taxximizer.why.${x.why.k}`, { amount: ils(x.why.amount ?? 0) })}</div>
                   {/if}
                 </div>
               {:else if x.ok && c.key === "keep"}
                 <div class="num text-ink">{ils(x.keep)}</div>
-                <div class="text-[12px] text-sub"><span class="num pii">{pct(x.keep)}</span>{#if x.pension} · {t("taxximizer.inPension", { amount: ils(x.pension) })}{/if}</div>
+                <div class="text-s text-sub"><span class="num pii">{pct(x.keep)}</span>{#if x.pension} · {t("taxximizer.inPension", { amount: ils(x.pension) })}{/if}</div>
                 <div class="ms-auto mt-1 h-1 w-24 overflow-hidden rounded-full bg-fill" role="meter" aria-label={t("taxximizer.keepShare")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share(x.keep) * 100)}>
                   <div class="h-full rounded-full" style:width="{share(x.keep) * 100}%" style:background={COLORS[x.key]}></div>
                 </div>
@@ -550,17 +550,17 @@
               onpointerleave={() => (hoverIdx = -1)}>
               <g transform="translate({padL},{padT})">
                 {#each yTicks as g (g)}
-                  <line x1="0" x2={W} y1={sy(maxKeep * g)} y2={sy(maxKeep * g)} stroke={g === 0 ? "var(--color-line-strong)" : "var(--color-line)"} />
-                  <text x="-8" y={sy(maxKeep * g)} dominant-baseline="middle" text-anchor="end" class="fill-faint text-[11px] num">{tick(maxKeep * g)}</text>
+                  <line x1="0" x2={W} y1={sy(maxKeep * g)} y2={sy(maxKeep * g)} stroke={g === 0 ? "var(--color-line)" : "var(--color-line)"} />
+                  <text x="-8" y={sy(maxKeep * g)} dominant-baseline="middle" text-anchor="end" class="fill-sub text-s num">{tick(maxKeep * g)}</text>
                 {/each}
                 <line x1={sx(i.revenue)} x2={sx(i.revenue)} y1="0" y2={H} stroke="var(--color-sub)" stroke-dasharray="3 3" />
                 <text
                   x={sx(i.revenue)}
                   y="-5"
                   text-anchor={sx(i.revenue) < 24 ? "start" : sx(i.revenue) > W - 24 ? "end" : "middle"}
-                  class="fill-sub text-[10px] font-medium">{t("taxximizer.now")}</text>
+                  class="fill-sub text-s font-bold">{t("taxximizer.now")}</text>
                 {#if hoverPt}
-                  <line x1={sx(hoverPt.rev)} x2={sx(hoverPt.rev)} y1="0" y2={H} stroke="var(--color-line-strong)" />
+                  <line x1={sx(hoverPt.rev)} x2={sx(hoverPt.rev)} y1="0" y2={H} stroke="var(--color-line)" />
                 {/if}
                 {#each Object.keys(COLORS) as key (key)}
                   <path d={line(key)} fill="none" stroke={COLORS[key]} stroke-width={hoverKey === key ? 3 : 1.75} opacity={hoverKey && hoverKey !== key ? 0.2 : 1} />
@@ -572,7 +572,7 @@
                   {/if}
                 {/each}
                 {#each xTicks as g (g)}
-                  <text x={sx(MAXR * g)} y={H + 18} text-anchor={g === 0 ? "start" : g === 1 ? "end" : "middle"} class="fill-faint text-[11px] num">{tick(MAXR * g)}</text>
+                  <text x={sx(MAXR * g)} y={H + 18} text-anchor={g === 0 ? "start" : g === 1 ? "end" : "middle"} class="fill-sub text-s num">{tick(MAXR * g)}</text>
                 {/each}
               </g>
             </svg>
@@ -580,16 +580,16 @@
               {@const hx = padL + sx(hoverPt.rev)}
               {@const cardW = Math.min(220, W)}
               <div
-                class="pointer-events-none absolute top-2 z-20 rounded-xl border border-line-strong bg-panel/96 p-2.5 text-[12px] shadow-[var(--shadow)] backdrop-blur"
+                class="pointer-events-none absolute top-2 z-20 rounded-panel border border-line bg-panel/96 p-2 text-s shadow-pop backdrop-blur"
                 dir="auto"
                 style:width="{cardW}px"
                 style:left="{hx + 14 + cardW > svgW ? Math.max(padL, hx - 14 - cardW) : hx + 14}px">
-                <div class="mb-1.5 border-b border-line pb-1 text-sub">{t("taxximizer.hoverRev")} <span class="num text-ink">{ils(hoverPt.rev)}</span></div>
+                <div class="mb-1 border-b border-line pb-1 text-sub">{t("taxximizer.hoverRev")} <span class="num text-ink">{ils(hoverPt.rev)}</span></div>
                 {#each hoverPt.rows.filter((z) => z.ok).sort((a, b) => (b.ok ? b.keep : 0) - (a.ok ? a.keep : 0)) as x (x.key)}
                   {#if x.ok}
-                    <div class="flex items-center gap-2 py-0.5">
+                    <div class="flex items-center gap-2 py-0">
                       <span class="size-2 shrink-0 rounded-full" style:background={COLORS[x.key]}></span>
-                      <span class="min-w-0 flex-1 truncate text-ink-2">{L(x)}</span>
+                      <span class="min-w-0 flex-1 truncate text-ink">{L(x)}</span>
                       <span class="num text-ink">{ils(x.keep)}</span>
                     </div>
                   {/if}
@@ -597,9 +597,9 @@
               </div>
             {/if}
           </div>
-          <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-sub">
+          <div class="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-s text-sub">
             {#each r.rows as x (x.key)}
-              <button class="flex items-center gap-1.5 rounded-sm whitespace-nowrap outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60" onpointerenter={() => (hoverKey = x.key)} onpointerleave={() => (hoverKey = null)} onfocus={() => (hoverKey = x.key)} onblur={() => (hoverKey = null)}>
+              <button class="flex items-center gap-2 rounded whitespace-nowrap hover:text-ink" onpointerenter={() => (hoverKey = x.key)} onpointerleave={() => (hoverKey = null)} onfocus={() => (hoverKey = x.key)} onblur={() => (hoverKey = null)}>
                 <span class="size-2 shrink-0 rounded-full" style:background={COLORS[x.key]}></span>{L(x)}
               </button>
             {/each}
@@ -614,12 +614,12 @@
                 {lawsBusy ? t("taxximizer.laws.refreshing") : t("taxximizer.laws.refresh")}
               </Button>
             {/snippet}
-            <div class="flex flex-wrap items-center gap-2 text-[12px]">
+            <div class="flex flex-wrap items-center gap-2 text-s">
               {#if laws.summary.verified > 0}<Badge size="sm" tone="good">{t("taxximizer.laws.verified", { n: laws.summary.verified })}</Badge>{/if}
               {#if laws.summary.changed > 0}<Badge size="sm" tone="warn">{t("taxximizer.laws.changed", { n: laws.summary.changed })}</Badge>{/if}
               {#if laws.summary.unreachable > 0}<Badge size="sm" tone="bad">{t("taxximizer.laws.unreachable", { n: laws.summary.unreachable })}</Badge>{/if}
               {#if laws.summary.unverified > 0}<Badge size="sm">{t("taxximizer.laws.unverified", { n: laws.summary.unverified })}</Badge>{/if}
-              <span class="text-faint">
+              <span class="text-sub">
                 {laws.summary.lastCheckedAt ? t("taxximizer.laws.lastChecked", { at: laws.summary.lastCheckedAt.slice(0, 16).replace("T", " ") }) : t("taxximizer.laws.never")}
               </span>
             </div>
@@ -632,20 +632,20 @@
               <ul class="mt-3 divide-y divide-line border-t border-line">
                 {#each laws.sources as src (src.id)}
                   {@const st = src.verification?.status ?? "unverified"}
-                  <li class="py-2.5 text-[12px]">
+                  <li class="py-2 text-s">
                     <div class="flex flex-wrap items-center gap-2">
                       <Badge size="sm" tone={st === "verified" ? "good" : st === "changed" ? "warn" : st === "unreachable" ? "bad" : undefined}>{src.jurisdiction.toUpperCase()}</Badge>
-                      <span class="font-medium text-ink">{src.authority}</span>
-                      <a class="truncate text-accent-ink hover:underline" dir="ltr" href={src.url} target="_blank" rel="noreferrer">{src.url}</a>
+                      <span class="font-bold text-ink">{src.authority}</span>
+                      <a class="truncate text-accent hover:underline" dir="ltr" href={src.url} target="_blank" rel="noreferrer">{src.url}</a>
                     </div>
                     {#if src.verification?.matchedSignals.length}
                       <div class="mt-1 text-sub">{t("taxximizer.laws.signals", { list: src.verification.matchedSignals.join(", ") })}</div>
                     {/if}
                     {#if src.verification?.missingSignals.length}
-                      <div class="mt-0.5 text-warn">{t("taxximizer.laws.missingSignals", { list: src.verification.missingSignals.join(", ") })}</div>
+                      <div class="mt-0 text-warn">{t("taxximizer.laws.missingSignals", { list: src.verification.missingSignals.join(", ") })}</div>
                     {/if}
                     {#if src.verification?.error}
-                      <div class="mt-0.5 text-bad" dir="ltr">{src.verification.error}</div>
+                      <div class="mt-0 text-bad" dir="ltr">{src.verification.error}</div>
                     {/if}
                   </li>
                 {/each}
@@ -655,11 +655,11 @@
         {/if}
 
         <Card title={t("taxximizer.assumes")}>
-          <ul class="list-disc space-y-1 ps-5 text-[13px] text-ink-2">
+          <ul class="list-disc space-y-1 ps-4 text-m text-ink">
             {#each [1, 2, 3, 4] as n (n)}<li>{t(`taxximizer.assume.${n}`)}</li>{/each}
             <li>{t("taxximizer.assume.5", { note: bidi(T.ltdNote ?? T.note ?? "") })}</li>
           </ul>
-          <p class="mt-3 text-[12px] text-faint">{t("taxximizer.disclaimer")}</p>
+          <p class="mt-3 text-s text-sub">{t("taxximizer.disclaimer")}</p>
         </Card>
         {/if}
       </div>

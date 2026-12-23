@@ -252,9 +252,9 @@
     {:else if c.key === "amount"}
       <Money value={r.amt} currency={cur} class="text-ink" />
     {:else if c.key === "due"}
-      <Money value={r.due} currency={cur} class={r.due ? "text-ink" : "text-faint"} />
+      <Money value={r.due} currency={cur} class={r.due ? "text-ink" : "text-sub"} />
     {:else}
-      <Icon name="chevron-right" size={14} class="text-faint rtl:-scale-x-100" />
+      <Icon name="chevron-right" class="text-sub rtl:-scale-x-100" />
     {/if}
   {/snippet}
   {#snippet looseActions(l)}
@@ -267,19 +267,19 @@
 <Drawer bind:open={drawer} title={draft?.number ?? ""} width={480}>
   {#if draft}
     {@const st = status(draft)}
-    <div class="px-4 py-5 sm:px-5">
+    <div class="px-4 py-4 sm:px-4">
       <Badge tone={STATUS[st]}>{t(`bills.status.${st}`)}</Badge>
-      {#if st === "overdue" || (st === "partial" && isOverdue(draft))}<Badge tone="bad" class="ms-1.5">{t("bills.status.overdue")}</Badge>{/if}
-      <div class="display mt-2 text-[32px] leading-10"><Money value={dTotal} currency={cur} class="text-ink" /></div>
+      {#if st === "overdue" || (st === "partial" && isOverdue(draft))}<Badge tone="bad" class="ms-2">{t("bills.status.overdue")}</Badge>{/if}
+      <div class="display mt-2 text-xl"><Money value={dTotal} currency={cur} class="text-ink" /></div>
       {#if dPaid && draft.status !== "draft"}
-        <dl class="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
-          <div class="flex items-baseline gap-1.5"><dt class="text-sub">{t("bills.paidSoFar")}</dt><dd><Money value={dPaid} currency={cur} class="text-good" /></dd></div>
-          <div class="flex items-baseline gap-1.5"><dt class="text-sub">{t("bills.col.due")}</dt><dd><Money value={dDue} currency={cur} class="text-ink" /></dd></div>
+        <dl class="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-m">
+          <div class="flex items-baseline gap-2"><dt class="text-sub">{t("bills.paidSoFar")}</dt><dd><Money value={dPaid} currency={cur} class="text-good" /></dd></div>
+          <div class="flex items-baseline gap-2"><dt class="text-sub">{t("bills.col.due")}</dt><dd><Money value={dDue} currency={cur} class="text-ink" /></dd></div>
         </dl>
       {/if}
     </div>
 
-    <div class="space-y-3 border-t border-line px-4 py-4 sm:px-5">
+    <div class="space-y-3 border-t border-line px-4 py-4 sm:px-4">
       <Input label={t("bills.col.vendor")} bind:value={vName} oninput={pickVendor} disabled={locked} list="ob-vendors" placeholder={t("bills.vendorPh")} autocomplete="off" />
       <datalist id="ob-vendors">{#each vendors as v (v.id)}<option value={v.name}></option>{/each}</datalist>
       <div class="grid gap-3 sm:grid-cols-2">
@@ -287,7 +287,7 @@
         <Input label={t("bills.date")} type="date" bind:value={draft.date} disabled={locked} />
         <Input label={t("bills.dueDate")} type="date" bind:value={draft.due} disabled={locked} />
         {#if !locked}
-          <div class="flex flex-wrap items-end gap-1.5" role="group" aria-label={t("bills.terms")}>
+          <div class="flex flex-wrap items-end gap-2" role="group" aria-label={t("bills.terms")}>
             {#each TERMS as [l, n] (n)}
               <Button size="sm" variant={draft.due === addDays(draft.date, n) ? "secondary" : "ghost"} aria-pressed={draft.due === addDays(draft.date, n)} onclick={() => (draft!.due = addDays(draft!.date, n))}>{l}</Button>
             {/each}
@@ -296,8 +296,8 @@
       </div>
     </div>
 
-    <div class="border-t border-line px-4 py-4 sm:px-5">
-      <div class="text-[13px] text-ink-2">{t("bills.lines")}</div>
+    <div class="border-t border-line px-4 py-4 sm:px-4">
+      <div class="text-m text-ink">{t("bills.lines")}</div>
       {#each draft.lines as l, i (i)}
         <div class="mt-2 grid grid-cols-[minmax(0,1fr)_6.5rem_2rem] items-end gap-2">
           <Input label={t("common.description")} hideLabel={i > 0} bind:value={l.desc} disabled={locked} />
@@ -310,27 +310,27 @@
       {/each}
       <div class="mt-3 flex flex-wrap items-center gap-2">
         {#if !locked}<Button size="sm" variant="ghost" icon="plus" onclick={() => draft!.lines.push({ desc: "", amount: 0, account: "" })}>{t("bills.addLine")}</Button>{/if}
-        <dl class="ms-auto grid grid-cols-[auto_auto] items-baseline gap-x-4 text-end text-[13px]">
-          <dt class="text-sub">{t("common.total")}</dt><dd><Money value={dTotal} currency={cur} class="text-[15px] text-ink" /></dd>
+        <dl class="ms-auto grid grid-cols-[auto_auto] items-baseline gap-x-4 text-end text-m">
+          <dt class="text-sub">{t("common.total")}</dt><dd><Money value={dTotal} currency={cur} class="text-m text-ink" /></dd>
         </dl>
       </div>
     </div>
 
-    <div class="border-t border-line px-4 py-4 sm:px-5">
-      <label class="block text-[13px] text-ink-2" for="ob-bill-memo">{t("bills.memo")}</label>
-      <textarea id="ob-bill-memo" bind:value={draft.memo} rows="3" dir="auto" disabled={locked} class="mt-1 w-full rounded-lg border border-line-strong bg-panel px-3 py-2 text-[14px] text-ink outline-none hover:border-ink/30 focus:ring-2 focus:ring-accent/50 disabled:opacity-50"></textarea>
+    <div class="border-t border-line px-4 py-4 sm:px-4">
+      <label class="block text-m text-ink" for="ob-bill-memo">{t("bills.memo")}</label>
+      <textarea id="ob-bill-memo" bind:value={draft.memo} rows="3" dir="auto" disabled={locked} class="mt-1 w-full rounded border border-line bg-panel px-3 py-2 text-m text-ink hover:border-ink/40 disabled:opacity-40"></textarea>
     </div>
 
     {#if draft.payments.length}
-      <div class="border-t border-line px-4 py-4 sm:px-5">
-        <div class="text-[13px] text-ink-2">{t("bills.payments")}</div>
-        <ul class="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line">
+      <div class="border-t border-line px-4 py-4 sm:px-4">
+        <div class="text-m text-ink">{t("bills.payments")}</div>
+        <ul class="mt-2 divide-y divide-line overflow-hidden rounded-panel border border-line">
           {#each draft.payments as p (p.id)}
             {@const tx = txnOf(p.txn)}
-            <li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-[13px]">
-              <Icon name="check" size={14} class="shrink-0 text-good" />
+            <li class="flex flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-m">
+              <Icon name="check" class="shrink-0 text-good" />
               <span class="num w-24 shrink-0 text-sub">{mdy(p.date)}</span>
-              <span class="min-w-0 flex-1 basis-24 truncate text-ink-2" dir="auto">{tx ? who(tx) : t("bills.paidOutsideShort")}</span>
+              <span class="min-w-0 flex-1 basis-24 truncate text-ink" dir="auto">{tx ? who(tx) : t("bills.paidOutsideShort")}</span>
               <Money value={p.amount} currency={cur} class="text-ink" />
               {#if tx}<Button size="sm" variant="ghost" onclick={() => openTxn(tx.id)}>{t("bills.openTxn")}</Button>{/if}
               {#if !locked}<Button size="sm" variant="ghost" onclick={() => unapplyPayment(p.id)}>{t("bills.unapply")}</Button>{/if}
@@ -340,23 +340,23 @@
       </div>
     {/if}
     {#if draft.status === "open" && dDue > 0}
-      <div class="border-t border-line px-4 py-4 sm:px-5">
-        <div class="text-[13px] text-ink-2">{t("bills.payment")}</div>
-        <p class="mt-1 text-[12px] text-sub">{t("bills.suggestHint", { date: mdy(draft.date) })}</p>
+      <div class="border-t border-line px-4 py-4 sm:px-4">
+        <div class="text-m text-ink">{t("bills.payment")}</div>
+        <p class="mt-1 text-s text-sub">{t("bills.suggestHint", { date: mdy(draft.date) })}</p>
         <Input label={t("bills.applyAmount")} hint={t("bills.applyHint", { amount: fmt(dDue, 2) })} bind:value={applyAmt} numeric type="number" min="0" step="0.01" class="mt-2 w-44" />
-        <div class="mt-2 divide-y divide-line overflow-hidden rounded-xl border border-line">
+        <div class="mt-2 divide-y divide-line overflow-hidden rounded-panel border border-line">
           {#each cands as { t: tx, left, exact, amountMatch, sim } (tx.id)}
-            <button onclick={() => pay(tx)} class="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-start text-[13px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-inset">
+            <button onclick={() => pay(tx)} class="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3 py-2 text-start text-m hover:bg-fill">
               <span class="num w-24 shrink-0 text-sub">{mdy(tx.date)}</span>
-              <span class="min-w-0 flex-1 basis-24 truncate text-ink-2" dir="auto">{who(tx)}</span>
+              <span class="min-w-0 flex-1 basis-24 truncate text-ink" dir="auto">{who(tx)}</span>
               {#if exact}<Badge tone="good" size="sm">{t("bills.match.exact")}</Badge>{:else if amountMatch}<Badge tone="good" size="sm">{t("bills.match.amount")}</Badge>{/if}
               {#if sim >= 0.5}<Badge tone="accent" size="sm">{t("bills.match.payer")}</Badge>{/if}
               <span class="flex flex-col items-end">
                 <Money value={tx.amount} currency={cur} class="text-ink" />
-                {#if left < -tx.amount}<span class="text-[11px] text-sub">{t("bills.leftOfPayment", { amount: fmt(left, 2) })}</span>{/if}
+                {#if left < -tx.amount}<span class="text-s text-sub">{t("bills.leftOfPayment", { amount: fmt(left, 2) })}</span>{/if}
               </span>
             </button>
-          {:else}<div class="px-3 py-4 text-center text-[13px] text-sub">{t("bills.noCands")}</div>{/each}
+          {:else}<div class="px-3 py-4 text-center text-m text-sub">{t("bills.noCands")}</div>{/each}
         </div>
         <div class="mt-3 flex flex-wrap items-end gap-2">
           <Input label={t("bills.paidOn")} type="date" bind:value={paidOn} class="w-44" />
@@ -376,7 +376,7 @@
         <Button variant="ghost" class="me-auto hover:text-bad" disabled={draft.payments.length > 0} title={draft.payments.length ? t("bills.cancelBlocked") : undefined} onclick={cancelBill}>{t("bills.cancel")}</Button>
         <Button onclick={() => save().then((ok) => ok && toast(t("bills.saved")))}>{t("common.save")}</Button>
       {:else}
-        <span class="me-auto self-center text-[12px] text-faint">{t("bills.lockedHint")}</span>
+        <span class="me-auto self-center text-s text-sub">{t("bills.lockedHint")}</span>
         <Button onclick={() => reopen()}>{t("bills.reopen")}</Button>
       {/if}
     {/if}

@@ -22,7 +22,6 @@ export default {
   "filings.none": "Nothing due in this window.",
   "filings.unverified": "Date not verified",
   "filings.filedOn": "Filed {d}",
-  "filings.confirmation": "Confirmation",
   "filings.daysLate": { one: "1 day late", other: "{n} days late" },
   "filings.dueToday": "Due today",
   "filings.inDays": { one: "Tomorrow", other: "In {n} days" },

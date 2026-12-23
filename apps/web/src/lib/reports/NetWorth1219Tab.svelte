@@ -201,19 +201,19 @@
   <!-- Audit Readiness Status Banner -->
   <div
     role="status"
-    class="rounded-xl border px-4 py-3.5 sm:px-5 {bridge.status === 'reconciled'
-      ? 'border-good/30 bg-good/8'
+    class="rounded-panel border px-4 py-4 sm:px-4 {bridge.status === 'reconciled'
+      ? 'border-good/40 bg-good/15'
       : bridge.status === 'unexplained_gain'
-        ? 'border-bad/30 bg-bad/8'
-        : 'border-warn/30 bg-warn/8'}">
+        ? 'border-bad/40 bg-bad/15'
+        : 'border-warn/40 bg-warn/15'}">
     <div class="flex flex-wrap items-start gap-3">
       <Icon
         name={bridge.status === "reconciled" ? "check" : "alert"}
-        size={18}
-        class="mt-0.5 shrink-0 {bridge.status === 'reconciled' ? 'text-good' : bridge.status === 'unexplained_gain' ? 'text-bad' : 'text-warn'}" />
+       
+        class="mt-0 shrink-0 {bridge.status === 'reconciled' ? 'text-good' : bridge.status === 'unexplained_gain' ? 'text-bad' : 'text-warn'}" />
       <div class="min-w-0 flex-1 basis-60">
-        <div class="text-[15px] font-medium text-ink">{t(`nw1219.status.${bridge.status}`)}</div>
-        <p class="mt-0.5 text-[13px] text-ink-2">
+        <div class="text-m font-bold text-ink">{t(`nw1219.status.${bridge.status}`)}</div>
+        <p class="mt-0 text-m text-ink">
           {t(`nw1219.status.${bridge.status}Sub`, {
             pct: bridge.variancePct,
             m: bridge.monthsCovered,
@@ -222,8 +222,8 @@
         </p>
       </div>
       <div class="text-end">
-        <div class="text-[11px] text-sub">{t("nw1219.step.variance")}</div>
-        <div class="display text-[20px]">
+        <div class="text-s text-sub">{t("nw1219.step.variance")}</div>
+        <div class="display text-l">
           <Money
             value={bridge.unexplainedVarianceIls}
             currency="ILS"
@@ -241,7 +241,7 @@
       <Button variant="primary" size="sm" icon="check" onclick={() => void saveBaseline()}>{t("nw1219.save")}</Button>
     {/snippet}
 
-    <div class="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       <Input label={t("nw1219.f.date")} type="date" dir="ltr" bind:value={baselineDate} />
       <Input label={t("nw1219.f.baseNw")} type="number" step="1000" numeric bind:value={baselineNetWorthIls} />
       <Input
@@ -281,12 +281,12 @@
   <!-- Two-column Bridge Waterfall + Recorded Account Components -->
   <div class="grid gap-4 lg:grid-cols-5">
     <Card title={t("reports.tab.nw1219")} flush class="lg:col-span-3">
-      <dl class="divide-y divide-line border-t border-line text-[14px]">
+      <dl class="divide-y divide-line border-t border-line text-m">
         {#each bridge.steps as st (st.key)}
           <div
-            class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-5 {st.kind === 'total' || st.kind === 'variance'
-              ? 'bg-side font-medium text-ink'
-              : 'text-ink-2'}">
+            class="flex flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-4 {st.kind === 'total' || st.kind === 'variance'
+              ? 'bg-bg font-bold text-ink'
+              : 'text-ink'}">
             <dt class="min-w-0 flex-1 [overflow-wrap:anywhere]">{stepLabel(st.key)}</dt>
             <dd class="shrink-0">
               <Money
@@ -311,19 +311,19 @@
 
     <Card title={t("nw1219.accounts.title")} flush class="lg:col-span-2">
       {#if accountItems.length}
-        <ul class="divide-y divide-line border-t border-line text-[13px]">
+        <ul class="divide-y divide-line border-t border-line text-m">
           {#each accountItems as ac, idx (`${ac.label}-${idx}`)}
-            <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-5">
+            <li class="flex flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-4">
               <div class="min-w-0 flex-1">
                 <div class="truncate text-ink" dir="auto">{ac.label}</div>
                 <Badge size="sm" tone={ac.kind === "liability" ? "bad" : "neutral"}>{t(`nw1219.kind.${ac.kind}`)}</Badge>
               </div>
-              <Money value={ac.amountIls} currency="ILS" cents={false} class="shrink-0 font-medium {ac.amountIls >= 0 ? 'text-ink' : 'text-bad'}" />
+              <Money value={ac.amountIls} currency="ILS" cents={false} class="shrink-0 font-bold {ac.amountIls >= 0 ? 'text-ink' : 'text-bad'}" />
             </li>
           {/each}
         </ul>
       {:else}
-        <p class="border-t border-line px-4 py-6 text-[13px] text-sub sm:px-5">{t("nw1219.accounts.empty")}</p>
+        <p class="border-t border-line px-4 py-6 text-m text-sub sm:px-4">{t("nw1219.accounts.empty")}</p>
       {/if}
     </Card>
   </div>

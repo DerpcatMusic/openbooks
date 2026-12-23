@@ -71,11 +71,11 @@ describe("Zero-CPA Self-Filing & Audit Bundle engine", () => {
     const out = buildOnlineForm150Payload({
       year: 2026,
       ownerId: "315889900",
-      ownerName: "Daniel Elmaliah",
+      ownerName: "Dana Levi",
       usdIls: 3.65,
       holding: {
-        entity: "dolmen-gate",
-        entityName: "Dolmen Gate Media LLC",
+        entity: "example-studio",
+        entityName: "Example Studio Media LLC",
         ein: "98-7654321",
         country: "US",
         type: "llc-disregarded",
@@ -95,9 +95,9 @@ describe("Zero-CPA Self-Filing & Audit Bundle engine", () => {
   it("compiles a valid non-empty Zero-CPA Bundle ZIP containing all 6 IRS §1.6038A-3(c) folders + Form 150 + Dossiers", () => {
     const bytes = buildClientZeroCpaBundleZip({
       year: 2026,
-      entityId: "dolmen-gate",
-      entityName: "Dolmen Gate Media LLC",
-      ownerName: "Daniel Elmaliah",
+      entityId: "example-studio",
+      entityName: "Example Studio Media LLC",
+      ownerName: "Dana Levi",
       ownerId: "315889900",
       ein: "98-7654321",
       vatId: "315889900",

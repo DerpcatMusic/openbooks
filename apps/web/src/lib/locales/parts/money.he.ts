@@ -2,14 +2,9 @@
 export default {
   "type.loan": "הלוואות",
 
-  "money.transfers.title": "העברות בין החשבונות שלך",
-  "money.transfers.sub": "נראה שכאן כסף עבר בין חשבונות שלך. אישור יסווג את שני הצדדים; זוג שדחית לא יוצע שוב.",
-  "money.transfers.out": "יצא מ־",
-  "money.transfers.in": "נכנס ל־",
+  "money.transfers.title": "אותו כסף?",
   "money.transfers.confirm": "אישור",
   "money.transfers.reject": "זו לא העברה",
-  "money.transfers.diff": "הפרש של {pct} לפי השער היציג באותו יום",
-  "money.transfers.as": "יסווג כ: {out} · {in}",
 
   "money.anchor.col": "יתרת פתיחה",
   "money.anchor.set": "הגדרה",

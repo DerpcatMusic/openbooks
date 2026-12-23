@@ -15,8 +15,8 @@
   const pct = (n: number) => `${+n.toFixed(2)}%`;
 </script>
 
-<div class="space-y-3 text-[13px]">
-  <div class="flex flex-wrap items-center gap-1.5">
+<div class="space-y-3 text-m">
+  <div class="flex flex-wrap items-center gap-2">
     {#if rule.incomeTaxPct === null}
       <Badge tone="warn">{t("taxtags.rule.byUse")}</Badge>
     {:else}
@@ -28,23 +28,23 @@
     {#if shaky(rule)}<Badge tone="warn" icon="alert">{t("taxtags.verify")}</Badge>{/if}
   </div>
   {#if rule.unverified?.length}
-    <p class="rounded-lg bg-warn/10 px-3 py-2 text-warn">{t("taxtags.unverified", { fields: rule.unverified.join(", ") })}</p>
+    <p class="rounded bg-warn/15 px-3 py-2 text-warn">{t("taxtags.unverified", { fields: rule.unverified.join(", ") })}</p>
   {/if}
-  {#if rule.notes}<p class="text-ink-2" dir="auto" lang="en">{rule.notes}</p>{/if}
-  {#if lang() === "he" && (rule.notes || rule.conditions.length || rule.evidence.length)}<p class="text-[12px] text-faint">{t("taxtags.rule.enOnly")}</p>{/if}
+  {#if rule.notes}<p class="text-ink" dir="auto" lang="en">{rule.notes}</p>{/if}
+  {#if lang() === "he" && (rule.notes || rule.conditions.length || rule.evidence.length)}<p class="text-s text-sub">{t("taxtags.rule.enOnly")}</p>{/if}
   <details {open} class="group">
     <summary class="cursor-pointer text-sub hover:text-ink">{t("taxtags.rule.details")}</summary>
     <div class="mt-2 space-y-3">
       {#if rule.conditions.length}
         <div>
           <div class="text-sub">{t("taxtags.rule.conditions")}</div>
-          <ul class="mt-1 list-disc space-y-1 ps-5 text-ink-2" dir="auto" lang="en">{#each rule.conditions as c (c)}<li>{c}</li>{/each}</ul>
+          <ul class="mt-1 list-disc space-y-1 ps-4 text-ink" dir="auto" lang="en">{#each rule.conditions as c (c)}<li>{c}</li>{/each}</ul>
         </div>
       {/if}
       {#if rule.evidence.length}
         <div>
           <div class="text-sub">{t("taxtags.rule.evidence")}</div>
-          <ul class="mt-1 list-disc space-y-1 ps-5 text-ink-2" dir="auto" lang="en">{#each rule.evidence as c (c)}<li>{c}</li>{/each}</ul>
+          <ul class="mt-1 list-disc space-y-1 ps-4 text-ink" dir="auto" lang="en">{#each rule.evidence as c (c)}<li>{c}</li>{/each}</ul>
         </div>
       {/if}
     </div>
@@ -55,8 +55,8 @@
       <ul class="mt-1 space-y-1">
         {#each rule.sources as s (s.url)}
           <li>
-            <a class="text-accent-ink [overflow-wrap:anywhere] hover:underline" href={s.url} target="_blank" rel="noreferrer" dir="auto" lang={lang() === "he" ? undefined : "en"}>{s.title}</a>
-            {#if s.section}<span class="text-faint" dir="auto"> · {s.section}</span>{/if}
+            <a class="text-accent [overflow-wrap:anywhere] hover:underline" href={s.url} target="_blank" rel="noreferrer" dir="auto" lang={lang() === "he" ? undefined : "en"}>{s.title}</a>
+            {#if s.section}<span class="text-sub" dir="auto"> · {s.section}</span>{/if}
           </li>
         {/each}
       </ul>

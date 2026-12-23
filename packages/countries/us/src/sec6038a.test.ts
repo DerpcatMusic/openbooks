@@ -110,7 +110,7 @@ describe("IRS 26 CFR § 1.6038A-3(c) Recordkeeping Safe-Harbor Compiler (sec6038
     ];
 
     const fxRates: Record<string, number> = {
-      "2026-03-11": 3.65,
+      "2026-03-12": 3.65,
       "2026-03-18": 3.64,
       "2026-04-20": 3.62,
       "2026-06-10": 3.6,
@@ -124,27 +124,27 @@ describe("IRS 26 CFR § 1.6038A-3(c) Recordkeeping Safe-Harbor Compiler (sec6038
       taxYear: 2026,
       accountingBasis: "cash",
       profile: {
-        legalName: "Dolmen Gate Media LLC",
+        legalName: "Example Studio Media LLC",
         ein: "98-1234567",
         state: "WY",
-        stateFilingId: "2026-001915867",
-        formed: "2026-03-11",
+        stateFilingId: "2026-000000001",
+        formed: "2026-03-12",
         address: "30 N Gould St Ste R",
         cityStateZip: "Sheridan, WY 82801",
-        ownerLegalName: "Daniel Refael Elmaliah",
+        ownerLegalName: "Dana Levi",
         ownerCountry: "IL",
         ownerCitizenship: "IL",
         ownerResidence: "IL",
         ownerTin: "322554411",
         hasArticlesOfOrganization: true,
         hasSignedOperatingAgreement: true,
-        operatingAgreementDate: "2026-03-11",
+        operatingAgreementDate: "2026-03-12",
       },
       ledgerTxns: txns,
       relatedPartyTxns: [
         {
           id: "form-doola-1",
-          date: "2026-03-11",
+          date: "2026-03-12",
           desc: "Doola + Wyoming SOS Formation Fee Paid Personally by Founder",
           amount: 297,
           treatment: "formation",
@@ -155,7 +155,7 @@ describe("IRS 26 CFR § 1.6038A-3(c) Recordkeeping Safe-Harbor Compiler (sec6038
         {
           id: "ip-buffr",
           date: "2026-09-09",
-          description: "Royalty-free license of founder-authored BUFFR DSP source code & Dolmen Gate master catalog",
+          description: "Royalty-free license of founder-authored BUFFR DSP source code & Example Studio master catalog",
           nature: "software-ip",
           consideration: "0% cash royalty (100% single-member economic unity)",
           estimatedValueUsd: 0,
@@ -215,9 +215,9 @@ describe("IRS 26 CFR § 1.6038A-3(c) Recordkeeping Safe-Harbor Compiler (sec6038
     const pack = buildSec6038ASafeHarborPack({
       taxYear: 2026,
       profile: {
-        legalName: "Dolmen Gate Media LLC",
+        legalName: "Example Studio Media LLC",
         state: "WY",
-        formed: "2026-03-11",
+        formed: "2026-03-12",
         hasSignedOperatingAgreement: false,
       },
       ledgerTxns: [
@@ -246,11 +246,11 @@ describe("IRS 26 CFR § 1.6038A-3(c) Recordkeeping Safe-Harbor Compiler (sec6038
     const pack = buildSec6038ASafeHarborPack({
       taxYear: 2026,
       profile: {
-        legalName: "Dolmen Gate Media LLC",
+        legalName: "Example Studio Media LLC",
         ein: "98-1234567",
         state: "WY",
-        formed: "2026-03-11",
-        ownerLegalName: "Daniel Refael Elmaliah",
+        formed: "2026-03-12",
+        ownerLegalName: "Dana Levi",
         ownerTin: "322554411",
         hasSignedOperatingAgreement: true,
       },
@@ -360,10 +360,10 @@ describe("IRS 26 CFR § 1.6038A-3(c) Recordkeeping Safe-Harbor Compiler (sec6038
     const pack = buildSec6038ASafeHarborPack({
       taxYear: 2026,
       profile: {
-        legalName: "Dolmen Gate Media LLC",
+        legalName: "Example Studio Media LLC",
         ein: "98-1234567",
         state: "WY",
-        formed: "2026-03-11",
+        formed: "2026-03-12",
         ownerTin: "322554411",
         hasSignedOperatingAgreement: true,
       },
@@ -377,10 +377,10 @@ describe("IRS 26 CFR § 1.6038A-3(c) Recordkeeping Safe-Harbor Compiler (sec6038
     const overridden = buildSec6038ASafeHarborPack({
       taxYear: 2026,
       profile: {
-        legalName: "Dolmen Gate Media LLC",
+        legalName: "Example Studio Media LLC",
         ein: "98-1234567",
         state: "WY",
-        formed: "2026-03-11",
+        formed: "2026-03-12",
         ownerTin: "322554411",
         hasSignedOperatingAgreement: true,
       },

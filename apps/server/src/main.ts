@@ -1,4 +1,4 @@
-// `openbooks` (serve, the default), `openbooks mcp` (MCP over stdio), `openbooks selftest` (the release smoke check).
+// `openbooks` (serve, the default), `openbooks mcp` (MCP over stdio), `openbooks <tool>` (cli.ts), `openbooks selftest` (the release smoke check).
 import { resolve } from "node:path";
 import { startServer } from "./server.ts";
 
@@ -35,6 +35,13 @@ if (cmd === "selftest") {
       stdio: ["ignore", "ignore", "ignore"],
     });
 } else {
-  console.error("usage: openbooks [serve | mcp | selftest]");
-  process.exit(2);
+  const log = console.log;
+  console.log = console.error; // stdout is the tool's JSON only
+  const { ManagedRuntime } = await import("effect");
+  const { runCli } = await import("./cli.ts");
+  const { defaultLayer } = await import("./services.ts");
+  const rt = ManagedRuntime.make(defaultLayer({ home: resolve(process.env.OPENBOOKS_HOME ?? "entities") }));
+  const code = await runCli(process.argv.slice(2), (eff) => rt.runPromiseExit(eff), log);
+  await rt.dispose();
+  process.exit(code);
 }

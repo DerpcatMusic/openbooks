@@ -168,7 +168,7 @@ test("the bank's own data wins: Mercury's converted amount and a shared referenc
   );
   expect(byRef.map((x) => [x.in.id, x.evidence])).toEqual([["mine", 2]]);
 
-  const named = { ...row("llc", "n", "2025-03-02", -200, "Mercury Checking", "USD"), link: { party: "Dolmen Gate · Wise" } };
+  const named = { ...row("llc", "n", "2025-03-02", -200, "Mercury Checking", "USD"), link: { party: "Example Studio · Wise" } };
   expect(suggestTransfers([named, row("il", "x", "2025-03-02", 200, "Bank", "USD"), row("w", "y", "2025-03-02", 200, "Wise USD", "USD")], [])[0]).toMatchObject(
     { in: { id: "y" }, evidence: 1 },
   );
@@ -285,7 +285,7 @@ test("bare platform descriptor is demoted below preferSame and One Zero never ma
   const oneZero: TransferRow = row("il", "oz", "2025-03-03", 200, "One Zero ••1234", "USD");
   expect(suggestTransfers([oneWord, oneZero], [])[0]?.evidence).toBe(0);
 
-  const fullName: TransferRow = { ...row("llc", "p2", "2025-03-03", -200, "Mercury Checking", "USD"), link: { party: "Dolmen One Zero" } };
+  const fullName: TransferRow = { ...row("llc", "p2", "2025-03-03", -200, "Mercury Checking", "USD"), link: { party: "Example One Zero" } };
   expect(suggestTransfers([fullName, oneZero], [])[0]?.evidence).toBe(1);
 });
 

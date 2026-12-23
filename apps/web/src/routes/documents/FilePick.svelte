@@ -6,8 +6,8 @@
 </script>
 
 <label
-  class="inline-flex min-h-8 max-w-full shrink-0 cursor-pointer items-center gap-1.5 rounded-full bg-fill py-1 ps-3 pe-4 text-[14px] leading-tight text-ink-2 transition-colors focus-within:ring-2 focus-within:ring-accent/60 hover:bg-line-strong hover:text-ink">
-  <Icon name="upload" size={15} class="shrink-0" /><span class="min-w-0 [overflow-wrap:anywhere]">{label}</span>
+  class="inline-flex min-h-8 max-w-full shrink-0 cursor-pointer items-center gap-2 rounded-full bg-fill py-1 ps-3 pe-4 text-m text-ink transition-colors field hover:bg-line hover:text-ink">
+  <Icon name="upload" class="shrink-0" /><span class="min-w-0 [overflow-wrap:anywhere]">{label}</span>
   <input
     type="file"
     {multiple}

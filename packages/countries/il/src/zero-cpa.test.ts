@@ -174,19 +174,19 @@ describe("Israeli Zero-CPA Portal Autopilot (zero-cpa.ts)", () => {
   test("serializeOnlineForm150 builds 5-step Circular 04/2026 wizard, marks 'כן שקוף', and enforces Instruction Item 4 Year-1 Articles + Signed OA", () => {
     const f150Report = buildForm150(
       {
-        entity: "dolmen-gate",
-        entityName: "Dolmen Gate Media LLC",
+        entity: "example-studio",
+        entityName: "Example Studio Media LLC",
         ein: "98-7654321",
         country: "US",
         type: "llc-disregarded",
-        formationDate: "2026-03-11",
+        formationDate: "2026-03-12",
         ilTreatment: "transparent",
         currency: "USD",
         revenue: 42_000,
         expenses: 7_000,
         profession: "software",
       },
-      { id: "322554411", name: "Daniel Refael Elmaliah", residence: "il" },
+      { id: "322554411", name: "Dana Levi", residence: "il" },
       2026,
       (_cur, _dt) => 3.6,
     );
@@ -194,7 +194,7 @@ describe("Israeli Zero-CPA Portal Autopilot (zero-cpa.ts)", () => {
     // Year 1 with unsigned Operating Agreement -> P0 blocker under Form 150 Instruction Item 4!
     const blockedYear1 = serializeOnlineForm150({
       report: f150Report,
-      stateRegistryFilingId: "2026-001915867",
+      stateRegistryFilingId: "2026-000000001",
       hasArticlesOfOrganizationPdf: true,
       hasSignedOperatingAgreementPdf: false,
     });
@@ -209,7 +209,7 @@ describe("Israeli Zero-CPA Portal Autopilot (zero-cpa.ts)", () => {
     // Year 1 once both Articles of Organization AND signed Operating Agreement PDFs are attached -> readyToTransmit!
     const readyYear1 = serializeOnlineForm150({
       report: f150Report,
-      stateRegistryFilingId: "2026-001915867",
+      stateRegistryFilingId: "2026-000000001",
       hasArticlesOfOrganizationPdf: true,
       hasSignedOperatingAgreementPdf: true,
     });
@@ -335,16 +335,16 @@ describe("Israeli Zero-CPA Portal Autopilot (zero-cpa.ts)", () => {
 
   test("buildIncomeVerificationDossier builds bilingual AML/landlord dossier & BoI Directive 451 1-page mortgage worksheet", () => {
     const res = buildIncomeVerificationDossier({
-      taxpayerNameEn: "Daniel Refael Elmaliah",
+      taxpayerNameEn: "Dana Levi",
       taxpayerNameHe: "דניאל רפאל אלמליח",
       israeliId: "322554411",
       vatFileNumber: "322554411",
       vatStatus: "osek-patur",
       usLlc: {
-        legalName: "Dolmen Gate Media LLC",
-        wyomingFilingId: "2026-001915867",
+        legalName: "Example Studio Media LLC",
+        wyomingFilingId: "2026-000000001",
         ein: "98-7654321",
-        formedDate: "2026-03-11",
+        formedDate: "2026-03-12",
         hasArticlesOfOrganization: true,
         hasSignedOperatingAgreement: true,
         irs5472FaxSha256: "a1b2c3d4e5f6",

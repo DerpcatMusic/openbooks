@@ -1,6 +1,6 @@
 // Writes the US pack's IRS form hooks (@openbooks/country-us irs.ts) onto the official blanks next to this file (irs.gov,
 // copied from app/irs/) with pdf-lib, plus the Part V and Part VI statement pages. pdf-lib is ~1 MB, so the page imports on click.
-import { PDFCheckBox, PDFDocument, StandardFonts, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFCheckBox, PDFDocument, StandardFonts, type PDFFont, type PDFPage, type PDFTextField } from "pdf-lib";
 import {
   ascii,
   blankFor,
@@ -15,6 +15,7 @@ import {
   formScheduleSE,
   IRS_PREFIX,
   NEC_COPY_B_PAGE,
+  PART_VII_BOX,
   partV,
   PRO_FORMA_STAMP,
   renderPartVIStatement,
@@ -40,6 +41,8 @@ const BLANKS = {
   nec2026: new URL("./f1099nec-2026.pdf", import.meta.url).href,
 };
 const blank = async (name: keyof typeof BLANKS) => PDFDocument.load(await (await fetch(BLANKS[name])).arrayBuffer());
+/** The size of a field that names none, in points. */
+const FORM_TEXT = 9;
 const cents = (n: number) => (n < 0 ? "-$" : "$") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** Fields a hook wrote that the blank could not take: the download is refused, never a form with silently missing lines. */
@@ -62,6 +65,14 @@ export class NoBlank extends Error {
   }
 }
 
+/** A line too long for its box is printed smaller, never cut off (a 50-character reference ID, a long address). */
+function fit(tf: PDFTextField, v: string, font: PDFFont) {
+  const own = Number(/([\d.]+) Tf/.exec(tf.acroField.getDefaultAppearance() ?? "")?.[1]) || FORM_TEXT;
+  const room = Math.min(...tf.acroField.getWidgets().map((w) => w.getRectangle().width)) - 4;
+  const wide = font.widthOfTextAtSize(v, own);
+  if (wide > room) tf.setFontSize(Math.max(4, Math.floor((own * room * 10) / wide) / 10));
+}
+
 /** Hook output → form: "X" checks a box, anything else is text. Returns the fields that failed (missing in the blank, wrong kind). */
 export function writeFields(doc: PDFDocument, values: Readonly<Record<string, string>>): string[] {
   const form = doc.getForm();
@@ -69,10 +80,14 @@ export function writeFields(doc: PDFDocument, values: Readonly<Record<string, st
   for (const [name, v] of Object.entries(values)) {
     try {
       const f = form.getField(IRS_PREFIX + name);
-      if (f instanceof PDFCheckBox) f.check();
-      else {
+      if (f instanceof PDFCheckBox) {
+        f.check();
+        // the blanks tick with ZapfDingbats, which they don't embed: without that font a ticked box prints empty. Draw it instead.
+        f.updateAppearances();
+      } else {
         const tf = form.getTextField(IRS_PREFIX + name);
         if (v.includes("\n")) tf.enableMultiline(); // the 2025 1099-NEC payer block is one field of several lines
+        else fit(tf, v, form.getDefaultFont());
         tf.setText(v);
       }
     } catch (e) {
@@ -269,6 +284,74 @@ export async function filingPacket(d: IrsInput | CorpInput) {
     if (item.partVI.active) await appendPages(out, await statementPartVI(d, item.partyName, item.party?.id));
   }
   return out.save();
+}
+
+/** What a box on the paper is: a profile answer typed (or ticked) in place, or `jump`, one that is edited among the fields. */
+export interface Spot {
+  key: string;
+  kind: "text" | "yes" | "no" | "jump";
+  /** Page of the packet, and the box as shares of that page from its top left corner. */
+  page: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+const SPOTS: Readonly<Record<"f1120" | "f5472", Readonly<Record<string, readonly [key: string, kind?: Spot["kind"]]>>>> = {
+  f1120: {
+    "Page1[0].NameFieldsReadOrder[0].f1_4[0]": ["legalName"],
+    "Page1[0].NameFieldsReadOrder[0].f1_5[0]": ["address"],
+    "Page1[0].NameFieldsReadOrder[0].f1_7[0]": ["cityStateZip", "jump"],
+    "Page1[0].NameFieldsReadOrder[0].f1_8[0]": ["cityStateZip", "jump"],
+    "Page1[0].NameFieldsReadOrder[0].f1_10[0]": ["cityStateZip", "jump"],
+    "Page1[0].f1_11[0]": ["ein"],
+  },
+  f5472: {
+    "Page1[0].Line1a[0].f1_5[0]": ["legalName"],
+    "Page1[0].Line1a[0].f1_6[0]": ["address"],
+    "Page1[0].Line1a[0].f1_7[0]": ["cityStateZip"],
+    "Page1[0].f1_8[0]": ["ein"],
+    "Page1[0].f1_10[0]": ["business"],
+    "Page1[0].f1_11[0]": ["naics"],
+    "Page1[0].f1_17[0]": ["formed", "jump"],
+    "Page1[0].f1_18[0]": ["taxReturnCountry"],
+    "Page1[0].f1_19[0]": ["businessCountries"],
+    "Page1[0].f1_20[0]": ["ownerAddress", "jump"],
+    "Page1[0].f1_21[0]": ["ownerUsTin"],
+    "Page1[0].f1_22[0]": ["ownerReferenceId"],
+    "Page1[0].f1_23[0]": ["ownerTin"],
+    "Page1[0].f1_24[0]": ["ownerBusinessCountry"],
+    "Page1[0].f1_25[0]": ["ownerCitizenship"],
+    "Page1[0].f1_26[0]": ["ownerResidence"],
+    "Page2[0].f2_1[0]": ["ownerAddress", "jump"],
+    "Page2[0].f2_2[0]": ["ownerUsTin"],
+    "Page2[0].f2_3[0]": ["ownerReferenceId"],
+    "Page2[0].f2_4[0]": ["ownerTin"],
+    "Page2[0].f2_7[0]": ["ownerBusinessCountry"],
+    "Page2[0].f2_8[0]": ["ownerResidence"],
+    ...Object.fromEntries(
+      Object.entries(PART_VII_BOX).flatMap(([k, n]) => [
+        [`Page3[0].c3_${n}[0]`, [k, "yes"] as const],
+        [`Page3[0].c3_${n}[1]`, [k, "no"] as const],
+      ]),
+    ),
+  },
+};
+/** Where the editable boxes of the packet are: page 1 is the 1120, pages 2-4 the owner's 5472. Read from the blanks, so a new form year moves them by itself. */
+export async function paperSpots(): Promise<Spot[]> {
+  const of = async (name: "f1120" | "f5472", first: number) => {
+    const doc = await blank(name),
+      form = doc.getForm(),
+      pages = doc.getPages();
+    return Object.entries(SPOTS[name]).map(([field, [key, kind = "text"]]): Spot => {
+      const w = form.getField(IRS_PREFIX + field).acroField.getWidgets()[0]!,
+        r = w.getRectangle(),
+        at = Number(/^Page(\d)/.exec(field)![1]) - 1,
+        { width, height } = pages[at]!.getSize();
+      return { key, kind, page: first + at, x: r.x / width, y: 1 - (r.y + r.height) / height, w: r.width / width, h: r.height / height };
+    });
+  };
+  return [...(await of("f1120", 0)), ...(await of("f5472", 1))];
 }
 
 export function download(bytes: Uint8Array, filename: string) {

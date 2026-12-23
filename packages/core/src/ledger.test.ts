@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, test } from "vite-plus/test";
 import { isAutoCardPayoff, isCardBill, ledger } from "./ledger.ts";
 
 const mk = (id: string, account: string, amount: number, desc: string, extra: Partial<{ source: string; date: string; kind: string }> = {}) => ({
@@ -59,4 +59,17 @@ describe("ledger card payoff & Israeli issuer detection", () => {
     });
     expect(same.every((r) => r.category === "ask")).toBe(true);
   });
+});
+
+test("once the card is in the books its bills are transfers, also under a rule that filed them as one lump", () => {
+  const row = (id: string, date: string, account: string, amount: number, desc: string) => ({ id, source: "x", account, date, amount, desc }) as never;
+  const bill = row("b1", "2026-05-10", "Bank", -300, "חיוב ישראכרט"),
+    old = row("b0", "2026-01-10", "Bank", -200, "חיוב ישראכרט"),
+    buys = [row("c1", "2026-04-20", "Isracard ••1111", -120, "Grocer"), row("c2", "2026-05-01", "Isracard ••1111", -180, "Fuel")];
+  const rules = [["ישראכרט", "personal:credit-card"]] as never;
+  const cats = (rows: never[], overrides = {}) => Object.fromEntries(ledger(rows, overrides, rules).map((t) => [t.id, t.category]));
+  expect(cats([old, bill])).toEqual({ b0: "personal:credit-card", b1: "personal:credit-card" });
+  // the January bill pays for purchases the card never told us about: it stays spending
+  expect(cats([old, ...buys, bill])).toMatchObject({ b0: "personal:credit-card", b1: "transfer:internal" });
+  expect(cats([...buys, bill], { b1: "personal:credit-card" })).toMatchObject({ b1: "personal:credit-card" });
 });

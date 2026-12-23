@@ -417,7 +417,7 @@ describe("strategyPlays", () => {
         year: 2026,
         types: ["osek-murshe", "llc-disregarded"],
         currentType: "osek-murshe",
-        holdings: [{ entity: "llc", name: "Dolmen Gate LLC", country: "us", type: "llc-disregarded", ilTreatment: "unresolved" }],
+        holdings: [{ entity: "llc", name: "Example Studio LLC", country: "us", type: "llc-disregarded", ilTreatment: "unresolved" }],
         revenueIls: 320_000,
         expensesIls: 40_000,
         clients: "foreign",

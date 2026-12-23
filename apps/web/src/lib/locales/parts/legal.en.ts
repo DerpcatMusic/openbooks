@@ -34,10 +34,6 @@ export default {
   "legal.vatStatus.murshe": "Osek murshe (charges VAT)",
   "taxUS.f.businessCountries": "Countries where the LLC does business",
   "taxUS.f.taxReturnCountry": "Country where the LLC files a tax return as a resident",
-  "legal.hint.businessCountries":
-    "Form 5472 line 1o: the principal country or countries where the business is run (for example the US and Israel). Not \u201cworldwide\u201d.",
-  "legal.hint.taxReturnCountry":
-    "Form 5472 line 1n. Leave blank if the LLC files no income tax return as a resident anywhere (a disregarded LLC usually files none).",
   "legal.unfilled": "The {form} was not downloaded: these fields could not be filled: {list}. Nothing was left out silently; please report this.",
   "legal.noBlank": "The {form} for tax year {y} is not bundled yet (the IRS form changes each year). Download it from irs.gov when it is published.",
   "legal.relatedTag": "Related party (owner)",
@@ -129,6 +125,5 @@ export default {
   "fields.268.help": "Pension deposit for 35% tax credit (§45א).",
   "fields.037.help": "Approved donations under §46 (35% credit above the annual minimum).",
   "fields.036.help": "Life insurance premiums for 25% tax credit.",
-  "home.mode.inout": "Cash in / out",
   "taxximizer.hoverRev": "At revenue",
 };
