@@ -10,20 +10,21 @@ const IN = ["var(--color-s3)", "var(--color-s1)", "var(--color-s5)", "var(--colo
 const OUT = ["var(--color-s2)", "var(--color-s4)", "var(--color-s5)", "var(--color-s1)", "var(--color-s3)", "var(--color-s6)", "var(--color-s6)"];
 const HUB_COLORS = ["var(--color-s1)", "var(--color-s3)", "var(--color-s4)", "var(--color-s5)", "var(--color-s2)", "var(--color-s6)"];
 
-export const counts = (t: Txn) => t.amount !== 0 && isFlow(t.category);
+// Include equity (owner draws / contributions) in "Where the money went" so withdrawn profits never masquerade as cash kept in the bank.
+export const counts = (t: Txn) => t.amount !== 0 && (isFlow(t.category) || group(t.category) === "equity");
 
-const EXPENSE_GROUPS = new Set(["expense", "cogs"]);
+const NET_OUTFLOW_GROUPS = new Set(["expense", "cogs", "equity"]);
 
-/** Sources and targets, each the largest few plus "Other". Expense refunds net against their expense category rather than inflating income. */
+/** Sources and targets, each the largest few plus "Other". Expense refunds and owner contributions/draws net cleanly per category. */
 export function flowData(ts: readonly Txn[], mode: FlowMode, label: (account: string) => string, other: string) {
   const inn = new Map<string, number>(),
     out = new Map<string, number>();
-  // When grouping by account, net refunds on expense/cogs categories so a refunded software charge reduces that expense rather than appearing as income.
+  // When grouping by account, net refunds on expense/cogs and contributions/draws on equity so cash remaining matches actual bank balance.
   if (mode === "account") {
     const netByCat = new Map<string, number>();
     for (const t of ts) {
       if (!counts(t)) continue;
-      if (EXPENSE_GROUPS.has(group(t.category))) {
+      if (NET_OUTFLOW_GROUPS.has(group(t.category))) {
         netByCat.set(t.category, (netByCat.get(t.category) ?? 0) + t.amount);
       } else {
         // by row type (core inSide): a chargeback shrinks its income, never adds to spending
@@ -146,11 +147,11 @@ export function hubFlowData(
     amount: number;
   }
   const raw: NormFlow[] = [];
-  // by row type (core inSide): an expense refund is a negative "out" and nets against that expense below
+  // by row type (core inSide): an expense refund or equity contribution nets cleanly against its category
   if (mode === "account") {
     for (const r of rows) {
       if (Math.abs(r.amount) <= 0.005) continue;
-      const isIn = inSide(r);
+      const isIn = NET_OUTFLOW_GROUPS.has(group(r.category)) ? false : inSide(r);
       raw.push({ side: isIn ? "in" : "out", rawKey: r.category, hubKey: hubKeyOf(r), amount: isIn ? r.amount : -r.amount });
     }
   } else {

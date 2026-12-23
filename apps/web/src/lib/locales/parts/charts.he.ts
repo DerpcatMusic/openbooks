@@ -7,7 +7,7 @@ export default {
   "charts.flow.in": "נכנס",
   "charts.flow.out": "יצא",
   "charts.flow.total": "תזרים",
-  "charts.flow.surplus": "נשאר",
+  "charts.flow.surplus": "נשאר בחשבון",
   "charts.flow.deficit": "מירידה ביתרה",
   "charts.flow.other": "אחר",
   "charts.flow.by": "קיבוץ לפי",

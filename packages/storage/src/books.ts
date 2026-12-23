@@ -174,11 +174,19 @@ export const makeBooks = (opts: BooksOptions) =>
         Effect.andThen(write(e, name, value)),
         Effect.andThen(publish(e, name === "csv-profiles" ? ["docs", "statements"] : ["docs"], [name])),
       );
+    const syncV2 = () => {
+      try {
+        migrateV1ToV2(db);
+      } catch {
+        /* non-fatal: v1 stays authoritative while v2 catches up */
+      }
+    };
     const setRules = (e: string, rs: readonly RuleInput[]) => {
       const rows = cleanRules(rs);
       return guardLedger(e, { rules: rows }).pipe(
         Effect.andThen(on(e, () => undefined)),
         Effect.andThen(write(e, "rules", rows, "rules").pipe(Effect.catchTag("BadInput", (x) => Effect.die(x)))), // rules have no BadInput
+        Effect.tap(() => Effect.sync(syncV2)),
         Effect.andThen(publish(e, ["rules"])),
       );
     };
@@ -209,7 +217,10 @@ export const makeBooks = (opts: BooksOptions) =>
         },
       );
     const ingestE = (e: string) =>
-      Actor.use((actor) => on(e, (m) => doIngest(e, m!, actor))).pipe(Effect.tap((changed) => (changed ? publish(e, ["txns", "statements"]) : Effect.void)));
+      Actor.use((actor) => on(e, (m) => doIngest(e, m!, actor))).pipe(
+        Effect.tap((changed) => (changed ? Effect.sync(syncV2) : Effect.void)),
+        Effect.tap((changed) => (changed ? publish(e, ["txns", "statements"]) : Effect.void)),
+      );
     const ledgerE = (e: string) =>
       Effect.andThen(ingestE(e), () =>
         on(e, () => {
@@ -278,6 +289,7 @@ export const makeBooks = (opts: BooksOptions) =>
                   ),
                 ),
               ),
+              Effect.tap(() => Effect.sync(syncV2)),
               Effect.andThen(rule ? publish(e, ["rules"]) : Effect.void),
               Effect.andThen(publish(e, ["docs"], ["overrides"])),
             ),

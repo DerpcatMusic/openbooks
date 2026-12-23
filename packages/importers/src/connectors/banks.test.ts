@@ -608,6 +608,109 @@ describe("Wise", () => {
     ]);
   });
 
+  it("emits sibling unlinked Wise transfer fee rows for balance-funded net transfers so account balance reconciles to 0.00", async () => {
+    const s = memStore();
+    fakeFetch((c) => {
+      const p = c.url.pathname;
+      if (p === "/v2/profiles") return [{ id: 7, type: "personal" }];
+      if (p === "/v4/profiles/7/balances") {
+        return [
+          { id: 10, currency: "ILS", amount: { value: 0, currency: "ILS" } },
+          { id: 11, currency: "USD", amount: { value: 0, currency: "USD" } },
+        ];
+      }
+      if (p.includes("/statement.json")) return { status: 403, body: { error: "SCA" } };
+      if (p === "/v1/profiles/7/activities") {
+        return {
+          activities: [
+            {
+              id: "a-in-ils",
+              type: "BALANCE_DEPOSIT",
+              resource: { type: "TRANSFER", id: "901" },
+              title: "To ILS",
+              description: "Added",
+              primaryAmount: "+85.00 ILS",
+              status: "COMPLETED",
+              createdOn: "2026-10-01T10:00:00Z",
+            },
+            {
+              id: "a-out-ils",
+              type: "TRANSFER",
+              resource: { type: "TRANSFER", id: "902" },
+              title: "Sent money to Daniel",
+              description: "Sent",
+              primaryAmount: "76.14 ILS",
+              status: "COMPLETED",
+              createdOn: "2026-10-02T10:00:00Z",
+            },
+            {
+              id: "a-in-usd",
+              type: "BALANCE_DEPOSIT",
+              resource: { type: "TRANSFER", id: "903" },
+              title: "DOLMEN GATE MEDI",
+              description: "Added",
+              primaryAmount: "100.00 USD",
+              status: "COMPLETED",
+              createdOn: "2026-10-03T10:00:00Z",
+            },
+            {
+              id: "a-out-usd",
+              type: "TRANSFER",
+              resource: { type: "TRANSFER", id: "904" },
+              title: "Sent money to Daniel",
+              description: "Sent",
+              primaryAmount: "96.69 USD",
+              secondaryAmount: "291.29 ILS",
+              status: "COMPLETED",
+              createdOn: "2026-10-04T10:00:00Z",
+            },
+          ],
+        };
+      }
+      if (p === "/v1/transfers") {
+        return [
+          { id: 901, sourceCurrency: "ILS", sourceValue: 85, targetCurrency: "ILS", targetValue: 85, rate: 1, details: { reference: "ADD" } },
+          {
+            id: 902,
+            quoteUuid: "q-902",
+            sourceCurrency: "ILS",
+            sourceValue: 76.14,
+            targetCurrency: "ILS",
+            targetValue: 76.14,
+            rate: 1,
+            details: { reference: "SEND-ILS" },
+          },
+          { id: 903, sourceCurrency: "USD", sourceValue: 100, targetCurrency: "USD", targetValue: 100, rate: 1, details: { reference: "ACH" } },
+          {
+            id: 904,
+            quoteUuid: "q-904",
+            sourceCurrency: "USD",
+            sourceValue: 96.69,
+            targetCurrency: "ILS",
+            targetValue: 291.29,
+            rate: 3.0126,
+            details: { reference: "SEND-USD" },
+          },
+        ];
+      }
+      if (p === "/v3/profiles/7/quotes/q-902") return { paymentOptions: [{ payIn: "BALANCE", disabled: false, fee: { total: 8.86 } }] };
+      if (p === "/v3/profiles/7/quotes/q-904") return { paymentOptions: [{ payIn: "BALANCE", disabled: false, fee: { total: 3.31 } }] };
+      return 404;
+    });
+    expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-fee" } }), s.layer)).toEqual({});
+    const { rows, checks } = rowsOf("wise-sync.json");
+    const feeRows = rows.filter((r) => r.desc === "Wise transfer fee");
+    expect(feeRows.map((r) => [r.account, r.amount, r.link ?? null])).toEqual([
+      ["Wise ••ILS", -8.86, null],
+      ["Wise ••USD", -3.31, null],
+    ]);
+    // Both Wise accounts reconcile to exact 0.00!
+    for (const ch of checks) {
+      expect(ch.parsed).toBe(0);
+      expect(ch.total).toBe(0);
+    }
+  });
+
   it("wiseSync signs x-2fa-approval with RSA-SHA256 when privateKey is supplied, retries 429, and keeps history older than the sync window", async () => {
     const { privateKey, publicKey } = generateKeyPairSync("rsa", {
       modulusLength: 2048,

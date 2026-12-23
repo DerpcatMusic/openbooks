@@ -68,3 +68,19 @@ test("flowData and hubFlowData cap targets at 6 slots (top 5 + Other)", () => {
   expect(multi.targets).toHaveLength(6);
   expect(multi.targets.at(-1)?.key).toBe("out:~other");
 });
+
+test("flowData and hubFlowData include net owner draws (equity) so withdrawn profits never appear as cash retained", () => {
+  const txns = [
+    { id: "r1", date: "2026-04-01", amount: 5803, category: "revenue:music-royalties", account: "Mercury Checking", desc: "Too Lost" },
+    { id: "e1", date: "2026-04-02", amount: -2402.16, category: "expense:software", account: "Mercury Checking", desc: "Anthropic" },
+    { id: "d1", date: "2026-04-03", amount: -3589.36, category: "equity:owner", account: "Mercury Checking", desc: "Wise Draw" },
+    { id: "c1", date: "2026-04-04", amount: 188.84, category: "equity:owner", account: "Mercury Checking", desc: "Owner Contrib" },
+  ] as Txn[];
+
+  const flat = flowData(txns, "account", (k) => k, "Other");
+  const eqTarget = flat.targets.find((t) => t.key === "out:equity:owner");
+  expect(eqTarget?.value).toBeCloseTo(3400.52, 2);
+  const tin = flat.sources.reduce((a, s) => a + s.value, 0);
+  const tout = flat.targets.reduce((a, t) => a + t.value, 0);
+  expect(tin - tout).toBeCloseTo(0.32, 2);
+});
