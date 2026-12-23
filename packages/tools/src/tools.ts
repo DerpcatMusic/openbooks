@@ -1346,7 +1346,8 @@ const ilTax = (e: Entity, y: number, txns: readonly Txn[], type: string) =>
       }
       const rates = ((il.deductions?.rules ?? []).find((r) => r.id === "il.depreciation")?.values ?? {}) as Record<string, number>;
       const assets = [];
-      for (const yy of [...new Set(allTxns.map((t) => +t.date.slice(0, 4)).filter((yy) => yy <= y))].sort((a, b) => a - b)) {
+      // a year before the business had a tax type has no rules to depreciate under
+      for (const yy of [...new Set(allTxns.map((t) => +t.date.slice(0, 4)).filter((yy) => yy <= y && packFor(e.meta, yy)))].sort((a, b) => a - b)) {
         const yd = yy === y ? ded : deductions((yield* dedCtx(e, yy)).inp);
         for (const r of yd.rows)
           if (r.rule === "il.depreciation" || r.rule === "il.vehicle.purchase")

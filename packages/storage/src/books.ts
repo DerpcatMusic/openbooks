@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { Context, Data, Effect, Layer } from "effect";
 import { classify as classifyCore, cleanRules, closedMeta, splitProblem, type IssuedDoc } from "@openbooks/core";
 import type { CsvProfile, EntityMeta, RuleInput, SplitsDoc, StatementCheck, StoredTxn, Txn } from "@openbooks/schema";
-import { Actor, type ActorKind, audit, type AuditQuery, type AuditRow, readAudit, reverse } from "./audit.ts";
+import { Actor, type ActorKind, audit, type AuditQuery, type AuditRow, readAudit, reverse, moment } from "./audit.ts";
 import { closeDate as closeOf, docRefusal, issuedWrite, ledgerOf, ledgerRefusal, type BooksView, type Change, type Closed, type Refusal } from "./guard.ts";
 import { Changes, type Topic } from "./changes.ts";
 import { isEntityId, ls, migrate, openDb, pySorted } from "./db.ts";
@@ -292,7 +292,7 @@ export const makeBooks = (opts: BooksOptions) =>
                   on(e, () =>
                     db
                       .transaction(() => {
-                        const at = new Date().toISOString(); // one moment: undo() takes both back together
+                        const at = moment(db, e); // one moment: undo() takes both back together
                         if (rule) writeDoc(e, "rules", r.rules, actor, "classify", at);
                         writeDoc(e, "overrides", r.overrides, actor, "classify", at);
                       })
@@ -368,9 +368,10 @@ export const makeBooks = (opts: BooksOptions) =>
               Effect.andThen(
                 Actor.use((actor) =>
                   Effect.suspend(() => {
-                    const stamp = new Date().toISOString();
+                    let stamp = "";
                     try {
                       db.transaction(() => {
+                        stamp = moment(db, e);
                         for (const [n, v] of next) writeDoc(e, n, v, actor, rows.find((r) => r.target === n)!.kind as "doc" | "rules" | "classify", stamp);
                       }).immediate();
                     } catch (x) {

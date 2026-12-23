@@ -79,9 +79,14 @@
   // ---------- picking ----------
   const sel = new SvelteSet<string>();
   let last = "";
+  /** A line of a split gets its category in the split editor, so it is not filed from here. */
+  const isSplit = (r: Row) => r.id.includes("~");
   const picked = $derived(rows.filter((r) => sel.has(id(r))));
   const order = $derived(shown.flatMap((s) => s.lines.flatMap((l) => l.rows.map(id))));
-  function pick(rs: readonly Row[], e: MouseEvent) {
+  const fixed = $derived(new Set(rows.filter(isSplit).map(id)));
+  function pick(all: readonly Row[], e: MouseEvent) {
+    const rs = all.filter((r) => !isSplit(r));
+    if (!rs.length) return;
     const on = !rs.every((r) => sel.has(id(r))),
       first = id(rs[0]!);
     let ids = rs.map(id);
@@ -89,7 +94,7 @@
       const [a, b] = [order.indexOf(last), order.indexOf(first)].sort((x, y) => x - y) as [number, number];
       if (a >= 0) ids = [...order.slice(a, b + 1), ...ids];
     }
-    for (const i of ids) if (on) sel.add(i);
+    for (const i of ids) if (on && !fixed.has(i)) sel.add(i);
     else sel.delete(i);
     last = first;
   }
@@ -98,7 +103,7 @@
   const alike = $derived.by(() => {
     if (!picked.length) return [];
     const ks = new Set(picked.map((r) => r.svc.key));
-    return rows.filter((r) => ks.has(r.svc.key));
+    return rows.filter((r) => ks.has(r.svc.key) && !isSplit(r));
   });
 
   // ---------- filing ----------
@@ -138,7 +143,8 @@
 {#snippet pill(rs: readonly Row[])}
   {@const r = rs[0]!}
   <span style:--c={r.category === "ask" ? "var(--color-warn)" : COLOR[sideOf(r.bucket)]} class="flex max-w-full min-w-0 rounded-full px-2 text-s tint">
-    <CategorySelect value={r.category} text={rs.every((x) => x.bucket === r.bucket) ? bucketLabel(r.bucket, r.category) : t("pic.mixed")} groups={() => choices([...new Set(rs.map((x) => x.entity))]).groups} onchange={(c) => apply(rs, c)} class="!h-6 !mx-0 !px-0 hover:!bg-transparent" />
+    {#if rs.every(isSplit)}<button type="button" class="truncate" onclick={() => void details(r)}>{bucketLabel(r.bucket, r.category)}</button>
+    {:else}<CategorySelect value={r.category} text={rs.every((x) => x.bucket === r.bucket) ? bucketLabel(r.bucket, r.category) : t("pic.mixed")} groups={() => choices([...new Set(rs.map((x) => x.entity))]).groups} onchange={(c) => apply(rs.filter((x) => !isSplit(x)), c)} class="!h-6 !mx-0 !px-0 hover:!bg-transparent" />{/if}
   </span>
 {/snippet}
 
@@ -146,7 +152,7 @@
   {@const k = id(r)}
   <li class={["rounded-panel transition-colors", sel.has(k) ? "bg-accent/15" : "hover:bg-fill"]}>
     <div class={["flex flex-wrap items-center gap-3 p-2", inner && "ps-8"]}>
-      <input type="checkbox" checked={sel.has(k)} onclick={(e) => pick([r], e)} aria-label={t("txns.select", { desc: serviceName(r.svc) })} class="size-4 cursor-pointer accent-accent" />
+      <input type="checkbox" checked={sel.has(k)} disabled={isSplit(r)} onclick={(e) => pick([r], e)} aria-label={t("txns.select", { desc: serviceName(r.svc) })} class="size-4 cursor-pointer accent-accent" />
       <Logo s={r.svc} />
       <button type="button" aria-expanded={open.has(k)} onclick={() => flip(open, k)} class="min-w-0 flex-1 basis-32 rounded text-start">
         <span class="block truncate text-m font-bold text-ink"><bdi>{serviceName(r.svc)}</bdi></span>

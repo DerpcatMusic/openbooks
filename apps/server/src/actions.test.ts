@@ -156,3 +156,46 @@ test("the 5472 tool and the readiness audit read the form the way the app fills 
   const audit = (await post("/api/tools/run", { entity: "acme", name: "cross_border_tax_audit", args: { year: 2026 } })).body.result as J;
   expect(audit.blockers.map((b: J) => b.code)).not.toContain("us.form5472_incomplete");
 });
+
+test("a business whose tax type starts later than its first transactions doesn't break the tax screens", async () => {
+  await post("/api/meta?e=zz-il", { types: { "2026": "osek-murshe" } });
+  await post("/api/doc?e=zz-il", {
+    name: "journal",
+    value: [
+      {
+        id: "je-early",
+        date: "2025-06-01",
+        memo: "before the type",
+        lines: [
+          { account: "expense:software", debit: 100, credit: 0 },
+          { account: "equity:owner", debit: 0, credit: 100 },
+        ],
+      },
+    ],
+  });
+  for (const name of ["cross_border_tax_audit", "tax_reserve_summary"]) {
+    const r = await post("/api/tools/run", { entity: "acme", name, args: { year: 2026 } });
+    expect(r.status, `${name}: ${JSON.stringify(r.body)}`).toBe(200);
+  }
+});
+
+test("a batch with an unknown business, or a line of a split, is refused before anything is filed", async () => {
+  const before = await cats(),
+    row = (await state()).txns.find((t: J) => t.date === "2026-03-01")!;
+  const good = { entity: "acme", ids: [row.id], category: "expense:other-costs" };
+  expect((await post("/api/batch", { changes: [good, { entity: "nobody", ids: ["x"], category: "expense:meals" }] })).status).toBeGreaterThanOrEqual(400);
+  expect(await cats()).toEqual(before);
+  await post("/api/doc?e=acme", {
+    name: "splits",
+    value: {
+      [row.id]: [
+        { account: "expense:meals", amount: Math.round((row.amount - 1) * 100) / 100 },
+        { account: "expense:travel", amount: 1 },
+      ],
+    },
+  });
+  const line = (await state()).txns.find((t: J) => t.id === `${row.id}~0`);
+  expect(line).toBeTruthy();
+  expect((await post("/api/batch", { changes: [{ entity: "acme", ids: [line!.id], category: "expense:travel" }] })).status).toBe(400);
+  await post("/api/doc?e=acme", { name: "splits", value: null });
+});

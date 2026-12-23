@@ -25,13 +25,19 @@ const lastChange = (e: string) => Books.use((b) => b.audit(e, { kind: "classify"
 export const applyBatch = (changes: readonly BatchChange[]) =>
   Effect.gen(function* () {
     const undo: UndoStep[] = [];
+    // a line of a split or a journal entry takes its category from there, so filing it would change nothing
+    for (const c of changes) {
+      const rows = new Map((yield* Books.use((b) => b.ledger(c.entity))).map((t) => [t.id, t]));
+      const bad = c.ids.find((i) => !rows.has(i) || rows.get(i)!.source === "journal" || rows.get(i)!.why === "split");
+      if (bad) return yield* new ToolError({ message: `${bad} in ${c.entity} can't be filed here: it is missing, a journal line, or part of a split` });
+    }
     const file = (c: BatchChange) =>
       Effect.gen(function* () {
         const before = yield* lastChange(c.entity);
-        yield* Books.use((b) => b.classify(c.entity, c.ids, c.category, c.rule)).pipe(Effect.tapError(() => undoBatch(undo).pipe(Effect.ignore)));
+        yield* Books.use((b) => b.classify(c.entity, c.ids, c.category, c.rule));
         const after = yield* lastChange(c.entity);
         if (after && after.id !== before?.id) undo.push({ entity: c.entity, at: after.at });
-      });
+      }).pipe(Effect.tapError(() => undoBatch(undo).pipe(Effect.ignore)));
     for (const c of changes) {
       yield* file(c);
       if (!c.rule) continue;

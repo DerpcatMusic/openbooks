@@ -97,13 +97,19 @@ export function reverse(now: unknown, row: Pick<AuditRow, "before" | "after">): 
   return before;
 }
 
+/** The moment of a change, never one this business already has: undo() takes back everything of one moment, so two changes in the same millisecond must differ. */
+export function moment(db: Database, entity: string): string {
+  const last = db.query<{ at: string | null }, [string]>("select max(at) as at from audit where entity = ?").get(entity)?.at;
+  return new Date(Math.max(Date.now(), last ? Date.parse(last) + 1 : 0)).toISOString();
+}
+
 /** Append one row. Call inside the change's own transaction. Nothing is written when nothing changed. */
 export function audit(db: Database, row: Omit<AuditRow, "id" | "at"> & { at?: string }, whole = false) {
   if (canon(row.before) === canon(row.after)) return;
   const d = whole ? { before: row.before, after: row.after } : delta(row.before, row.after);
   db.query("insert into audit (entity, at, actor, kind, target, before, after) values (?, ?, ?, ?, ?, ?, ?)").run(
     row.entity,
-    row.at ?? new Date().toISOString(),
+    row.at ?? moment(db, row.entity),
     row.actor,
     row.kind,
     row.target,
