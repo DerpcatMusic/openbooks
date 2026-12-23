@@ -236,7 +236,8 @@ test("/api/flow resolves cross-window unconfirmed transfers and books only non-d
     const feeRows = flow.txns.filter((t: J) => t.id.startsWith("fee~"));
     expect(feeRows).toHaveLength(1);
     expect(feeRows[0].amount).toBe(-20);
-    expect(flow.transfers.fees).toBe(20);
+    // what the moves cost: the $20 and Wise's $4, even though the $4 is booked as its own row
+    expect(flow.transfers.fees).toBe(24);
     expect(flow.transfers.journeys.length).toBe(2);
   } finally {
     xServer?.stop();

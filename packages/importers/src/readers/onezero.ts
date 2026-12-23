@@ -73,6 +73,8 @@ export function pdftotext(bytes: Uint8Array): string {
 
 const AMT = new RegExp(`([\\d,]+(?:\\.\\d+)?)[${PYWS}]*ש”ח`, "g");
 const SIGNED_AMT = new RegExp(`([-−])?([\\d,]+(?:\\.\\d+)?)([-−])?[${PYWS}]*ש[”"״]ח`, "g");
+/** A negative balance prints its minus after the cell ("57ש”ח -"). */
+const TRAILING_MINUS = /([\d,]+(?:\.\d+)?)(\s*ש[”"״]ח)\s+[-−](?=\s|$)/g;
 const DATE = /(\d\d)\/(\d\d)\/(\d{4})/g;
 const PERIOD = new RegExp(`\\d\\d/\\d\\d/\\d{4}[${PYWS}]*-[${PYWS}]*\\d\\d/`);
 const iso = (m: RegExpMatchArray) => `${m[3]}-${m[2]}-${m[1]}`;
@@ -129,7 +131,7 @@ export function onezeroPdf(file: ReaderFile, ctx?: { meta?: Partial<EntityMeta> 
     const d = dates(l);
     if (includeAll) {
       // A negative running balance prints its minus after the cell ("57ש”ח -"): move it in front so it parses as -57.
-      const lx = columnLayout ? l.replace(/([\d,]+(?:\.\d+)?)(\s*ש[”"״]ח)\s+[-−](?=\s|$)/g, "-$1$2") : l;
+      const lx = columnLayout ? l.replace(TRAILING_MINUS, "-$1$2") : l;
       const a = signedAmts(lx);
       // Real One Zero layout: columns יתרה | זיכויים | חיובים → [balance after, credit, debit] (one of credit/debit is 0).
       const colRow = columnLayout && a.length === 3 && d.length === 2 && (a[1]!.signed !== 0 || a[2]!.signed !== 0);
@@ -186,12 +188,25 @@ export function onezeroPdf(file: ReaderFile, ctx?: { meta?: Partial<EntityMeta> 
   if (periodLine === undefined) throw new Error("One Zero PDF without a period");
   // Python keeps every date on that line; normally exactly the two ends
   const period = dates(periodLine) as unknown as [string, string];
+  // Every row counted: the printed opening balance plus the net of all rows must be the printed closing balance. Labelled by the account,
+  // so it also fixes the account's balance on the closing day (core checkAnchors).
+  const headAmt = (label: string) => {
+    const l = lines.find((x) => x.includes(label));
+    return l === undefined ? undefined : signedAmts(l.replace(TRAILING_MINUS, "-$1$2"))[0]?.signed;
+  };
+  const balanceCheck = (): StatementCheck[] => {
+    const opening = headAmt("יתרה קודמת"),
+      closing = headAmt("יתרה חדשה");
+    if (!includeAll || opening === undefined || closing === undefined) return [];
+    const net = rows.reduce((s, r) => s + r.amount, 0);
+    return [{ file: file.name, label: "One Zero", period, parsed: pyRound(opening + net), total: closing, balance: true }];
+  };
   const totalLine = lines.find((l) => l.includes("סך כל הזיכויים"));
   const t = totalLine === undefined ? null : new RegExp((includeAll ? SIGNED_AMT : AMT).source).exec(totalLine);
   if (t) {
     const totalAmt = num(includeAll ? t[2]! : t[1]!);
     const parsed = pyRound(rows.reduce((s, r) => s + (includeAll && r.amount <= 0 ? 0 : r.amount), 0));
-    return { rows, checks: [{ file: file.name, label: "One Zero statement", period, parsed, total: totalAmt }] };
+    return { rows, checks: [{ file: file.name, label: "One Zero statement", period, parsed, total: totalAmt }, ...balanceCheck()] };
   }
   if (includeAll && meta.length > 0) {
     const net = pyRound(rows.reduce((s, r) => s + r.amount, 0));

@@ -4,7 +4,7 @@
 // statement's ending balance less that, and a month is marked reconciled only at a zero difference.
 // A month is auto-reconciled when the books' balance on its last day equals a balance the bank itself reported for that day (the
 // readers' balance checks: total = the bank's balance, period[1] = its date): every transaction in it then counts as cleared.
-import { balances, priorPeriod, round2 } from "@openbooks/core";
+import { balances, nativeOf, priorPeriod, round2 } from "@openbooks/core";
 import type { StatementCheck, Txn } from "@openbooks/schema";
 
 export interface Rec {
@@ -84,10 +84,10 @@ export function monthOf(txns: readonly Txn[], checks: readonly StatementCheck[],
   const rows: Row[] = [];
   for (const t of txns)
     if (t.account === account && t.date.startsWith(ym)) {
-      run = round2(run + t.amount);
+      run = round2(run + nativeOf(t));
       rows.push({ txn: t, balance: run, cleared: auto || ticked.has(t.id) });
     }
-  const cleared = round2(rows.reduce((a, r) => a + (r.cleared ? r.txn.amount : 0), 0)),
+  const cleared = round2(rows.reduce((a, r) => a + (r.cleared ? nativeOf(r.txn) : 0), 0)),
     opening = carriedIn(recs, bank, account, ym, start),
     reconciled = round2(opening + cleared),
     ending = auto ? bank.get(ym)! : (rec?.ending ?? prefill(checks, account, ym)),
@@ -121,5 +121,7 @@ export const monthCsv = (account: string, m: Month, label: (c: string) => string
     ).map((r) => r.map(cell).join(",")),
     "",
     "Date,Description,Ledger account,Amount,Balance,Cleared",
-    ...m.rows.map((r) => [r.txn.date, r.txn.who ?? r.txn.desc, label(r.txn.category), r.txn.amount, r.balance, r.cleared ? "yes" : "no"].map(cell).join(",")),
+    ...m.rows.map((r) =>
+      [r.txn.date, r.txn.who ?? r.txn.desc, label(r.txn.category), nativeOf(r.txn), r.balance, r.cleared ? "yes" : "no"].map(cell).join(","),
+    ),
   ].join("\n");

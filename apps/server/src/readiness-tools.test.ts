@@ -112,7 +112,7 @@ describe("Expanded MCP & AI readiness tools (cross_border_tax_audit, tax_reserve
     expect(res.reserveBreakdown.mandatoryPension).toBeGreaterThan(0);
     expect(res.reserveBreakdown.usStateFees).toBe(216); // Wyoming $60 * 3.60 ILS/USD = 216 ILS
     expect(res.nonLiquidTrackedAssets).toBe(50000);
-    expect(res.totalCash).toBe(10296);
+    expect(res.totalCash).toBe(15148); // ₪10,000 + $1,430 × 3.60
     expect(res.unencumberedSpendableCash).toBeCloseTo(res.netLiquidCash - res.requiredTaxReserve, 2);
   });
 

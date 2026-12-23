@@ -56,3 +56,26 @@ export function needed(rows: readonly { currency: string; date: string }[]): Rec
   }
   return out;
 }
+
+type Native = { amount: number; currency: string };
+/**
+ * A ledger row in the books' currency: `amount` converted at the rate of its day, the bank's own figure kept as `native`. Every report, tax
+ * form and total sums `amount`, so a row in another currency must never reach them unconverted. No rate = 0 and `noRate`, never 1:1.
+ */
+export function rowInBase<T extends { date: string; amount: number; currency?: string | undefined; native?: Native | undefined }>(
+  t: T,
+  base: string,
+  table: RateTable,
+): T {
+  if (t.native || !t.currency || t.currency === base) return t;
+  const { currency, ...rest } = t;
+  const x = convert(table, t.amount, currency, base, t.date);
+  return {
+    ...rest,
+    amount: x === null ? 0 : Math.round(x * 100) / 100,
+    native: { amount: t.amount, currency },
+    ...(x === null ? { noRate: true } : {}),
+  } as unknown as T;
+}
+/** What the bank moved, in the account's own currency: for balances and reconciliation, never for a report. */
+export const nativeOf = (t: { amount: number; native?: Native | undefined }): number => t.native?.amount ?? t.amount;

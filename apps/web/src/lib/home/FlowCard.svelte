@@ -171,7 +171,7 @@
     {#if !hideTitle}<h2 class="text-[16px] text-ink">{t("charts.flow.title")}</h2>{/if}
     <p class="text-[13px] text-sub">
       {#if !hideTitle && sub}{sub} ·{/if}
-      {t("charts.flow.in")} <Money value={tin} {currency} cents={false} class="text-ink-2" /> · {t("charts.flow.out")} <Money value={tout} {currency} cents={false} class="text-ink-2" />
+      {t("charts.flow.in")} <Money value={tin} {currency} cents={false} class="text-ink-2" /> · {t("charts.flow.out")} <Money value={tout} {currency} cents={false} class="text-ink-2" /> · {t("charts.flow.netted")}
     </p>
   </div>
   <div class="flex flex-wrap items-center gap-2">

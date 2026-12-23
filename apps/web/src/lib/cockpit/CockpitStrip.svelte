@@ -25,7 +25,8 @@
     currency = "USD",
     todayIso,
     pendingTransfers = 0,
-  }: { scope?: "merged" | "single"; currency: string; todayIso: string; pendingTransfers?: number } = $props();
+    spent,
+  }: { scope?: "merged" | "single"; currency: string; todayIso: string; pendingTransfers?: number; /** Merged view: what every business and person here spent in the shown period, and over how many months. */ spent?: { out: number; months: number } | undefined } = $props();
 
   const us = $derived(isUS());
   const y = $derived(S.year);
@@ -54,6 +55,7 @@
   const totalCash = $derived(scope === "merged" && mergedCash !== null ? mergedCash : singleCash);
 
   const monthlyBurn = $derived.by(() => {
+    if (spent) return spent.out / Math.max(1, spent.months);
     const ys = yearTxns(y);
     const activeMonths = Math.max(1, new Set(ys.map((x) => x.date.slice(0, 7))).size);
     const fx = currency === (S.data?.entity?.currency ?? currency) ? 1 : currency === "ILS" ? usdIls : 1 / Math.max(0.01, usdIls);

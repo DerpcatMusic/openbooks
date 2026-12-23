@@ -360,9 +360,13 @@ export async function startServer(o: ServerOptions) {
     );
     return convert(table, amountUsd, "USD", toCurrency, date);
   };
-  const state = async (e: string, extraHeaders?: Record<string, string>) => {
+  /** The open books with every amount in their own currency (withBase): what the app, the tax forms and the CPA packs all read. */
+  const stateOf = async (e: string) => {
     const s = await books((b) => b.state(e));
-    return json({ ...s, txns: await run(withBase(s.txns, currencyOf(s.entity))), connections: await run(connectorStatus(e)) }, 200, extraHeaders);
+    return { ...s, txns: await run(withBase(s.txns, currencyOf(s.entity))) };
+  };
+  const state = async (e: string, extraHeaders?: Record<string, string>) => {
+    return json({ ...(await stateOf(e)), connections: await run(connectorStatus(e)) }, 200, extraHeaders);
   };
   const entity = async (id: string | null) => {
     if (!id || !/^[a-z0-9-]+$/.test(id) || !(await books((b) => b.entities)).some((x) => x.id === id)) throw new Reply({ error: "unknown entity" }, 404);
@@ -692,7 +696,7 @@ export async function startServer(o: ServerOptions) {
       const e = await entity(q.get("e")),
         year = parseYear(q.get("year"));
       const allEntities = await books((b) => b.entities);
-      const states = await Promise.all(allEntities.map(async (ent) => ({ meta: ent, st: await books((b) => b.state(ent.id)) })));
+      const states = await Promise.all(allEntities.map(async (ent) => ({ meta: ent, st: await stateOf(ent.id) })));
       const pInfo = await person();
       const kindOf = (m: EntityMeta) => m.types?.[String(year)] ?? m.kind ?? "";
       const isIl = (m: EntityMeta) => /^(il|osek-)|^ltd$/.test(kindOf(m));
@@ -742,7 +746,7 @@ export async function startServer(o: ServerOptions) {
     if (path === "/api/close-pack") {
       const e = await entity(q.get("e")),
         year = parseYear(q.get("year"), false);
-      const st = await books((b) => b.state(e)),
+      const st = await stateOf(e),
         fxRates = await books((b) => b.doc<Record<string, unknown>>("_app", "fx", {}));
       const booksMeta = (st.docs?.books as { basis?: string; startDate?: string } | undefined) ?? {};
       const basis = booksMeta.basis === "accrual" ? "accrual" : "cash";
@@ -800,7 +804,7 @@ export async function startServer(o: ServerOptions) {
       const e = await entity(q.get("e"));
       if (q.get("year") === null) throw new Reply({ error: "unknown entity" }, 404);
       const year = parseYear(q.get("year"), false),
-        st = await books((b) => b.state(e));
+        st = await stateOf(e);
       return sendFile(
         await buildPack({
           dir: join(home, e),

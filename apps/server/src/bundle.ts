@@ -10,7 +10,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { crc32, isBiz, plOf, zip, type FxFn, type ZipFile } from "@openbooks/core";
+import { crc32, isBiz, nativeOf, plOf, zip, type FxFn, type ZipFile } from "@openbooks/core";
 import {
   buildForm1301PortalGuide,
   buildForm150,
@@ -337,11 +337,15 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
 
   const ilLedgerCsv =
     [
-      ["id", "date", "account", "category", "amount_ils", "currency", "desc", "source", "file"].join(","),
+      ["id", "date", "account", "category", "amount_ils", "original_amount", "original_currency", "desc", "source", "file"].join(","),
       ...ilYearTxns
         .slice()
         .sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
-        .map((t) => [t.id, t.date, t.account, t.category, t.amount.toFixed(2), t.currency ?? "ILS", t.desc, t.source, t.file].map(csvEsc).join(",")),
+        .map((t) =>
+          [t.id, t.date, t.account, t.category, t.amount.toFixed(2), nativeOf(t).toFixed(2), t.native?.currency ?? "ILS", t.desc, t.source, t.file]
+            .map(csvEsc)
+            .join(","),
+        ),
     ].join("\n") + "\n";
 
   // ---- Build Third-Party Income & Bank AML Dossier + BoI 451 Mortgage Worksheet (Pillar 4) ----

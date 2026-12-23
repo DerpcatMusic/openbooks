@@ -353,7 +353,8 @@ export function buildCockpit(input: CockpitInput): CockpitModel {
     const isLlcOrCorp = !!us.bizType && us.bizType !== "sole-prop";
     if (isLlcOrCorp && usState === "WY" && !us.wyAnnualDone) {
       const fee = us.wyMinFeeUsd ?? 60;
-      const due = wyomingAnniversaryDue(us.formed, year);
+      // The first annual report is due a year after the LLC was formed, never in the year of formation.
+      const due = wyomingAnniversaryDue(us.formed, Math.max(year, Number(us.formed.slice(0, 4)) + 1 || year));
       if (!due) {
         add({
           id: "us-wy-annual",

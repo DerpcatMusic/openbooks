@@ -19,7 +19,7 @@
     if (!S.data) return [];
     const out: Item[] = [];
     for (const f of calendar(y, today).filter((r) => r.status === "overdue" || r.status === "soon"))
-      out.push({ id: `filing:${f.id}:${f.date}`, text: t(f.status === "overdue" ? "todo.late" : "todo.due", { what: f.title[lang()], n: f.days }), href: "/filings", tone: f.status === "overdue" ? "bad" : "warn" });
+      out.push({ id: `filing:${f.id}:${f.date}`, text: t(f.status === "overdue" ? "todo.late" : "todo.due", { what: f.title[lang()], n: Math.abs(f.days) }), href: "/filings", tone: f.status === "overdue" ? "bad" : "warn" });
     const conns = S.data.connections ?? [];
     for (const c of conns.filter((c) => c.needsYou || c.lastError)) out.push({ id: `conn:${c.provider}:${today}`, text: t("todo.reconnect", { name: c.provider }), href: "/connections", tone: "bad" });
     if (!conns.some((c) => c.connected)) out.push({ id: "connect-bank", text: t("todo.connect"), href: "/connections", tone: "accent" });

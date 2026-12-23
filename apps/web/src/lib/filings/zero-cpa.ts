@@ -239,7 +239,9 @@ export function buildClientZeroCpaBundleZip(input: {
   const ledgerCsv =
     [
       "id,date,account,category,amount,currency,desc,memo,source",
-      ...yTxns.map((t) => [t.id, t.date, t.account, t.category, t.amount.toFixed(2), t.currency ?? "", t.desc, t.memo ?? "", t.source].map(esc).join(",")),
+      ...yTxns.map((t) =>
+        [t.id, t.date, t.account, t.category, t.amount.toFixed(2), t.native?.currency ?? "", t.desc, t.memo ?? "", t.source].map(esc).join(","),
+      ),
     ].join("\n") + "\n";
 
   const manifest: ZeroCpaBundleManifest = {

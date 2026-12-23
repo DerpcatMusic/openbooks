@@ -3,7 +3,7 @@
   // transaction's own direction (a ₪40 line of a ₪100 payment is 40); a minus makes a line go the other way. A live "left to
   // allocate" counts to the cent, and Save waits until it is exactly zero. Saved as doc "splits" (core splits.ts): the ledger then
   // has one row per line, so reports, tags and deductions follow. Closed periods show the lines but can't change them.
-  import { activeTags, baseId, cleanSplit, evenAmounts, pickByGroup, groupMap, remaining, splitProblem, type SplitProblem } from "@openbooks/core";
+  import { activeTags, baseId, cleanSplit, evenAmounts, pickByGroup, groupMap, nativeOf, remaining, splitProblem, type SplitProblem } from "@openbooks/core";
   import type { SplitLine, TagsDoc, Txn } from "@openbooks/schema";
   import { S, catLabel, closed, closeDate, fmt, isArchived, mdy, saveSplits, splitsDoc, tagsDoc, toast } from "#lib/stores/books.svelte.ts";
   import { t, bidi } from "#lib/i18n.svelte.ts";
@@ -18,7 +18,7 @@
   const id = $derived(baseId(x.id));
   const parts = $derived((S.data?.txns ?? []).filter((r) => baseId(r.id) === id));
   /** The transaction's amount: a split's lines add up to it. */
-  const total = $derived(Math.round(parts.reduce((a, r) => a + r.amount, 0) * 100) / 100);
+  const total = $derived(Math.round(parts.reduce((a, r) => a + nativeOf(r), 0) * 100) / 100);
   const sign = $derived(total < 0 ? -1 : 1);
   const isSplit = $derived(x.why === "split");
   const locked = $derived(closed(x.date));
@@ -104,7 +104,7 @@
           <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 {r.id === x.id ? 'font-medium' : ''}">
             <span class="min-w-0 flex-1 basis-40 text-ink">{catLabel(r.category)}{#if r.memo && r.memo !== parts[0]?.memo}<span class="ms-2 text-[13px] text-sub" dir="auto">{r.memo}</span>{/if}</span>
             <span class="flex flex-wrap gap-1">{#each r.tags ?? [] as g (g)}{@const o = tagOf(g)}{#if o}<TagChip name={o.name} color={o.color} />{/if}{/each}</span>
-            <Money value={r.amount} {currency} class="text-ink" />
+            <Money value={nativeOf(r)} {currency} class="text-ink" />
           </li>
         {/each}
         <li class="flex items-center gap-3 py-2 text-[13px] text-sub"><span class="flex-1">{t("gaps2.split.total")}</span><Money value={total} {currency} /></li>

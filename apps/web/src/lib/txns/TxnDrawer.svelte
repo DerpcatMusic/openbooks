@@ -20,6 +20,7 @@
   import TagChip from "./TagChip.svelte";
   import TagPill from "./TagPill.svelte";
   import TxnDeduction from "./TxnDeduction.svelte";
+  import TxnMoney from "./TxnMoney.svelte";
   import SplitEditor from "./SplitEditor.svelte";
 
   const me = $props.id();
@@ -74,7 +75,7 @@
       x.link?.party && [t(x.amount < 0 ? "txn.link.to" : "txn.link.from"), x.link.party, true],
       x.link?.ref && [t("txn.link.ref"), x.link.ref, true],
       x.link?.to && [t("txn.link.arrives"), moneyText(x.link.to.amount, x.link.to.currency), false],
-      x.link?.fee && [t("txn.link.fee"), moneyText(x.link.fee, x.currency ?? cur), false],
+      x.link?.fee && [t("txn.link.fee"), moneyText(x.link.fee, x.native?.currency ?? cur), false],
       [t("txn.source"), ref, !journal],
       [t("txn.by"), by, false],
     ].filter(Boolean) as [string, string, boolean][];
@@ -101,7 +102,7 @@
   {#if x}
     <div class="px-4 py-5 sm:px-5">
       <div class="text-[13px] text-sub">{x.amount > 0 ? t("common.moneyIn") : t("common.moneyOut")}</div>
-      <div class="display mt-1 text-[32px] leading-10"><Money value={x.amount} currency={cur} plus class={x.amount > 0 ? "text-good" : "text-ink"} /></div>
+      <div class="display mt-1 text-[32px] leading-10"><TxnMoney {x} both /></div>
       <div class="ui-align mt-1 text-[15px] text-ink [overflow-wrap:anywhere]" dir="auto">{x.who ? `${x.who} · bit` : x.desc}</div>
     </div>
 
@@ -139,7 +140,7 @@
         <span class="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] {reviewed ? 'text-good' : 'text-sub'}"><Icon name="check" size={14} />{reviewed ? t("gaps2.reviewed") : t("gaps2.notReviewed")}</span>
         <Button size="sm" onclick={() => void setReviewed([x.id], !reviewed)}>{reviewed ? t("gaps2.markUnreviewed") : t("gaps2.markReviewed")}</Button>
       </div>
-      <SplitEditor {x} currency={cur} />
+      <SplitEditor {x} currency={x.native?.currency ?? cur} />
     {/if}
 
     {#if !journal && !isSplit}

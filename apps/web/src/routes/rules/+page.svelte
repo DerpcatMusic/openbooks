@@ -10,6 +10,7 @@
   import type { Rule, RuleCondition, RuleInput, TagsDoc, Txn } from "@openbooks/schema";
   import { S, ent, catLabel, saveRules, mdy, accounts, tagsDoc, coa } from "#lib/stores/books.svelte.ts";
   import { t } from "#lib/i18n.svelte.ts";
+  import TxnMoney from "#lib/txns/TxnMoney.svelte";
   import { PageHeader, Button, Badge, IconButton, Money, Search, Select, Drawer, EmptyState } from "#lib/ui/index.ts";
   import CategorySelect from "#lib/txns/CategorySelect.svelte";
   import TagPill from "#lib/txns/TagPill.svelte";
@@ -258,7 +259,7 @@
             <span class="ui-align block text-ink [overflow-wrap:anywhere]" dir="auto">{x.who ?? x.desc}</span>
             <span class="block text-[12px] text-sub"><span class="num">{mdy(x.date)}</span> · {catLabel(x.category)}</span>
           </span>
-          <Money value={x.amount} currency={cur} class={x.amount > 0 ? "text-good" : "text-ink"} />
+          <TxnMoney {x} plus={false} />
         </button>
       </li>
     {/each}

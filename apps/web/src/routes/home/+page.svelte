@@ -547,13 +547,13 @@
                           <span dir="ltr">1 {fxLeg.out.currency} = {fxLeg.rate?.toFixed(4)} {fxLeg.in.currency}</span>
                         {/if}
                         {#if feeLeg && feeLeg.nativeFee}
-                          <span>Fee: {moneyText(feeLeg.nativeFee, feeLeg.feeCurrency ?? mergedCur, true)}</span>
+                          <span>{t("charts.journey.fee", { amount: moneyText(feeLeg.nativeFee, feeLeg.feeCurrency ?? mergedCur, true) })}</span>
                         {:else if j.fee > 0}
-                          <span>Fee: {moneyText(j.fee, mergedCur, true)}</span>
+                          <span>{t("charts.journey.fee", { amount: moneyText(j.fee, mergedCur, true) })}</span>
                         {/if}
                         {#if j.fxSpread !== undefined && Math.abs(j.fxSpread) >= 0.01}
                           <span class={j.fxSpread < 0 ? "text-good" : "text-sub"}>
-                            FX {j.fxSpread < 0 ? "+" : "−"}{moneyText(Math.abs(j.fxSpread), mergedCur, true)}
+                            {t("charts.journey.fx", { amount: `${j.fxSpread < 0 ? "+" : "−"}${moneyText(Math.abs(j.fxSpread), mergedCur, true)}` })}
                           </span>
                         {/if}
                       </div>
@@ -707,6 +707,7 @@
       scope={homeScope}
       currency={homeScope === "merged" ? mergedCur : cur}
       {todayIso}
+      spent={homeScope === "merged" && mergedFlow ? { out: mergedFlow.totals?.out ?? 0, months: mergedFlow.monthly?.length ?? 1 } : undefined}
       pendingTransfers={mergedFlow?.transfers?.pending ?? 0}
     />
   {/if}

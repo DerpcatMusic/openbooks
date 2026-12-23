@@ -74,8 +74,13 @@ export const Txn = Schema.Struct({
   category: Schema.String,
   why: Why,
   tags: Schema.optionalKey(Schema.Array(Schema.String)),
-  /** `amount` in the books' currency at the Bank of Israel rate of its day, when the row is in another currency (set by the server). */
-  baseAmount: Schema.optionalKey(Schema.Finite),
+  /**
+   * What the bank actually moved, when that wasn't in the books' currency. Then `amount` is already converted to the books' currency at the
+   * Bank of Israel rate of its day (core rowInBase), so summing `amount` is always right; only a bank balance or a receipt needs this.
+   */
+  native: Schema.optionalKey(Schema.Struct({ amount: Schema.Finite, currency: Schema.String })),
+  /** No exchange rate for the day: `amount` is 0 (never 1:1) until the rate arrives. */
+  noRate: Schema.optionalKey(Schema.Boolean),
 });
 export type Txn = typeof Txn.Type;
 

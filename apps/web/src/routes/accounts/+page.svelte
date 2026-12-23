@@ -3,7 +3,7 @@
   // reconciliation, then the chart: every account with its ledger code, type, subtype and normal side, its activity in the period
   // (click the amount to drill in). Click a row to edit it (name, code, subtype, archive); add accounts; filter; export CSV.
   // The ids ("type:slug") never change; the edits are an overlay in the "coa" doc (books.svelte.ts).
-  import { checkAnchors, dailyBalances, isCard, mergeAnchors, type Anchors, type CoaRow, type Klass } from "@openbooks/core";
+  import { accountCurrencies, checkAnchors, dailyBalances, isCard, mergeAnchors, type Anchors, type CoaRow, type Klass } from "@openbooks/core";
   import { S, ent, isUS, accounts, chart, doc, isBank, rowName, typeLabel, periodTxns, periodLabel, fmt, mdy } from "#lib/stores/books.svelte.ts";
   import { t } from "#lib/i18n.svelte.ts";
   import { Badge, Button, Card, EmptyState, Icon, IconButton, Money, PageHeader, Search, Select, Table, Tabs, type Column } from "#lib/ui/index.ts";
@@ -30,17 +30,21 @@
   let anchorFor = $state<string | null>(null),
     anchorOpen = $state(false);
 
-  // bank and card accounts: statements with a total to reconcile, then accounts seen only in exports
-  type Bank = { key: string; label: string; from?: string; to?: string; value: number; off: number | null };
-  const banks = $derived<Bank[]>([
-    ...S.data!.checks.map((c, i) => ({ key: `c${i}`, label: c.label, from: c.period[0], to: c.period[1], value: c.total, off: c.total - c.parsed })),
-    ...accounts()
-      .filter((a) => !S.data!.checks.some((c) => c.label.startsWith(a)))
-      .map((a) => ({ key: `a:${a}`, label: a, value: us ? (bal[a] ?? 0) : txns.filter((x) => x.account === a).reduce((s, x) => s + x.amount, 0), off: null })),
-  ]);
+  // bank and card accounts, one row each: what is in it now, and whether its statements add up (the worst one shows)
+  const currencies = $derived(accountCurrencies(txns, cur));
+  type Bank = { key: string; label: string; from?: string; to?: string; value: number; currency: string; off: number | null };
+  const banks = $derived<Bank[]>(
+    accounts().map((a): Bank => {
+      const cs = S.data!.checks.filter((c) => c.label === a || c.label === `${a} statement`),
+        off = cs.map((c) => c.total - c.parsed).reduce<number | null>((m, x) => (m === null || Math.abs(x) > Math.abs(m) ? x : m), null),
+        from = cs.map((c) => c.period[0]).sort()[0],
+        to = cs.map((c) => c.period[1]).sort().at(-1);
+      return { key: a, label: a, ...(from && to ? { from, to } : {}), value: bal[a] ?? 0, currency: currencies[a] ?? cur, off };
+    }),
+  );
   const bankCols = $derived<Column<Bank>[]>([
     { key: "label", label: t("common.account") },
-    { key: "value", label: us ? t("accounts.balance") : t("common.moneyIn"), numeric: true },
+    { key: "value", label: t("accounts.balance"), numeric: true },
     { key: "rec", label: t("accounts.reconciliation") },
     { key: "period", label: t("accounts.period") },
     { key: "anchor", label: t("money.anchor.col"), numeric: true },
@@ -117,7 +121,7 @@
           {:else if c.key === "period"}
             {#if r.from && r.to}<span class="text-sub tabular-nums">{mdy(r.from)} – {mdy(r.to)}</span>{:else}<span class="text-sub">{t("accounts.export")}</span>{/if}
           {:else if c.key === "value"}
-            <Money value={r.value} currency={cur} />
+            <Money value={r.value} currency={r.currency} />
           {:else if c.key === "anchor"}
             {@const o = opening(r.label)}
             <button
@@ -125,7 +129,7 @@
               aria-label={t("money.anchor.edit", { account: r.label })}
               onclick={() => ((anchorFor = r.label), (anchorOpen = true))}
               class="rounded-md px-1 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent/50">
-              {#if o}<Money value={o.balance} currency={cur} />{:else}<span class="text-accent">{t("money.anchor.set")}</span>{/if}
+              {#if o}<Money value={o.balance} currency={r.currency} />{:else}<span class="text-accent">{t("money.anchor.set")}</span>{/if}
             </button>
           {:else if r.off === null}
             <span class="text-sub">{t("accounts.noStatement")}</span>

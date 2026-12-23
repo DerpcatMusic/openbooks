@@ -18,6 +18,7 @@ import {
   MAX_GAP_DAYS,
   mergeAnchors,
   rateOn,
+  rowInBase,
   refOf,
   round2,
   signedTransferDiff,
@@ -125,8 +126,8 @@ export const ratesFor = (rows: readonly { currency: string; date: string }[]) =>
 };
 
 /**
- * The rows with `baseAmount` set where they're in another currency than the books' (`base`): the amount at the Bank of Israel rate of
- * the row's day, so every total adds like with like. A row whose rate is missing keeps no baseAmount (see FxDoc: never 1:1).
+ * The rows with `amount` in the books' currency (`base`) at the Bank of Israel rate of the row's day, so every total adds like with like;
+ * the bank's own figure stays in `native` (core rowInBase).
  */
 export const withBase = <T extends { date: string; amount: number; currency?: string | undefined }>(txns: readonly T[], base: string) =>
   Effect.gen(function* () {
@@ -138,11 +139,7 @@ export const withBase = <T extends { date: string; amount: number; currency?: st
         { currency: base, date: t.date },
       ]),
     );
-    return txns.map((t) => {
-      if (!t.currency || t.currency === base) return t;
-      const x = convert(table, t.amount, t.currency, base, t.date);
-      return x === null ? t : { ...t, baseAmount: round2(x) };
-    });
+    return txns.map((t) => rowInBase(t, base, table));
   });
 
 // ---------- net worth ----------
@@ -293,8 +290,8 @@ export interface CombinedFlow {
   txns: CombinedFlowTxn[];
   /**
    * Money moved between your own accounts and businesses in the span, as journeys (Mercury → Wise → One Zero is one journey of two
-   * legs). Confirmed legs are filed as transfers; detected ones are only left out of the totals until you confirm or reject them.
-   * Only explicit bank-reported fees (`link.fee > 0`, not already booked as a separate Wise FLAT fee row) are emitted as `expense:bank-fees`;
+   * legs). Confirmed legs are filed as transfers or settled by the banks' own figures; the other detected ones are left out of the totals
+   * until you confirm or reject them. `fee` is what the bank reported, however it is booked. Only explicit bank-reported fees (`link.fee > 0`, not already booked as a separate Wise FLAT fee row) are emitted as `expense:bank-fees`;
    * BoI FX drift is reported honestly as signed `fxSpread` (negative = gain) without fabricating fee expenses.
    */
   transfers: { moved: number; fees: number; fxSpread?: number; pending: number; journeys: TransferJourneyOut[] };
@@ -431,7 +428,7 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
           confirmed: true,
         };
       }),
-      ...matches.filter((m) => m.in.date >= from && m.in.date <= to).map((m) => ({ ...m, confirmed: false })),
+      ...matches.filter((m) => m.in.date >= from && m.in.date <= to).map((m) => ({ ...m, confirmed: m.sure === true })),
     ].filter((m) => !isCardPayoff(m));
 
     const missing = new Map<string, MissingFx>();
@@ -464,7 +461,7 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
       const ls = j.map((m) => {
         const rawExplicitFee = m.out.link?.fee && m.out.link.fee > 0 ? Math.abs(m.out.link.fee) : 0;
         const emitFee = rawExplicitFee > 0 && !hasBookedWiseFeeRow(m.out, rawExplicitFee, allRowsList);
-        const legFee = emitFee ? inCurAbs(m.out, rawExplicitFee) : 0;
+        const legFee = rawExplicitFee > 0 ? inCurAbs(m.out, rawExplicitFee) : 0; // what the move cost, booked as its own row or not
         const spreadNative = m.out.currency !== m.in.currency ? signedTransferDiff(m.out, m.in, conv) : null;
         const fxSpread = spreadNative !== null ? inCurSigned(m.in, spreadNative) : 0;
         const outAbs = Math.abs(m.out.amount);
@@ -598,10 +595,10 @@ const transferBooks = Effect.gen(function* () {
   return { rows, decided, opt };
 });
 
-/** Suggested pairs with a side in entity `e` (all when omitted). */
+/** Suggested pairs with a side in entity `e` (all when omitted). Pairs the banks' own figures settle need no answer and are left out. */
 export const transferSuggestions = (e?: string, o: Pick<TransferOptions, "window" | "tolerance"> = {}) =>
   Effect.map(transferBooks, ({ rows, decided, opt }) =>
-    suggestTransfers(rows, decided, { ...opt, ...o }).filter((m: TransferMatch) => !e || m.out.entity === e || m.in.entity === e),
+    suggestTransfers(rows, decided, { ...opt, ...o }).filter((m: TransferMatch) => !m.sure && (!e || m.out.entity === e || m.in.entity === e)),
   );
 
 /** Manual search: the possible other sides of one row (`entity/id`). */

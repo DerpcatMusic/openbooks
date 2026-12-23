@@ -126,6 +126,20 @@ export function testBooks(): [string, () => void] {
   mkdirSync(join(il, "inbox"), { recursive: true });
   writeFileSync(join(il, "entity.json"), JSON.stringify({ name: "Test Osek", short: "Osek", kind: "il-osek-zair", currency: "ILS", flag: "il" }));
   writeFileSync(join(il, "rules.csv"), "Client Ltd,business:client\n");
-  writeFileSync(join(il, "inbox/bank.json"), JSON.stringify(mercury([["a1", "2026-04-01", 10000, "Client Ltd", ""]])));
+  writeFileSync(
+    join(il, "inbox/bank.json"),
+    JSON.stringify({
+      source: "scraper",
+      companyId: "hapoalim",
+      name: "Hapoalim",
+      // a shekel account: a Mercury file here would be dollars
+      accounts: [
+        {
+          accountNumber: "1234",
+          txns: [{ date: "2026-04-01T00:00:00", chargedAmount: 10000, description: "Client Ltd", identifier: "h1", status: "completed" }],
+        },
+      ],
+    }),
+  );
   return [home, () => rmSync(home, { recursive: true, force: true })];
 }

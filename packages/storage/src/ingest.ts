@@ -11,10 +11,12 @@ import { finishSyncRun, normalizeCurrency, normalizeDesc, startSyncRun, upsertSo
 
 export { KINDS, uid, type Read, type ReadContext, type StatementFile } from "./parse.ts";
 
-/** `<st_mtime_ns>:<st_size>`, the same string books.py stores. */
+/** Raise when a reader learns something new about files already imported: every statement is read again once. */
+const READERS = 2;
+/** `<st_mtime_ns>:<st_size>:<reader version>`: changes when the file or the way it is read does. */
 export const sigOf = (f: string) => {
   const s = statSync(f, { bigint: true });
-  return `${s.mtimeNs}:${s.size}`;
+  return `${s.mtimeNs}:${s.size}:r${READERS}`;
 };
 
 function safePdfText(bytes: Uint8Array): string | undefined {

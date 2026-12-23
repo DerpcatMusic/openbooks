@@ -352,3 +352,72 @@ test("Hungarian min-cost max-cardinality matching avoids stranding a transfer th
     ["o2", "i1"],
   ]);
 });
+
+// Mercury → Wise → bank the way the banks report it: Wise takes its fee out of the dollars it holds and states the shekels it sends.
+const dollars = (id: string, date: string, amount: number, account: string, entity = "il", category = "own:transfer") =>
+  row(entity, id, date, amount, account, "USD", category);
+const wiseOut = (id: string, date: string, amount: number, fee: number, ils: number): TransferRow => ({
+  ...dollars(id, date, amount, "Wise USD"),
+  source: "scraper:wise",
+  link: { to: { amount: ils, currency: "ILS" }, fee, transferId: `TRANSFER-${id}` },
+});
+const landed = (id: string, date: string, amount: number, category = "own:transfer") => row("il", id, date, amount, "One Zero", "ILS", category);
+
+test("a pair both banks agree on to the cent, already filed as your own money, needs no answer", () => {
+  const rs = [wiseOut("w", "2025-03-02", -96, 4, 345.61), landed("b", "2025-03-03", 345.61)];
+  expect(suggestTransfers(rs, [], { convert: fx })).toMatchObject([{ out: { id: "w" }, in: { id: "b" }, sure: true }]);
+  // one agora off, a side not filed yet, or two equally exact partners: still a question
+  expect(suggestTransfers([rs[0]!, landed("b", "2025-03-03", 345.6)], [], { convert: fx })[0]!.sure).toBeUndefined();
+  expect(suggestTransfers([rs[0]!, landed("b", "2025-03-03", 345.61, "ask")], [], { convert: fx })[0]!.sure).toBeUndefined();
+  expect(suggestTransfers([...rs, landed("c", "2025-03-03", 345.61)], [], { convert: fx })[0]!.sure).toBeUndefined();
+  expect(suggestTransfers(rs, [{ rejected: [{ out: "il/w", in: "il/b" }] }], { convert: fx })).toEqual([]);
+});
+test("close amounts alone never pair a row already filed as income or spending; a manual search still finds it", () => {
+  const game = row("us", "game", "2025-03-02", -30, "Mercury Credit", "USD", "ask"),
+    payout = landed("payout", "2025-03-03", 108, "business:paypal"),
+    card = landed("card", "2025-03-02", -36, "personal:credit-card"),
+    royalty = dollars("royalty", "2025-03-03", 10, "Wise USD", "il", "business:music");
+  expect(suggestTransfers([game, payout, card, royalty], [], { convert: fx })).toEqual([]);
+  expect(transferCandidates(game, [game, payout], [], { convert: fx }).map((m) => m.in.id)).toEqual(["payout"]);
+});
+test("one journey although the day's rows come in the wrong order and Wise's fee is 8% of a small amount", () => {
+  const rs = [
+    dollars("z-out", "2025-03-02", -40, "Mercury", "us", "equity:owner"),
+    dollars("in", "2025-03-02", 40, "Wise USD"),
+    wiseOut("w", "2025-03-02", -36.8, 3.2, 132.48),
+    landed("b", "2025-03-02", 132.48),
+  ];
+  const { matches } = detectMergedTransfers(rs, [], { convert: fx });
+  expect(transferJourneys(matches).map((j) => j.map((m) => m.out.id))).toEqual([["z-out", "w"]]);
+});
+test("money going round in a circle on one day still ends", () => {
+  const leg = (o: string, i: string, a: string, b: string) => ({
+    out: dollars(o, "2025-03-02", -50, a),
+    in: dollars(i, "2025-03-02", 50, b),
+    gap: 0,
+    diff: 0,
+    fee: 0,
+    evidence: 0,
+  });
+  expect(transferJourneys([leg("a", "b", "A", "B"), leg("c", "d", "B", "A")]).flat()).toHaveLength(2);
+});
+test("Wise's fee is spending even when a rule about the recipient calls the memo a transfer; a closed period stays as it was", () => {
+  const fee = {
+    id: "f",
+    date: "2025-03-02",
+    amount: -4,
+    desc: "Wise transfer fee",
+    memo: "To Dana Levi",
+    source: "scraper:wise",
+    account: "Wise USD",
+    file: "w",
+    page: 1,
+  };
+  const rules = [
+    ["Dana Levi", "own:transfer"],
+    ["Wise transfer fee", "expense:bank-fees"],
+  ] as const;
+  expect(ledger([fee], {}, rules)[0]).toMatchObject({ category: "expense:bank-fees" });
+  expect(ledger([{ ...fee, desc: "Transfer" }], {}, rules)[0]).toMatchObject({ category: "own:transfer" });
+  expect(ledger([fee], {}, rules, [], undefined, { close: "2025-12-31" })[0]).toMatchObject({ category: "own:transfer" });
+});

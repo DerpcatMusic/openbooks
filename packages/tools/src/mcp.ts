@@ -15,6 +15,8 @@ import {
   type ServerContext,
 } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { currencyOf } from "@openbooks/core";
+import { withBase } from "./money.ts";
 import { Books } from "@openbooks/storage";
 import { Cause, Effect, Exit, Schema } from "effect";
 import { PNL_HTML } from "./pnl.ts";
@@ -109,7 +111,7 @@ const RES: Record<string, Res> = {
       Effect.gen(function* () {
         const ent = yield* entityOf({ entity: e.id }, { entity: undefined });
         const y = ymd().slice(0, 4);
-        const ts = yield* Books.use((b) => b.ledger(e.id)).pipe(Effect.orDie);
+        const ts = yield* withBase(yield* Books.use((b) => b.ledger(e.id)).pipe(Effect.orDie), currencyOf(ent.meta));
         return {
           entity: e.id,
           currency: ent.meta.currency ?? null,
