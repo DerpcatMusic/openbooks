@@ -97,6 +97,29 @@ export function onezeroPdf(file: ReaderFile, ctx?: { meta?: Partial<EntityMeta> 
   const meta: { balBefore: number; balAfter: number }[] = [];
   const keyCounts = new Map<string, number>();
   const columnLayout = lines.some((l) => l.includes("יתרה") && l.includes("זיכויים") && l.includes("חיובים"));
+  // Cell layout: pdftotext centres a wrapped description vertically on the amounts line. A 2-line cell leaves the amounts line
+  // empty and puts one line above and one below; a 1-line cell sits on the amounts line; a 3-line cell has text above, on and below.
+  const isAmtRow = lines.map((l) => columnLayout && signedAmts(l).length >= 2 && dates(l).length === 2);
+  const hasMidText = lines.map(
+    (l, j) =>
+      isAmtRow[j]! &&
+      /\p{L}{2,}/u.test(
+        l
+          .replace(SIGNED_AMT, "")
+          .replace(DATE, "")
+          .replace(/OneS|117-/g, ""),
+      ),
+  );
+  const textOnly = (j: number) =>
+    j >= 0 && j < lines.length && !isAmtRow[j] && lines[j]!.trim() !== "" && !signedAmts(lines[j]!).length && !dates(lines[j]!).length;
+  // a neighbouring line belongs to another row when that row has an empty amounts line (a 2-line cell claims both neighbours)
+  const claimed = (j: number, by: number) => isAmtRow[by] === true && !hasMidText[by];
+  const descOf = (i: number, mid: string) => {
+    if (!columnLayout) return `${lines[i + 1]} ${mid} ${lines.at(i - 1)}`;
+    if (!hasMidText[i]) return `${textOnly(i + 1) ? lines[i + 1] : ""} ${mid} ${textOnly(i - 1) ? lines[i - 1] : ""}`;
+    const threeLine = textOnly(i - 1) && textOnly(i + 1) && !claimed(i - 1, i - 2) && !claimed(i + 1, i + 2);
+    return threeLine ? `${lines[i + 1]} ${mid} ${lines[i - 1]}` : mid;
+  };
   const openLine = lines.find((l) => l.includes("יתרה קודמת"));
   const openAmt = openLine ? signedAmts(openLine)[0] : undefined;
   let runBal: number | null = openAmt ? openAmt.signed : null;
@@ -135,8 +158,7 @@ export function onezeroPdf(file: ReaderFile, ctx?: { meta?: Partial<EntityMeta> 
         }
         const mid = lx.replace(SIGNED_AMT, "").replace(DATE, "");
         // Single-line rows carry their own description; only wrapped cells borrow the neighbouring lines.
-        const selfContained = columnLayout && /\p{L}{2,}/u.test(mid.replace(/OneS|117-/g, ""));
-        const desc = pyWords((selfContained ? mid : `${lines[i + 1]} ${mid} ${lines.at(i - 1)}`).replaceAll("\f", ""));
+        const desc = pyWords(descOf(i, mid).replaceAll("\f", ""));
         const link = extractTextLink(desc);
         const date = d[1]!;
         const baseKey = a[0]!.raw;
