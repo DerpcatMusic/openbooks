@@ -96,20 +96,39 @@ export function onezeroPdf(file: ReaderFile, ctx?: { meta?: Partial<EntityMeta> 
   const rows: StatementRow[] = [];
   const meta: { balBefore: number; balAfter: number }[] = [];
   const keyCounts = new Map<string, number>();
+  const columnLayout = lines.some((l) => l.includes("יתרה") && l.includes("זיכויים") && l.includes("חיובים"));
+  const openLine = lines.find((l) => l.includes("יתרה קודמת"));
+  const openAmt = openLine ? signedAmts(openLine)[0] : undefined;
+  let runBal: number | null = openAmt ? openAmt.signed : null;
   let page = 1;
   lines.forEach((l, i) => {
     page += l.split("\f").length - 1;
     const d = dates(l);
     if (includeAll) {
       const a = signedAmts(l);
-      if (a.length === 3 && d.length === 2 && a[1]!.signed !== 0) {
+      // Real One Zero layout: columns יתרה | זיכויים | חיובים → [balance after, credit, debit] (one of credit/debit is 0).
+      const colRow = columnLayout && a.length === 3 && d.length === 2 && (a[1]!.signed !== 0 || a[2]!.signed !== 0);
+      // pdftotext sometimes glues the debit cell onto the description ("4,000 fromש”ח"): recover it from the running balance.
+      const gluedRow = columnLayout && a.length === 2 && d.length === 2 && a[1]!.signed === 0 && runBal !== null && Math.abs(a[0]!.signed - runBal) > 0.005;
+      if (colRow || gluedRow || (!columnLayout && a.length === 3 && d.length === 2 && a[1]!.signed !== 0)) {
         if (i + 1 >= lines.length) throw new Error("list index out of range");
-        const balBefore = a[0]!.signed;
-        const balAfter = a[2]!.signed;
-        const delta = pyRound(balAfter - balBefore);
-        let amt = a[1]!.signed;
-        // Infer debit sign from running balance if pdftotext/bidi stripped or detached the minus sign
-        if (amt > 0 && Math.abs(delta + amt) <= 0.005 && Math.abs(delta - amt) > 0.005) amt = -amt;
+        let amt: number, balBefore: number, balAfter: number;
+        if (gluedRow) {
+          balAfter = a[0]!.signed;
+          balBefore = runBal!;
+          amt = pyRound(balAfter - balBefore);
+        } else if (colRow) {
+          balAfter = a[0]!.signed;
+          amt = pyRound(Math.abs(a[1]!.signed) - Math.abs(a[2]!.signed));
+          balBefore = pyRound(balAfter - amt);
+        } else {
+          balBefore = a[0]!.signed;
+          balAfter = a[2]!.signed;
+          const delta = pyRound(balAfter - balBefore);
+          amt = a[1]!.signed;
+          // Infer debit sign from running balance if pdftotext/bidi stripped or detached the minus sign
+          if (amt > 0 && Math.abs(delta + amt) <= 0.005 && Math.abs(delta - amt) > 0.005) amt = -amt;
+        }
         const mid = l.replace(SIGNED_AMT, "").replace(DATE, "");
         const desc = pyWords(`${lines[i + 1]} ${mid} ${lines.at(i - 1)}`.replaceAll("\f", ""));
         const link = extractTextLink(desc);
@@ -121,6 +140,7 @@ export function onezeroPdf(file: ReaderFile, ctx?: { meta?: Partial<EntityMeta> 
         const key = n === 0 ? baseKey : `${baseKey}#${n}`;
         rows.push({ date, amount: amt, desc, source: "bank", account: "One Zero", file: file.name, page, key, ...(link ? { link } : {}) });
         meta.push({ balBefore, balAfter });
+        runBal = balAfter;
       }
       return;
     }
