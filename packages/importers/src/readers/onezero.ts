@@ -105,11 +105,13 @@ export function onezeroPdf(file: ReaderFile, ctx?: { meta?: Partial<EntityMeta> 
     page += l.split("\f").length - 1;
     const d = dates(l);
     if (includeAll) {
-      const a = signedAmts(l);
+      // A negative running balance prints its minus after the cell ("57ש”ח -"): move it in front so it parses as -57.
+      const lx = columnLayout ? l.replace(/([\d,]+(?:\.\d+)?)(\s*ש[”"״]ח)\s+[-−](?=\s|$)/g, "-$1$2") : l;
+      const a = signedAmts(lx);
       // Real One Zero layout: columns יתרה | זיכויים | חיובים → [balance after, credit, debit] (one of credit/debit is 0).
       const colRow = columnLayout && a.length === 3 && d.length === 2 && (a[1]!.signed !== 0 || a[2]!.signed !== 0);
       // pdftotext sometimes glues the debit cell onto the description ("4,000 fromש”ח"): recover it from the running balance.
-      const gluedRow = columnLayout && a.length === 2 && d.length === 2 && a[1]!.signed === 0 && runBal !== null && Math.abs(a[0]!.signed - runBal) > 0.005;
+      const gluedRow = columnLayout && a.length === 2 && d.length === 2 && runBal !== null && Math.abs(a[0]!.signed - runBal) > 0.005;
       if (colRow || gluedRow || (!columnLayout && a.length === 3 && d.length === 2 && a[1]!.signed !== 0)) {
         if (i + 1 >= lines.length) throw new Error("list index out of range");
         let amt: number, balBefore: number, balAfter: number;
@@ -120,6 +122,8 @@ export function onezeroPdf(file: ReaderFile, ctx?: { meta?: Partial<EntityMeta> 
         } else if (colRow) {
           balAfter = a[0]!.signed;
           amt = pyRound(Math.abs(a[1]!.signed) - Math.abs(a[2]!.signed));
+          // A reference number glued onto a cell ("49 3649602/1046882ש”ח") can masquerade as the amount: trust the running balance.
+          if (runBal !== null && Math.abs(runBal + amt - balAfter) > 0.005) amt = pyRound(balAfter - runBal);
           balBefore = pyRound(balAfter - amt);
         } else {
           balBefore = a[0]!.signed;
@@ -129,8 +133,10 @@ export function onezeroPdf(file: ReaderFile, ctx?: { meta?: Partial<EntityMeta> 
           // Infer debit sign from running balance if pdftotext/bidi stripped or detached the minus sign
           if (amt > 0 && Math.abs(delta + amt) <= 0.005 && Math.abs(delta - amt) > 0.005) amt = -amt;
         }
-        const mid = l.replace(SIGNED_AMT, "").replace(DATE, "");
-        const desc = pyWords(`${lines[i + 1]} ${mid} ${lines.at(i - 1)}`.replaceAll("\f", ""));
+        const mid = lx.replace(SIGNED_AMT, "").replace(DATE, "");
+        // Single-line rows carry their own description; only wrapped cells borrow the neighbouring lines.
+        const selfContained = columnLayout && /\p{L}{2,}/u.test(mid.replace(/OneS|117-/g, ""));
+        const desc = pyWords((selfContained ? mid : `${lines[i + 1]} ${mid} ${lines.at(i - 1)}`).replaceAll("\f", ""));
         const link = extractTextLink(desc);
         const date = d[1]!;
         const baseKey = a[0]!.raw;
