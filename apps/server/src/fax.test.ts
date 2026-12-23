@@ -34,6 +34,7 @@ describe("IRS Form 5472 / 7004 Fax Dispatch & Immutable Receipt Ledger", () => {
   const srfaxCalls: J[] = [];
   const sinchCalls: { method: string; url: string; auth: string; bodyLen: number }[] = [];
   let srfaxPollCount = 0;
+  let duringPoll: (() => Promise<unknown>) | null = null;
   let sinchPollCount = 0;
 
   const SRFAX_PWD = "srfax-super-secret-pwd-999";
@@ -58,18 +59,22 @@ describe("IRS Form 5472 / 7004 Fax Dispatch & Immutable Receipt Ledger", () => {
         }
         if (body.action === "Get_FaxStatus") {
           srfaxPollCount++;
+          const reply = duringPoll;
+          duringPoll = null;
           const sent = srfaxPollCount >= 2;
-          res.writeHead(200, { "Content-Type": "application/json" }).end(
-            JSON.stringify({
-              Status: "Success",
-              Result: {
-                FileName: "20260415|987654321",
-                SentStatus: sent ? "Sent" : "In Progress",
-                RemoteCSID: sent ? "IRS OGDEN 8558877737" : "",
-                Pages: "3",
-                EpochTime: 1776254400,
-              },
-            }),
+          void Promise.resolve(reply?.()).then(() =>
+            res.writeHead(200, { "Content-Type": "application/json" }).end(
+              JSON.stringify({
+                Status: "Success",
+                Result: {
+                  FileName: "20260415|987654321",
+                  SentStatus: sent ? "Sent" : "In Progress",
+                  RemoteCSID: sent ? "IRS OGDEN 8558877737" : "",
+                  Pages: "3",
+                  EpochTime: 1776254400,
+                },
+              }),
+            ),
           );
           return;
         }
@@ -361,4 +366,22 @@ describe("IRS Form 5472 / 7004 Fax Dispatch & Immutable Receipt Ledger", () => {
     expect(zipText).toContain(pdf.sha256);
     expect(zipText).toContain("IRS-5472-UNIT");
   }, 30_000);
+
+  test("a fax sent while another one's status is being checked keeps its receipt", async () => {
+    const pdf = await makeTestPdf(1);
+    const send = (form: string) =>
+      http(srv.port, "POST", "/api/fax/send?e=acme", {
+        year: 2025,
+        form,
+        provider: "srfax",
+        pdfBase64: pdf.b64,
+        confirm: true,
+        credentials: { accessId: "123456", accessPwd: SRFAX_PWD, callerId: "3075550100", senderEmail: "tax@acme.example" },
+      });
+    const first = ((await send("7004")).json() as J).receipt;
+    let second: J = {};
+    duringPoll = async () => (second = ((await send("5472+1120")).json() as J).receipt);
+    expect((await http(srv.port, "POST", "/api/fax/status?e=acme", { id: first.id })).status).toBe(200);
+    expect((await http(srv.port, "POST", "/api/fax/status?e=acme", { id: second.id })).status).toBe(200);
+  });
 });

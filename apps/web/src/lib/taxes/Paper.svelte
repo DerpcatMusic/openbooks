@@ -14,11 +14,17 @@
     onjump,
   }: { bytes: Uint8Array; spots: readonly Spot[]; value: (key: string) => string | boolean | undefined; label: (key: string) => string; missing: ReadonlySet<string>; onedit: (key: string, v: string | boolean) => void; onjump: (key: string) => void } = $props();
   GlobalWorkerOptions.workerSrc = worker;
-  let pdf = $state.raw<PDFDocumentProxy | null>(null);
+  let pdf = $state.raw<PDFDocumentProxy | null>(null),
+    sizes = $state.raw<{ width: number; height: number }[]>([]);
   $effect(() => {
     let live = true;
     const task = getDocument({ data: bytes.slice() }); // the worker takes the buffer it is given
-    task.promise.then((d) => live && (pdf = d)).catch(() => {});
+    task.promise
+      .then(async (d) => {
+        const at = await Promise.all(Array.from({ length: d.numPages }, async (_, i) => (await d.getPage(i + 1)).getViewport({ scale: 1 })));
+        if (live) [pdf, sizes] = [d, at];
+      })
+      .catch(() => {});
     return () => {
       live = false;
       void task.destroy();
@@ -44,7 +50,7 @@
 
 <div dir="ltr" class="mx-auto grid max-w-wide gap-4" aria-busy={!pdf}>
   {#each { length: pdf?.numPages ?? 1 }, i (i)}
-    <div class="sheet relative overflow-hidden rounded bg-paper shadow-pop">
+    <div class="sheet relative overflow-hidden rounded bg-paper shadow-pop" style:--w={sizes[i]?.width} style:--h={sizes[i]?.height}>
       {#if pdf}<canvas class="block w-full" {@attach draw(pdf, i + 1)}></canvas>{/if}
       {#each pdf ? spots.filter((s) => s.page === i) : [] as s (`${s.key}${s.kind}${s.x}${s.y}`)}
         {@const v = value(s.key)}
@@ -53,6 +59,8 @@
           <input class={["spot", missing.has(s.key) && "need"]} style={at} aria-label={label(s.key)} title={label(s.key)} value={String(v ?? "")} onchange={(e) => onedit(s.key, e.currentTarget.value.trim())} />
         {:else if s.kind === "jump"}
           <button type="button" class={["spot", missing.has(s.key) && "need"]} style={at} aria-label={label(s.key)} title={label(s.key)} onclick={() => onjump(s.key)}></button>
+        {:else if s.kind === "check"}
+          <button type="button" class="spot" style={at} aria-label={label(s.key)} aria-pressed={!!v} title={label(s.key)} onclick={() => onedit(s.key, !v)}></button>
         {:else}
           <button type="button" class={["spot", missing.has(s.key) && "need"]} style={at} aria-label="{label(s.key)}: {t(`common.${s.kind}`)}" aria-pressed={v === (s.kind === "yes")} title={label(s.key)} onclick={() => onedit(s.key, s.kind === "yes")}></button>
         {/if}
@@ -64,8 +72,8 @@
 <style>
   .sheet {
     container-type: inline-size;
-    aspect-ratio: 612 / 792; /* US Letter, in points */
-    --pt: calc(100cqw / 612);
+    aspect-ratio: var(--w, 612) / var(--h, 792); /* the page's own, in points; US Letter until it is read */
+    --pt: calc(100cqw / var(--w, 612));
   }
   .spot {
     position: absolute;

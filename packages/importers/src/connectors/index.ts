@@ -500,6 +500,19 @@ const runSync = (dir: string, key: string, c: Conn) => {
 export function classifyNeedsYou(message: string, providerType: string): NeedsYou | null {
   const m = message.toLowerCase();
   if (
+    m.includes("account is blocked") ||
+    m.includes("locked the login") ||
+    m.includes("account_blocked") ||
+    m.includes("cloudflare") ||
+    m.includes("radware") ||
+    m.includes("automation detected") ||
+    m.includes("you have been blocked") ||
+    m.includes("bot check") ||
+    m.includes("returned an html")
+  ) {
+    return { reason: "blocked", action: "reconnect" };
+  }
+  if (
     m.includes("one-time code") ||
     m.includes("2fa") ||
     m.includes("two-factor") ||
@@ -509,15 +522,6 @@ export function classifyNeedsYou(message: string, providerType: string): NeedsYo
     m.includes("captcha")
   ) {
     return { reason: "otp", action: providerType === "onezero" ? "reconnect" : "code" };
-  }
-  if (
-    m.includes("account is blocked") ||
-    m.includes("locked the login") ||
-    m.includes("account_blocked") ||
-    m.includes("cloudflare") ||
-    m.includes("returned an html")
-  ) {
-    return { reason: "blocked", action: "reconnect" };
   }
   if (
     m.includes("rejected the login") ||

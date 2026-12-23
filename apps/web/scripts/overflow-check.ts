@@ -255,7 +255,11 @@ const ROUTES: Route[] = [
   ...both("/taxximizer", { setup: `${click("main li button[aria-expanded]")}; await ${sleep(200)};` }),
   ...both("/you"),
   { e: "noa", path: `/print/${year}` },
-  { e: "noa", path: `/print/${year}/1301` },
+  {
+    e: "noa",
+    path: "/tax/il/pdf",
+    setup: `for (let i = 0; !document.querySelector("[aria-busy=false] .spot"); i++) { if (i > 150) throw new Error("the 1301 was not drawn"); await ${sleep(100)}; }`,
+  },
 ];
 
 type Case = { r: Route; width: number; lang: string; theme: string; priv: boolean; open?: [string, string] };
@@ -323,7 +327,11 @@ async function one(t: Tab, c: Case, name: string, script: string, setScript: (id
         `(async () => { for (let i = 0; i < 150; i++) { if (document.querySelector(${JSON.stringify(READY)})) { await document.fonts.ready; await ${sleep(300)}; return true; } await ${sleep(100)}; } return false; })()`,
       );
       if (!ok) return false;
-      if (c.r.setup) await t.evaluate(`(async () => { ${c.r.setup} })()`);
+      try {
+        if (c.r.setup) await t.evaluate(`(async () => { ${c.r.setup} })()`);
+      } catch {
+        return false;
+      }
       if (snippet) await t.evaluate(`(async () => { ${snippet}; })()`);
       await t.evaluate(`(async () => { await ${sleep(c.open ? 450 : 250)}; })()`);
       return true;

@@ -1,4 +1,4 @@
-/* Printed documents (/print/<year> proof-pack cover, /print/<year>/1301 form overlay): fixed Hebrew A4 pages on a grey desk,
+/* Printed documents (/print/<year> proof-pack cover): fixed Hebrew A4 pages on a grey desk,
    white paper on screen in both themes; the toolbar never prints. */
 html:has(.ob-print),
 body:has(.ob-print) {

@@ -20,6 +20,7 @@ export interface ScrapeCmd {
   phoneNumber?: string;
   otpContext?: string;
   otpCode?: string;
+  showBrowser?: boolean;
 }
 export interface ScrapeResult {
   success: boolean;
@@ -99,7 +100,35 @@ async function chrome(): Promise<string | null> {
   return null;
 }
 
-function friendlyError(id: Id, r: ScrapeResult): ScrapeResult {
+const WAF_RE = /cloudflare|radware|hcaptcha|captcha|automation detected|you have been blocked|attention required|(?:status(?: code)?:?|http)\s*(?:403|429)/i;
+const RATE_LIMIT_RE = /(?:status(?: code)?:?|http)\s*429|too many requests/i;
+
+/** True when a browser-based Israeli scraper failed due to WAF/anti-bot/CAPTCHA blocking (not bad credentials or 2FA). */
+export function isWafOrCaptchaError(r: Pick<ScrapeResult, "success" | "errorType" | "errorMessage">): boolean {
+  if (r.success) return false;
+  const et = r.errorType ?? "";
+  if (
+    et === "INVALID_PASSWORD" ||
+    et === "CHANGE_PASSWORD" ||
+    et === "ACCOUNT_BLOCKED" ||
+    et === "INVALID_INPUT" ||
+    et === "NO_BROWSER" ||
+    et === "TWO_FACTOR_RETRIEVER_MISSING" ||
+    et === "TWO_FACTOR_REQUIRED"
+  ) {
+    return false;
+  }
+  return WAF_RE.test(r.errorMessage ?? "");
+}
+
+/** True when an automatic visible-browser retry is safe (excludes HTTP 429 rate-limits to avoid triggering bank lockouts). */
+export function isRetryableWafError(r: Pick<ScrapeResult, "success" | "errorType" | "errorMessage">): boolean {
+  return isWafOrCaptchaError(r) && !RATE_LIMIT_RE.test(r.errorMessage ?? "");
+}
+
+const hasDesktopDisplay = () => Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY || process.platform === "darwin" || process.platform === "win32");
+
+export function friendlyError(id: Id, r: ScrapeResult): ScrapeResult {
   const name = short(id);
   const et = r.errorType ?? "";
   if (et === "INVALID_PASSWORD") {
@@ -132,32 +161,48 @@ function friendlyError(id: Id, r: ScrapeResult): ScrapeResult {
         "One Zero's mobile API returned an HTML/Cloudflare block instead of JSON (known upstream israeli-bank-scrapers #1144). Export a statement PDF from the One Zero app and drop it into Inbox instead.",
     };
   }
+  if (id !== ONE_ZERO && isWafOrCaptchaError(r)) {
+    return {
+      ...r,
+      name,
+      errorMessage: `${name} blocked automated login with a bot check (Cloudflare/CAPTCHA). Retry on your desktop to solve the browser check, or export a CSV statement from ${name} and drop it into Inbox.`,
+    };
+  }
   return { ...r, name };
+}
+
+function buildOpts(id: Id, startDate: string | undefined, executablePath: string | null, showBrowser: boolean): ScraperOptions {
+  const opts = {
+    companyId: id,
+    startDate: new Date(startDate || Date.now() - 365 * 864e5),
+    combineInstallments: false,
+    additionalTransactionInformation: true,
+    includeRawTransaction: true,
+    defaultTimeout: showBrowser ? 90_000 : 45_000,
+    ...(showBrowser ? { showBrowser: true } : {}),
+  } as ScraperOptions;
+  if (id !== ONE_ZERO) {
+    Object.assign(opts, { args: ["--disable-blink-features=AutomationControlled"], ...(executablePath ? { executablePath } : {}) });
+  }
+  return opts;
 }
 
 async function exec(cmd: ScrapeCmd): Promise<ScrapeResult> {
   const bad = check(cmd);
   if (bad) return fail("INVALID_INPUT", bad, cmd?.companyId);
   const id = cmd.companyId as Id;
-  const opts = {
-    companyId: id,
-    startDate: new Date(cmd.startDate || Date.now() - 365 * 864e5),
-    combineInstallments: false,
-    additionalTransactionInformation: true,
-    includeRawTransaction: true,
-    defaultTimeout: 45_000,
-  } as ScraperOptions;
+  let executablePath: string | null = null;
   if (id !== ONE_ZERO) {
-    const executablePath = await chrome();
+    executablePath = await chrome();
     if (!executablePath)
       return fail(
         "NO_BROWSER",
         "needs Chrome or Chromium to log in like the bank's website. Install Google Chrome or Chromium, or run `npx puppeteer browsers install chrome`.",
         id,
       );
-    Object.assign(opts, { executablePath });
   }
-  const scraper = createScraper(opts);
+  const initialShow = Boolean(cmd.showBrowser);
+  const scraper = createScraper(buildOpts(id, cmd.startDate, executablePath, initialShow));
   const otp = scraper as unknown as { otpContext?: string }; // the library keeps it in memory; we hand it back across calls
   if (cmd.action === "trigger") {
     const r = await scraper.triggerTwoFactorAuth(cmd.phoneNumber!);
@@ -169,7 +214,11 @@ async function exec(cmd: ScrapeCmd): Promise<ScrapeResult> {
     return r.success ? { success: true, otpLongTermToken: r.longTermTwoFactorAuthToken } : friendlyError(id, r as ScrapeResult);
   }
   const credentials = Object.fromEntries(loginFields(id).map((k) => [k, String(cmd.credentials![k]).trim()])) as unknown as ScraperCredentials;
-  const r = await scraper.scrape(credentials);
+  let r = await scraper.scrape(credentials);
+  if (!r.success && id !== ONE_ZERO && !initialShow && hasDesktopDisplay() && isRetryableWafError(r as ScrapeResult)) {
+    const visible = createScraper(buildOpts(id, cmd.startDate, executablePath, true));
+    r = await visible.scrape(credentials);
+  }
   return r.success ? { success: true, name: short(id), accounts: (r.accounts ?? []) as unknown as ScrapedAccount[] } : friendlyError(id, r as ScrapeResult);
 }
 

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { PDFDict, PDFDocument, PDFStream } from "pdf-lib";
 import { describe, expect, it } from "vite-plus/test";
 import { defaultReferenceId, form1120, form1120ProForma, form5472, IRS_PREFIX, PRO_FORMA_STAMP, type IrsInput } from "@openbooks/country-us";
-import { fill1120, filingPacket, NoBlank, writeFields } from "./pdf.ts";
+import { fill1120, fill7004, filingPacket, NoBlank, writeFields } from "./pdf.ts";
 
 const blank = (f: string) => PDFDocument.load(readFileSync(new URL(`./${f}`, import.meta.url)));
 
@@ -111,4 +111,10 @@ describe("1120 blank resolution & 2026 DE pro-forma support", () => {
       expect(loadedPacket.getPageCount()).toBe(6);
     });
   });
+});
+
+it("the 7004 fills the IRS's own page: form code 12, the short first year, no tax due", async () => {
+  const doc = await PDFDocument.load(await withLocalPdfFetch(() => fill7004(full)));
+  const at = (n: number) => doc.getForm().getTextField(`${IRS_PREFIX}Page1[0].f1_${n}[0]`).getText();
+  expect([1, 2, 5, 6, 8, 9, 10, 12, 18].map(at)).toEqual(["Acme Sound LLC", "12-3456789", "Sheridan", "WY", "82801", "1", "2", "March 7", "0"]);
 });

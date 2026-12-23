@@ -45,6 +45,9 @@ const isoCurrency = (c: unknown) => {
   return CUR_SYMBOL[s] ?? (/^[A-Z]{3}$/.test(s) ? s : undefined);
 };
 
+/** Israeli card companies bill in shekels unless they say otherwise, whatever currency the books are in. */
+const CARDS = new Set(["isracard", "amex", "max", "visaCal"].map((x) => `scraper:${x}`));
+
 /**
  * Every completed movement, money out negative (cards report charges as negative chargedAmount, in shekels even when bought abroad).
  * Installments book on their charge date. Pending ones are skipped: they land on the next sync. Each account with a `balance` gets a balance check (reconciliation).
@@ -87,7 +90,7 @@ export function scraperJson(file: ReaderFile): ReaderOut {
         k = `${dk}|${n}`;
       }
       const no = inst && "number" in inst ? pyS(inst.number, isInt(inst, "number")) : "";
-      const cur = isoCurrency(t.chargedCurrency) ?? isoCurrency(a.currency);
+      const cur = isoCurrency(t.chargedCurrency) ?? isoCurrency(a.currency) ?? (CARDS.has(src) ? "ILS" : undefined);
       const memoStr = memo.filter(Boolean).join(" ");
       const rawObj = t.rawTransaction && typeof t.rawTransaction === "object" ? (t.rawTransaction as Record<string, unknown>) : null;
       const rawUetr = structuredUetr(t.uetr) ?? structuredUetr(rawObj?.uetr);
@@ -98,7 +101,7 @@ export function scraperJson(file: ReaderFile): ReaderOut {
           ? { ...textLink, ...(rawUetr && !textLink?.uetr ? { uetr: rawUetr } : {}) }
           : undefined;
       rows.push({
-        ...(cur && cur !== "ILS" ? { currency: cur } : {}),
+        ...(cur && (cur !== "ILS" || CARDS.has(src)) ? { currency: cur } : {}),
         date,
         amount: amt,
         desc,

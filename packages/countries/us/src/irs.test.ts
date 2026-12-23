@@ -7,6 +7,7 @@ import {
   corpTax,
   DE_5472_FAX,
   defaultEquity5472Treatment,
+  form7004,
   ownerFlows,
   transactions5472,
   defaultReferenceId,
@@ -474,5 +475,27 @@ describe("transactions5472", () => {
     ]);
     // the setup cost the owner paid counts as money put in; the row they called a reimbursement as money taken out
     expect(ownerFlows({ transactions: got })).toEqual({ paidIn: 600, tookOut: 70 });
+  });
+});
+
+describe("form7004", () => {
+  const d = { year: 2026, legalName: "Acme LLC", ein: "12-3456789", address: "1 Main St", cityStateZip: "Cheyenne, WY 82001" };
+  const at = (m: Record<string, string>, n: number) => m[`Page1[0].f1_${n}[0]`];
+  it("asks for form code 12 and marks a first short year", () => {
+    const m = form7004({ ...d, formed: "2026-03-12" });
+    expect([9, 10, 12, 13, 14, 15].map((n) => at(m, n))).toEqual(["1", "2", "March 12", "26", "December 31", "26"]);
+    expect(m["Page1[0].c1_4[0]"]).toBe("X");
+    expect([5, 6, 8].map((n) => at(m, n))).toEqual(["Cheyenne", "WY", "82001"]);
+    expect([16, 17, 18].map((n) => at(m, n))).toEqual(["0", "0", "0"]);
+  });
+  it("a corporation's tentative tax is its 1120's, and payments the books don't know stay blank", () => {
+    const corp = { ...d, de: false, revenue: 100000, cogs: 10000, advertising: 5000, otherDeductions: 25000, otherIncome: 0, corpRate: 0.21 };
+    expect([16, 17, 18].map((n) => at(form7004(corp), n))).toEqual(["12600", undefined, undefined]);
+    expect([16, 17, 18].map((n) => at(form7004({ ...corp, paymentsUsd: 2600 }), n))).toEqual(["12600", "2600", "10000"]);
+  });
+  it("a full year is a calendar year", () => {
+    const m = form7004({ ...d, year: 2027, formed: "2026-03-12" });
+    expect(at(m, 11)).toBe("27");
+    expect(at(m, 12)).toBeUndefined();
   });
 });

@@ -51,7 +51,7 @@
       {/each}
     </div>
     <div class="flex flex-wrap items-center gap-2">
-      <Button size="sm" icon="printer" href="/print/{b.y}/1301?e={S.e}" target="_blank">{t("taxReturn.printForm")}</Button>
+      <Button size="sm" icon="file" href="/tax/il/pdf">{t("tx.paper")}</Button>
       <Button size="sm" variant="primary" iconEnd="arrow" href="/documents">{t("taxReturn.proofPack")}</Button>
     </div>
   </div>

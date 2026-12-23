@@ -16,7 +16,6 @@ export default {
   "taxReturn.profile.discharge": "תאריך שחרור",
   "taxReturn.profile.serviceMonths": "חודשי שירות",
   "taxReturn.intro": "מולא מתוך הספרים. אפשר להקליד ערך אחר במקום כל ערך; ↺ מחזיר את הערך האוטומטי.",
-  "taxReturn.printForm": "הדפסת טופס 1301 ממולא",
   "taxReturn.proofPack": "חבילת אסמכתאות",
   "taxReturn.indexation": "{base} ועוד {add} הפרשי הצמדה וריבית עד היום (סעיף 159א)",
   "taxReturn.poster": "מילוי 1301 מקוון {y}",

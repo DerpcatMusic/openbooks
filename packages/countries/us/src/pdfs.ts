@@ -3,7 +3,7 @@
 // forms.test.ts instead of silently landing numbers on the wrong lines. Field maps for each form: irs-forms.ts.
 export interface IrsPdf {
   /** Form id used by the field maps and the web writer. */
-  id: "5472" | "1120" | "schedule-c" | "schedule-se" | "8995" | "1040-es" | "1099-nec-2025" | "1099-nec-2026";
+  id: "5472" | "7004" | "1120" | "schedule-c" | "schedule-se" | "8995" | "1040-es" | "1099-nec-2025" | "1099-nec-2026";
   file: string;
   /** The tax year the blank is for (the year of the numbers it carries). */
   taxYear: number;
@@ -21,6 +21,14 @@ export const IRS_PDFS: readonly IrsPdf[] = [
     revision: "Rev. December 2023",
     url: `${pub}f5472.pdf`,
     sha256: "7ac5b2c3ea1c1184cde04f52b6f2faa88d30124d8617beda350da1be5e0c2c1d",
+  },
+  {
+    id: "7004",
+    file: "f7004.pdf",
+    taxYear: 0,
+    revision: "Rev. December 2025",
+    url: `${pub}f7004.pdf`,
+    sha256: "9fc3dbf661741266974b29444c5649993d0105531b56fe34b5dc14c37a89f932",
   },
   {
     id: "1120",

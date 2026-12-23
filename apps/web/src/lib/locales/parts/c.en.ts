@@ -16,7 +16,6 @@ export default {
   "taxReturn.profile.discharge": "Discharge date",
   "taxReturn.profile.serviceMonths": "Months served",
   "taxReturn.intro": "Filled from your books. Type over any value to override it; ↺ puts the automatic value back.",
-  "taxReturn.printForm": "Print filled 1301",
   "taxReturn.proofPack": "Proof pack",
   "taxReturn.indexation": "{base} plus {add} linkage and interest to date (s.159א)",
   "taxReturn.poster": "Fill online 1301 {y}",

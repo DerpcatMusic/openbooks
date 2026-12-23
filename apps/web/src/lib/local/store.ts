@@ -135,12 +135,14 @@ export class Local {
     const meta = this.meta(e);
     const names = this.under(`${e}/inbox/`, this.blobs).sort();
     const bytes = new Map(await Promise.all(names.map(async (n) => [n, (await this.blob(`${e}/inbox/${n}`))!] as const)));
+    const docs = this.under(`doc/${e}/`, this.kv.keys()).map((n) => JSON.stringify(this.kv.get(`doc/${e}/${n}`)) ?? "");
     const { txns, stmts } = parseStatements(
       names.map((name) => ({ name, get: () => ({ name, bytes: bytes.get(name)! }) })),
       () => "",
       e,
       read,
       { meta, profile: this.doc(e, "profile", {}), csvProfiles: this.doc<CsvProfile[] | null>(e, "csv-profiles", []) ?? [] },
+      (id) => docs.some((d) => d.includes(`"${id}"`)),
     );
     await this.put(
       "kv",

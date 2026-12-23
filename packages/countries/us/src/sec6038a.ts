@@ -397,7 +397,7 @@ export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec
   const yearReceipts = (input.filingReceipts ?? []).filter((r) => r.year === taxYear);
   const completed5472 = yearReceipts.find((r) => r.form === "5472+1120" && r.status === "completed") ?? null;
   const defaultReceiptSha = completed5472?.pdfSha256 ?? null;
-  const defaultReceiptStatus = completed5472?.status ?? yearReceipts[0]?.status ?? "missing";
+  const defaultReceiptStatus = completed5472?.status ?? yearReceipts.find((r) => r.form === "5472+1120")?.status ?? "missing";
   const nonmonetaryList = input.nonmonetaryTxns ?? profile.nonmonetaryTransactions ?? [];
   const ipArr = input.ipLicenseArrangement ?? profile.ipLicenseArrangement;
 

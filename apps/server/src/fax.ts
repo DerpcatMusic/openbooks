@@ -464,7 +464,7 @@ export const pollFaxStatus = (input: PollFaxInput) =>
     yield* (yield* Books).putDoc(
       input.entity,
       "filing_receipts",
-      list.map((r, i) => (i === idx ? updated : r)),
+      (yield* loadReceipts(input.entity)).map((r) => (r.id === current.id ? updated : r)), // read again: a fax may have been sent meanwhile
     );
     return updated;
   });

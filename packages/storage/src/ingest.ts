@@ -82,12 +82,14 @@ export function ingest(db: Database, inbox: string, e: string, read: Read, ctx: 
   const known = db.query<{ file: string; sig: string }, [string]>("select file, sig from statement where entity = ?").all(e);
   if (known.length === sig.size && known.every((k) => sig.get(k.file) === k.sig)) return false;
 
+  const docs = db.query<{ value: string }, [string]>("select value from doc where entity = ?").all(e);
   const { txns, stmts } = parseStatements(
     files.map((name) => ({ name, get: () => load(join(inbox, name), name) })),
     (n) => sig.get(n)!,
     e,
     read,
     ctx,
+    (id) => docs.some((d) => d.value.includes(`"${id}"`)),
   );
   ensureV2Schema(db);
   const entityCurrency = normalizeCurrency(currencyOf(ctx.meta));
