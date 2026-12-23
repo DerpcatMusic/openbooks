@@ -102,7 +102,22 @@ describe("Zero-CPA Self-Filing & Audit Bundle engine", () => {
       ein: "98-7654321",
       vatId: "315889900",
       usdIls: 3.65,
-      txns: [],
+      currency: "ILS",
+      txns: [
+        {
+          id: "a",
+          date: "2026-03-02",
+          amount: 370,
+          native: { amount: 100, currency: "USD", rate: 3.7 },
+          desc: "Payout",
+          source: "bank",
+          account: "Wise USD",
+          file: "w",
+          page: 1,
+          category: "business:music",
+          why: "",
+        },
+      ],
       boxes1301: [],
       form150Json: '{"form":"150"}',
     });
@@ -115,6 +130,8 @@ describe("Zero-CPA Self-Filing & Audit Bundle engine", () => {
     for (const folder of IRS_6038A_SAFE_HARBOR_FOLDERS) {
       expect(text).toContain(folder);
     }
+    // the converted amount, then what the bank moved with its own currency
+    expect(text).toContain('"370.00","100.00","USD","Payout"');
     expect(text).toContain("MANIFEST.json");
     expect(text).toContain("04-bank-aml-and-landlord-dossier");
     expect(text).toContain("05-mortgage-1-pager");

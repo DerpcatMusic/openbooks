@@ -1,5 +1,7 @@
 // Money across the books over HTTP: /api/networth (every entity, one currency, one value a day), /api/fx (the cached BoI rates) and
 // /api/transfers (an LLC → owner's Israeli account pair, confirmed: both sides filed). The Bank of Israel is a local fake.
+import { rowInBase } from "@openbooks/core";
+import { toTransferRow } from "@openbooks/tools";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -423,4 +425,23 @@ test("cross-boundary Wise->IL transfer exposes code, rate, nativeFee and never e
     xServer?.stop();
     rmSync(xHome, { recursive: true, force: true });
   }
+});
+
+test("a transfer side is what the bank moved, also for a row already converted to the books' currency", () => {
+  const t = {
+    id: "a",
+    date: "2026-03-02",
+    amount: 100,
+    currency: "USD",
+    desc: "In",
+    source: "scraper:wise",
+    account: "Wise USD",
+    file: "w",
+    page: 1,
+    category: "own:transfer",
+    why: "",
+  };
+  const converted = rowInBase(t, "ILS", { USD: { "2026-03-02": 3.7 } });
+  expect(converted.amount).toBe(370);
+  for (const x of [t, converted]) expect(toTransferRow("il", x, "ILS")).toMatchObject({ amount: 100, currency: "USD" });
 });

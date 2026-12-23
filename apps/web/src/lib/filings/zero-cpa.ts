@@ -6,7 +6,7 @@
 //  4. Client-side deterministic ZIP compiler fallback for `/api/zero-cpa-bundle` (`26 CFR §1.6038A-3(c)` 6-folder IRS defense +
 //     ITA `OPENFRMT 1.31` + Landlord/Bank AML Dossier + Mortgage Underwriting 1-Pager)
 
-import { pl, zip, type ZipFile } from "@openbooks/core";
+import { nativeOf, pl, zip, type ZipFile } from "@openbooks/core";
 import {
   BTL_MAX_AMENDMENTS_PER_YEAR,
   BTL_MIN_INCOME_CHANGE_RATIO,
@@ -221,6 +221,8 @@ export function buildClientZeroCpaBundleZip(input: {
   ein: string;
   vatId: string;
   usdIls: number;
+  /** The books' currency: what `amount` is in. */
+  currency: string;
   txns: readonly Txn[];
   boxes1301: readonly Form1301PortalBox[];
   form150Json: string;
@@ -238,9 +240,11 @@ export function buildClientZeroCpaBundleZip(input: {
   const f = IRS_6038A_SAFE_HARBOR_FOLDERS;
   const ledgerCsv =
     [
-      "id,date,account,category,amount,currency,desc,memo,source",
+      "id,date,account,category,amount,original_amount,original_currency,desc,memo,source",
       ...yTxns.map((t) =>
-        [t.id, t.date, t.account, t.category, t.amount.toFixed(2), t.native?.currency ?? "", t.desc, t.memo ?? "", t.source].map(esc).join(","),
+        [t.id, t.date, t.account, t.category, t.amount.toFixed(2), nativeOf(t).toFixed(2), t.native?.currency ?? input.currency, t.desc, t.memo ?? "", t.source]
+          .map(esc)
+          .join(","),
       ),
     ].join("\n") + "\n";
 

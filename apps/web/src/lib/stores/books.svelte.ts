@@ -4,9 +4,8 @@
 import { cashSeries as coreCashSeries, accounts as coreAccounts, suggest as coreSuggest, emptyTags, normalizeRule } from "@openbooks/core";
 import {
   bankAccounts,
-  checkAnchors,
-  dailyBalances,
-  mergeAnchors,
+  balancesInBase,
+  currencyOf,
   baseId,
   chartOfAccounts,
   closedOn,
@@ -192,14 +191,8 @@ export const banks = () => (S.data ? bankAccounts(S.data.txns, S.data.checks) : 
  * Balance of every bank/card account at the end of day `iso`, in the books' currency. Fixed on the balances the statements print, so an
  * opening balance from before the books counts; an account in another currency goes at the rate of its latest row that day.
  */
-export function balances(iso: string): Record<string, number> {
-  if (!S.data) return {};
-  const { txns, checks } = S.data,
-    day = dailyBalances(txns, mergeAnchors(checkAnchors(checks), doc<Anchors>("anchors", {})), iso, iso).balances,
-    rate = new Map<string, number>();
-  for (const x of txns) if (x.date <= iso && x.native?.amount && !x.noRate) rate.set(x.account, x.amount / x.native.amount);
-  return Object.fromEntries(bankAccounts(txns, checks).map((a) => [a, Math.round((day[a]?.[0] ?? 0) * (rate.get(a) ?? 1) * 100) / 100]));
-}
+export const balances = (iso: string): Record<string, number> =>
+  S.data ? balancesInBase(S.data.txns, S.data.checks, doc<Anchors>("anchors", {}), currencyOf(S.data.entity), iso) : {};
 /** Running cash per month of a period, with a mid-month Date for charts. */
 export const cashSeries = (p = period()) =>
   S.data ? coreCashSeries(S.data.txns, p).map((r) => ({ ...r, date: new Date(+r.ym.slice(0, 4), +r.ym.slice(5, 7) - 1, 15) })) : [];

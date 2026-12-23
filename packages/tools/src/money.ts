@@ -17,6 +17,7 @@ import {
   isFlow,
   MAX_GAP_DAYS,
   mergeAnchors,
+  nativeOf,
   rateOn,
   rowInBase,
   refOf,
@@ -47,12 +48,13 @@ const DAY = 86400000;
 export { round2, todayIso };
 export const shiftIso = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * DAY).toISOString().slice(0, 10);
 export const sortMissing = (m: Map<string, MissingFx>) => [...m.values()].sort((a, b) => a.date.localeCompare(b.date) || a.currency.localeCompare(b.currency));
+/** What the bank moved, in the account's own currency, whether or not the row was already converted (withBase). */
 export const toTransferRow = (entity: string, t: Txn, base: string): TransferRow => ({
   entity,
   id: t.id,
   date: t.date,
-  amount: t.amount,
-  currency: t.currency ?? base,
+  amount: nativeOf(t),
+  currency: t.native?.currency ?? t.currency ?? base,
   account: t.account,
   desc: t.desc,
   category: t.category,

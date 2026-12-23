@@ -1,7 +1,7 @@
 // One rule: a ledger row's `amount` is in the books' currency; the bank's own figure is `native`.
 import { expect, test } from "vite-plus/test";
 import type { Txn } from "@openbooks/schema";
-import { accountCurrencies, balances, byAccount, dailyBalances, nativeOf, pl, rowInBase } from "./index.ts";
+import { accountCurrencies, balances, balancesInBase, byAccount, dailyBalances, nativeOf, pl, rowInBase } from "./index.ts";
 
 const table = { USD: { "2026-02-17": 3.7, "2026-04-13": 3.6 } };
 const row = (o: Partial<Txn>): Txn => ({
@@ -41,4 +41,23 @@ test("no rate is 0 and flagged, never one to one; converting twice changes nothi
   expect(t).toMatchObject({ amount: 0, noRate: true });
   expect(nativeOf(t)).toBe(100);
   expect(rowInBase(rows[1]!, "ILS", table)).toBe(rows[1]);
+});
+test("an account's balance uses the official rate, not one worked back from a rounded cent, and no rate is never 1:1", () => {
+  const big = [
+    row({ id: "d", amount: 10000, currency: "USD", account: "Wise ••USD" }),
+    row({ id: "e", amount: 0.01, currency: "USD", account: "Wise ••USD", date: "2026-02-18" }),
+    row({ id: "f", amount: 50, currency: "USD", account: "One Zero" }), // one foreign charge in a shekel account
+    row({ id: "g", amount: 300 }),
+    row({ id: "h", amount: 300 }),
+  ];
+  const at = (t: typeof table | {}) =>
+    balancesInBase(
+      big.map((x) => rowInBase(x, "ILS", t)),
+      [],
+      {},
+      "ILS",
+      "2026-02-18",
+    );
+  expect(at(table)).toEqual({ "Wise ••USD": 37000.04, "One Zero": 650 });
+  expect(at({})["Wise ••USD"]).toBe(0);
 });

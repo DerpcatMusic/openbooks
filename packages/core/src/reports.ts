@@ -185,6 +185,21 @@ export function accountCurrencies(txns: readonly Pick<Txn, "account" | "source" 
   return Object.fromEntries([...n].map(([a, m]) => [a, [...m].sort((x, y) => y[1] - x[1])[0]![0]]));
 }
 
+/**
+ * Balance of every bank/card account at the end of day `iso`, in the books' currency: dailyBalances, with an account in another currency
+ * converted at the official rate of its latest row that day. A foreign account no rate is known for is 0, never 1:1.
+ */
+export function balancesInBase(txns: readonly Txn[], checks: readonly StatementCheck[], stored: Anchors, base: string, iso: string): Record<string, number> {
+  const day = dailyBalances(txns, mergeAnchors(checkAnchors(checks), stored), iso, iso).balances,
+    cur = accountCurrencies(txns, base);
+  const rateOf = (a: string) => {
+    if ((cur[a] ?? base) === base) return 1;
+    const rows = txns.filter((t) => t.account === a && t.native?.currency === cur[a] && t.native?.rate);
+    return (rows.findLast((t) => t.date <= iso) ?? rows[0])?.native?.rate ?? 0;
+  };
+  return Object.fromEntries(bankAccounts(txns, checks).map((a) => [a, Math.round((day[a]?.[0] ?? 0) * rateOf(a) * 100) / 100]));
+}
+
 // ---------- periods: month ranges "YYYY-MM".."YYYY-MM" ----------
 export interface Period {
   from: string;
