@@ -13,7 +13,7 @@
   let all = $state(false);
   let tab = $state<"timeline" | "guided" | "setup">("timeline");
 
-  const dotClass = (st: FilingRow["status"]) => (st === "overdue" ? "bg-bad" : st === "soon" ? "bg-warn" : st === "done" ? "bg-good" : "bg-faint");
+  const dotClass = (st: FilingRow["status"]) => (st === "overdue" ? "bg-bad" : st === "soon" ? "bg-warn" : st === "done" ? "bg-good" : "bg-sub");
   const tabItems = $derived((["timeline", "guided", "setup"] as const).map((k) => ({ key: k, label: t(`filings.tab.${k}`) })));
   const rows = $derived(calendar(year, todayIso()));
   const shown = $derived(all ? rows : rows.filter((r) => (r.status !== "done" || r.days > -45) && (r.days >= -45 || r.status === "overdue")));
@@ -76,31 +76,31 @@
     <div class="panel grid grid-cols-2 divide-y divide-line sm:grid-cols-4 sm:divide-x sm:divide-y-0">
       {#each pulse as item (item.k)}
         <div class="p-4">
-          <div class="text-[13px] text-sub">{t(`filings.status.${item.k}`)}</div>
-          <div class="display num mt-1 text-[22px] {item.cls}">{count(item.k)}</div>
+          <div class="text-m text-sub">{t(`filings.status.${item.k}`)}</div>
+          <div class="display num mt-1 text-l {item.cls}">{count(item.k)}</div>
         </div>
       {/each}
     </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <Segmented value={tab} onchange={(k) => (tab = k as typeof tab)} size="sm" label={t("filings.title")} items={tabItems} />
+      <Segmented value={tab} onchange={(k) => (tab = k as typeof tab)} label={t("filings.title")} items={tabItems} />
       {#if tab === "timeline"}<Switch label={t("filings.showAll")} checked={all} onchange={(v) => (all = v)} />{/if}
     </div>
 
     {#if tab === "timeline"}
       <section class="panel overflow-hidden" aria-label={t("filings.deadlines", { y: year })}>
         {#if !shown.length}
-          <p class="px-5 py-8 text-center text-[14px] text-sub">{t("filings.none")}</p>
+          <p class="px-4 py-8 text-center text-m text-sub">{t("filings.none")}</p>
         {:else}
           <ul class="divide-y divide-line">
             {#each shown as r (r.id)}
               {@const link = linkOf(r)}
-              <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
+              <li class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
                 <span class="size-2 shrink-0 rounded-full {dotClass(r.status)}" aria-hidden="true"></span>
-                <div class="w-24 shrink-0 num text-[13px] text-sub">{mdy(r.date)}</div>
+                <div class="w-24 shrink-0 num text-m text-sub">{mdy(r.date)}</div>
                 <div class="min-w-0 flex-1 basis-56">
-                  <div class="text-[14px] font-medium text-ink" dir="auto">{r.title[lang()]}</div>
-                  <div class="mt-0.5 flex flex-wrap items-center gap-x-2 text-[13px] text-sub">
+                  <div class="text-m font-bold text-ink" dir="auto">{r.title[lang()]}</div>
+                  <div class="mt-0 flex flex-wrap items-center gap-x-2 text-m text-sub">
                     {#if r.form}<span>{r.form}</span>{/if}
                     {#if r.done}<span class="text-good">{t("filings.filedOn", { d: mdy(r.done.on) })}{r.done.confirmation ? ` · ${r.done.confirmation}` : ""}</span>
                     {:else if r.status === "overdue"}<span class="text-bad">{t("filings.daysLate", { n: -r.days })}</span>
@@ -119,7 +119,7 @@
           </ul>
         {/if}
       </section>
-      <p class="text-[12px] text-faint">{t("filings.disclaimer")}</p>
+      <p class="text-s text-sub">{t("filings.disclaimer")}</p>
     {:else if tab === "guided"}
       <ZeroCpaWizard {year} />
     {:else}

@@ -474,7 +474,7 @@ describe("unified connections & move API", () => {
       );
       writeFileSync(
         join(uHome, "ent-us", "entity.json"),
-        JSON.stringify({ name: "Dolmen Gate Media", short: "US", flag: "🇺🇸", kind: "us-llc", currency: "USD" }),
+        JSON.stringify({ name: "Example Studio Media", short: "US", flag: "🇺🇸", kind: "us-llc", currency: "USD" }),
       );
       writeFileSync(
         join(uHome, "ent-il", "data", "connections.json"),
@@ -519,7 +519,7 @@ describe("unified connections & move API", () => {
         connections: { entity: string; entityName: string; entityFlag: string; provider: string; connected: boolean }[];
       };
       expect(all.entities.some((x) => x.id === "ent-il" && x.name === "Osek Zair")).toBe(true);
-      expect(all.entities.some((x) => x.id === "ent-us" && x.name === "Dolmen Gate Media")).toBe(true);
+      expect(all.entities.some((x) => x.id === "ent-us" && x.name === "Example Studio Media")).toBe(true);
       const movedEntry = all.connections.find((c) => c.provider === "mercury" && c.entity === "ent-il");
       expect(movedEntry).toMatchObject({
         entity: "ent-il",
@@ -589,7 +589,7 @@ describe("unified connections & move API", () => {
       const allAfter = (await http(us.port, "GET", "/api/connections/all")).json() as {
         connections: { entity: string; entityName: string; provider: string }[];
       };
-      expect(allAfter.connections.find((c) => c.provider === "mercury")).toMatchObject({ entity: "ent-us", entityName: "Dolmen Gate Media" });
+      expect(allAfter.connections.find((c) => c.provider === "mercury")).toMatchObject({ entity: "ent-us", entityName: "Example Studio Media" });
 
       // Test 409 conflict when both entities have mercury
       if (hasSqlite3) {

@@ -19,7 +19,7 @@ export interface SettlementAccounts {
 export interface SettlementPayerConfig {
   /** Payer identifier (e.g. "ascap", "polar", "stripe"). */
   payer: string;
-  /** Beneficial legal seller / payee (e.g. "Personal" vs "Dolmen Gate LLC"). */
+  /** Beneficial legal seller / payee (e.g. "Personal" vs "Example Studio LLC"). */
   seller: string;
   /** Date from which this seller / payee contract takes effect (YYYY-MM-DD); earlier earning periods are flagged. */
   effectiveDate?: string;

@@ -44,8 +44,8 @@
 
 <Field {label} {hint} {error} hideLabel={pill} class={[pill ? "inline-flex max-w-full shrink-0" : "", cls].join(" ")}>
   {#snippet children(a)}
-    <div class={["relative flex max-w-full items-center text-ink-2", pill ? "w-fit" : "w-full"]}>
-      {#if icon}<Icon name={icon} size={15} class="pointer-events-none absolute start-3" />{/if}
+    <div class={["relative flex max-w-full items-center text-ink", pill ? "w-fit" : "w-full"]}>
+      {#if icon}<Icon name={icon} class="pointer-events-none absolute start-3" />{/if}
       <select
         id={a.id}
         aria-describedby={a.describedby}
@@ -54,14 +54,14 @@
         bind:value
         onchange={e => onchange?.(e.currentTarget.value)}
         class={[
-          "max-w-full min-w-0 cursor-pointer appearance-none bg-transparent pe-8 text-[14px] text-ink outline-none transition-colors focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default disabled:opacity-50",
-          pill ? "h-8 rounded-full bg-fill hover:bg-line-strong" : "h-9 w-full rounded-lg border bg-panel",
-          !pill && (a.invalid ? "border-bad" : "border-line-strong hover:border-ink/30"),
-          icon ? "ps-9" : "ps-3",
+          "max-w-full min-w-0 cursor-pointer appearance-none bg-transparent pe-8 text-m text-ink transition-colors disabled:cursor-default disabled:opacity-40",
+          pill ? "h-8 rounded-full bg-fill hover:bg-line" : "h-8 w-full rounded border bg-panel",
+          !pill && (a.invalid ? "border-bad" : "border-line hover:border-ink/40"),
+          icon ? "ps-8" : "ps-3",
         ]}>
         {@render opts()}
       </select>
-      <Icon name="chevron-down" size={14} class="pointer-events-none absolute end-3 opacity-70" />
+      <Icon name="chevron-down" class="pointer-events-none absolute end-3 opacity-70" />
     </div>
   {/snippet}
 </Field>

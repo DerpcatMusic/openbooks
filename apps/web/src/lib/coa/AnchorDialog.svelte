@@ -37,20 +37,20 @@
 
 <Dialog bind:open title={t("money.anchor.title", { account: account ?? "" })} description={t("money.anchor.desc")} size="sm">
   {#if mine.length || bank.length}
-    <h3 class="text-[13px] text-sub">{t("money.anchor.known")}</h3>
+    <h3 class="text-m text-sub">{t("money.anchor.known")}</h3>
     <ul class="mt-1 mb-4 divide-y divide-line">
       {#each mine as x (x.date)}
-        <li class="flex items-center gap-3 py-1.5 text-[14px]">
-          <span class="num flex-1 text-ink-2">{mdy(x.date)}</span>
+        <li class="flex items-center gap-3 py-1 text-m">
+          <span class="num flex-1 text-ink">{mdy(x.date)}</span>
           <Money value={x.balance} {currency} />
           <IconButton icon="trash" size="sm" variant="ghost" label={t("money.anchor.remove", { date: mdy(x.date) })} onclick={() => save(mine.filter((y) => y.date !== x.date))} />
         </li>
       {/each}
       {#each bank as x (x.date)}
-        <li class="flex items-center gap-3 py-1.5 text-[14px]">
-          <span class="num flex-1 text-ink-2">{mdy(x.date)} <span class="text-[12px] text-sub">· {t("money.anchor.fromBank")}</span></span>
+        <li class="flex items-center gap-3 py-1 text-m">
+          <span class="num flex-1 text-ink">{mdy(x.date)} <span class="text-s text-sub">· {t("money.anchor.fromBank")}</span></span>
           <Money value={x.balance} {currency} />
-          <span class="size-7"></span>
+          <span class="size-8"></span>
         </li>
       {/each}
     </ul>

@@ -214,17 +214,17 @@
   {/snippet}
 </PageHeader>
 
-<div class="px-4 pt-5 pb-16 sm:px-8">
-  <div class="max-w-3xl space-y-2 text-[13px] text-sub">
+<div class="px-4 pt-4 pb-12 sm:px-8">
+  <div class="max-w-wide space-y-2 text-m text-sub">
     <p data-testid="payroll-notice">{t("payroll.notice")}</p>
     <p class="flex flex-wrap items-center gap-x-3 gap-y-1">
       <span>{t(accrual ? "payroll.basisAccrual" : "payroll.basisCash")}</span>
-      {#if !accrual}<a href="/settings" class="text-accent-ink underline-offset-2 hover:underline">{t("payroll.settings")}</a>{/if}
+      {#if !accrual}<a href="/settings" class="text-accent underline-offset-2 hover:underline">{t("payroll.settings")}</a>{/if}
     </p>
   </div>
 
   {#if rows.length}
-    <div class="panel mt-4 grid grid-cols-2 gap-6 p-5 sm:p-6 lg:grid-cols-4">
+    <div class="panel mt-4 grid grid-cols-2 gap-6 p-4 sm:p-6 lg:grid-cols-4">
       <Stat label={t("payroll.stat.gross")} value={totals.gross} currency={cur} size="md" />
       <Stat label={t("payroll.stat.employer")} value={totals.employerTaxes} currency={cur} size="md" />
       <Stat label={t("payroll.stat.cost")} value={totals.cost} currency={cur} size="md" />
@@ -234,11 +234,11 @@
       <Table {columns} {rows} key={(r: Row) => r.run.id} caption={t("payroll.title")} onrowclick={(r: Row) => edit(r.run)} stack>
         {#snippet cell(r: Row, c)}
           {#if c.key === "payDate"}<span class="text-sub">{mdy(r.run.payDate)}</span>
-          {:else if c.key === "period"}<span class="block truncate text-ink" dir="auto">{r.run.period}</span><span class="block truncate text-[12px] text-sub" dir="auto">{r.run.provider}</span>
+          {:else if c.key === "period"}<span class="block truncate text-ink" dir="auto">{r.run.period}</span><span class="block truncate text-s text-sub" dir="auto">{r.run.provider}</span>
           {:else if c.key === "gross"}<Money value={r.run.gross} currency={cur} />
           {:else if c.key === "net"}<Money value={r.run.net} currency={cur} />
           {:else if c.key === "cost"}<Money value={r.cost} currency={cur} class="text-ink" />
-          {:else if c.key === "owed"}<Money value={r.owed} currency={cur} class={r.owed > 0.005 ? "text-ink" : "text-faint"} />
+          {:else if c.key === "owed"}<Money value={r.owed} currency={cur} class={r.owed > 0.005 ? "text-ink" : "text-sub"} />
           {:else}<Badge tone={STATUS[r.st]}>{t(`payroll.status.${r.st}`)}</Badge>{/if}
         {/snippet}
       </Table>
@@ -258,7 +258,7 @@
 <Drawer bind:open title={draft ? (draft.period ? `${t("payroll.editRun")} · ${bidi(draft.period)}` : t("payroll.editRun")) : t("payroll.editRun")} width={600}>
   {#if draft}
     {@const d = draft}
-    <div class="space-y-6 px-4 py-5 sm:px-5">
+    <div class="space-y-6 px-4 py-4 sm:px-4">
       <section class="space-y-3">
         <div class="grid grid-cols-2 gap-3">
           <Input label={t("payroll.payDate")} type="date" bind:value={draft.payDate} />
@@ -269,7 +269,7 @@
           <Input label={t("payroll.gross")} type="number" numeric step="any" min="0" value={num(d.gross)} onchange={(e) => setAmount("gross", e.currentTarget.value)} />
           <Input label={t("payroll.employerTaxes")} type="number" numeric step="any" min="0" value={num(d.employerTaxes)} onchange={(e) => setAmount("employerTaxes", e.currentTarget.value)} />
         </div>
-        <p class="-mt-1 text-[12px] text-sub">{t("payroll.employerTaxesHint")}</p>
+        <p class="-mt-1 text-s text-sub">{t("payroll.employerTaxesHint")}</p>
         <div class="grid grid-cols-2 gap-3">
           <Input label={t("payroll.withholding")} type="number" numeric step="any" min="0" value={num(d.employeeWithholding)} onchange={(e) => setAmount("employeeWithholding", e.currentTarget.value)} hint={t("payroll.withholdingHint")} />
           <Input label={t("payroll.benefits")} type="number" numeric step="any" min="0" value={num(d.benefits)} onchange={(e) => setAmount("benefits", e.currentTarget.value)} hint={t("payroll.benefitsHint")} />
@@ -278,21 +278,21 @@
         {#if problem === "net"}<p><Button size="sm" onclick={() => (d.net = expectedNet(d))}>{t("payroll.useNet", { amount: fmt(expectedNet(d), 2) })}</Button></p>{/if}
         <Input label={t("payroll.memo")} value={d.memo ?? ""} onchange={(e) => (d.memo = e.currentTarget.value)} autocomplete="off" />
         <details>
-          <summary class="cursor-pointer text-[13px] text-accent-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/50">{t("payroll.accounts")}</summary>
+          <summary class="cursor-pointer text-m text-accent">{t("payroll.accounts")}</summary>
           <div class="mt-2 grid grid-cols-2 gap-3">
             <Select label={t("payroll.wagesAccount")} value={d.wages ?? ""} options={expenseAccounts} onchange={(v) => (d.wages = v || undefined)} />
             <Select label={t("payroll.taxesAccount")} value={d.taxes ?? ""} options={expenseAccounts} onchange={(v) => (d.taxes = v || undefined)} />
           </div>
         </details>
-        {#if problem}<p class="text-[13px] text-warn" role="status">{t(`payroll.problem.${problem}`)}</p>{/if}
+        {#if problem}<p class="text-m text-warn" role="status">{t(`payroll.problem.${problem}`)}</p>{/if}
       </section>
 
       {#if lines.length}
         <section>
-          <h3 class="text-[14px] text-ink">{t("payroll.lines")}</h3>
-          <p class="mt-0.5 text-[13px] text-sub">{t("payroll.linesHint")}</p>
-          <div class="mt-2 overflow-hidden rounded-lg border border-line text-[13px]" data-testid="payroll-lines">
-            <div class="flex gap-3 border-b border-line bg-fill px-3 py-1.5 text-sub">
+          <h3 class="text-m text-ink">{t("payroll.lines")}</h3>
+          <p class="mt-0 text-m text-sub">{t("payroll.linesHint")}</p>
+          <div class="mt-2 overflow-hidden rounded border border-line text-m" data-testid="payroll-lines">
+            <div class="flex gap-3 border-b border-line bg-fill px-3 py-1 text-sub">
               <span class="min-w-0 flex-1">{t("common.account")}</span><span class="w-24 text-end">{t("payroll.debit")}</span><span class="w-24 text-end">{t("payroll.credit")}</span>
             </div>
             {#each lines as l (l.account)}
@@ -307,19 +307,19 @@
       {/if}
 
       <section>
-        <h3 class="text-[14px] text-ink">{t("payroll.payments")}</h3>
-        <p class="mt-0.5 text-[13px] text-sub">{t("payroll.paymentsHint")}</p>
+        <h3 class="text-m text-ink">{t("payroll.payments")}</h3>
+        <p class="mt-0 text-m text-sub">{t("payroll.paymentsHint")}</p>
         {#if !problem}
-          <p class="mt-2 text-[13px] text-ink-2 num" data-testid="payroll-owed">{t("payroll.owedLine", { paid: fmt(payrollPaid(d), 2), cost: fmt(payrollLiability(d), 2), owed: fmt(payrollOwed(d), 2) })}</p>
+          <p class="mt-2 text-m text-ink num" data-testid="payroll-owed">{t("payroll.owedLine", { paid: fmt(payrollPaid(d), 2), cost: fmt(payrollLiability(d), 2), owed: fmt(payrollOwed(d), 2) })}</p>
         {/if}
         {#if mine.length}
-          <ul class="mt-2 divide-y divide-line rounded-lg border border-line">
+          <ul class="mt-2 divide-y divide-line rounded border border-line">
             {#each mine as p (p.id)}
               {@const x = p.txn ? byId.get(p.txn) : undefined}
               <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                 <span class="min-w-0 flex-1 basis-44">
-                  <span class="block truncate text-[14px] text-ink" dir="auto">{x ? x.desc : t("payroll.outside")}</span>
-                  <span class="block text-[12px] text-sub">{mdy(p.date)}</span>
+                  <span class="block truncate text-m text-ink" dir="auto">{x ? x.desc : t("payroll.outside")}</span>
+                  <span class="block text-s text-sub">{mdy(p.date)}</span>
                 </span>
                 <Money value={p.amount} currency={cur} class="text-ink" />
                 <Button size="sm" variant="ghost" onclick={() => unapply(p.id)}>{t("payroll.removePayment")}</Button>
@@ -329,14 +329,14 @@
         {/if}
 
         {#if !problem}
-          <h4 class="mt-4 text-[13px] text-ink-2">{t("payroll.suggested")}</h4>
+          <h4 class="mt-4 text-m text-ink">{t("payroll.suggested")}</h4>
           {#if suggestions.length}
-            <ul class="mt-2 divide-y divide-line rounded-lg border border-line">
+            <ul class="mt-2 divide-y divide-line rounded border border-line">
               {#each suggestions as s (s.txn.id)}
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                   <span class="min-w-0 flex-1 basis-44">
-                    <span class="block truncate text-[14px] text-ink" dir="auto">{s.txn.desc}</span>
-                    <span class="block text-[12px] text-sub">{mdy(s.txn.date)}</span>
+                    <span class="block truncate text-m text-ink" dir="auto">{s.txn.desc}</span>
+                    <span class="block text-s text-sub">{mdy(s.txn.date)}</span>
                   </span>
                   <Badge size="sm" tone={s.exact ? "good" : "neutral"}>{t(`payroll.kind.${s.kind}`)}</Badge>
                   <Money value={s.amount} currency={cur} />
@@ -344,9 +344,9 @@
                 </li>
               {/each}
             </ul>
-          {:else}<p class="mt-2 text-[13px] text-faint">{t("payroll.noMatches")}</p>{/if}
+          {:else}<p class="mt-2 text-m text-sub">{t("payroll.noMatches")}</p>{/if}
           <details class="mt-3">
-            <summary class="cursor-pointer text-[13px] text-accent-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/50">{t("payroll.addOutside")}</summary>
+            <summary class="cursor-pointer text-m text-accent">{t("payroll.addOutside")}</summary>
             <div class="mt-2 flex flex-wrap items-end gap-3">
               <Input class="w-36" label={t("payroll.outsideAmount")} type="number" numeric step="any" min="0" bind:value={outAmount} />
               <Input class="w-40" label={t("payroll.outsideDate")} type="date" bind:value={outDate} />
@@ -364,19 +364,19 @@
 </Drawer>
 
 <Drawer bind:open={imp} title={t("payroll.imp.title")} width={640}>
-  <div class="space-y-4 px-4 py-5 sm:px-5">
-    <p class="text-[13px] text-sub">{t("payroll.imp.intro")}</p>
+  <div class="space-y-4 px-4 py-4 sm:px-4">
+    <p class="text-m text-sub">{t("payroll.imp.intro")}</p>
     <FilePick label={file ? file.name : t("payroll.imp.choose")} accept=".csv,.txt,text/csv" onpick={pick} />
-    {#if err}<p class="text-[13px] text-bad" dir="auto" role="alert">{err}</p>{/if}
+    {#if err}<p class="text-m text-bad" dir="auto" role="alert">{err}</p>{/if}
     {#if file}
-      <div class="overflow-x-auto rounded-lg border border-line">
-        <table class="w-full text-[13px]">
+      <div class="overflow-x-auto rounded border border-line">
+        <table class="w-full text-m">
           <tbody>
             {#each file.rows.slice(Math.max(0, m.headerRow - 1), m.headerRow + 5) as r, i}
               {@const n = Math.max(0, m.headerRow - 1) + i}
-              <tr class="border-b border-line last:border-0 {n === m.headerRow ? 'bg-accent/8 text-ink' : n < m.headerRow ? 'text-faint' : 'text-ink-2'}">
-                <td class="px-2 py-1.5 text-faint num">{n + 1}</td>
-                {#each r as cell}<td class="max-w-[180px] truncate px-2 py-1.5 whitespace-nowrap" dir="auto">{cell}</td>{/each}
+              <tr class="border-b border-line last:border-0 {n === m.headerRow ? 'bg-accent/15 text-ink' : n < m.headerRow ? 'text-sub' : 'text-ink'}">
+                <td class="px-2 py-1 text-sub num">{n + 1}</td>
+                {#each r as cell}<td class="max-w-rail truncate px-2 py-1 whitespace-nowrap" dir="auto">{cell}</td>{/each}
               </tr>
             {/each}
           </tbody>
@@ -395,16 +395,16 @@
         <Select label={t("payroll.imp.dateFormat")} bind:value={m.dateFormat} options={FORMATS} />
       </div>
       <div class="space-y-3">
-        <p class="text-[12px] text-sub">{t("payroll.imp.sumHint")}</p>
+        <p class="text-s text-sub">{t("payroll.imp.sumHint")}</p>
         {#each REGISTER_SUMMED as k (k)}
           <div>
-            <div class="text-[13px] text-ink-2">{t(FIELD_LABEL[k])}</div>
-            <div class="mt-1 flex flex-wrap items-center gap-1.5">
+            <div class="text-m text-ink">{t(FIELD_LABEL[k])}</div>
+            <div class="mt-1 flex flex-wrap items-center gap-2">
               {#each m[k] as c (c)}
                 <Badge
                   >{header[c] || t("payroll.imp.column", { n: c + 1 })}<button
                     type="button"
-                    class="ms-1.5 text-faint hover:text-ink"
+                    class="ms-2 text-sub hover:text-ink"
                     aria-label={t("payroll.imp.removeColumn", { name: header[c] || t("payroll.imp.column", { n: c + 1 }) })}
                     onclick={() => (m[k] = m[k].filter((x) => x !== c))}>×</button
                   ></Badge>
@@ -420,19 +420,19 @@
           </div>
         {/each}
       </div>
-      {#if m.net == null}<p class="text-[12px] text-sub">{t("payroll.imp.netMissing")}</p>{/if}
+      {#if m.net == null}<p class="text-s text-sub">{t("payroll.imp.netMissing")}</p>{/if}
 
       {#if result}
         {#if result.runs.length}
           <div>
-            <h3 class="text-[14px] text-ink">{t("payroll.imp.preview")}</h3>
-            <p class="text-[12px] text-sub" data-testid="payroll-import-ready">{t("payroll.imp.ready", { n: fresh.length })}</p>
-            <ul class="mt-2 divide-y divide-line rounded-lg border border-line">
+            <h3 class="text-m text-ink">{t("payroll.imp.preview")}</h3>
+            <p class="text-s text-sub" data-testid="payroll-import-ready">{t("payroll.imp.ready", { n: fresh.length })}</p>
+            <ul class="mt-2 divide-y divide-line rounded border border-line">
               {#each result.runs.slice(0, 8) as r (r.id)}
-                <li class="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2 text-[13px]">
+                <li class="flex flex-wrap items-baseline gap-x-3 gap-y-0 px-3 py-2 text-m">
                   <span class="text-sub">{mdy(r.payDate)}</span>
                   <span class="min-w-0 flex-1 truncate text-ink" dir="auto">{r.period}</span>
-                  <span class="num text-ink-2">{fmt(r.gross, 2)} / {fmt(r.net, 2)}</span>
+                  <span class="num text-ink">{fmt(r.gross, 2)} / {fmt(r.net, 2)}</span>
                   {#if !fresh.includes(r)}<Badge size="sm">{t("payroll.imp.have")}</Badge>{/if}
                 </li>
               {/each}
@@ -441,8 +441,8 @@
         {/if}
         {#if result.errors.length}
           <div>
-            <h3 class="text-[14px] text-ink">{t("payroll.imp.errors")}</h3>
-            <ul class="mt-1 list-disc space-y-0.5 ps-5 text-[13px] text-warn">{#each result.errors.slice(0, 10) as e, i (i)}<li>{t(`payroll.imp.err.${e.reason}`, { n: e.line })}</li>{/each}</ul>
+            <h3 class="text-m text-ink">{t("payroll.imp.errors")}</h3>
+            <ul class="mt-1 list-disc space-y-0 ps-4 text-m text-warn">{#each result.errors.slice(0, 10) as e, i (i)}<li>{t(`payroll.imp.err.${e.reason}`, { n: e.line })}</li>{/each}</ul>
           </div>
         {/if}
       {/if}

@@ -89,7 +89,7 @@
 </PageHeader>
 
 {#if !accts.length}
-  <div class="px-4 pt-5 sm:px-8"><div class="panel"><EmptyState icon="bank" title={t("recon.noAccounts")} text={t("recon.noAccountsText")} /></div></div>
+  <div class="px-4 pt-4 sm:px-8"><div class="panel"><EmptyState icon="bank" title={t("recon.noAccounts")} text={t("recon.noAccountsText")} /></div></div>
 {:else if month}
   <div class="flex gap-2 overflow-x-auto px-4 pt-1 pb-3 sm:px-8" role="group" aria-label={t("recon.months")}>
     {#each yms as m (m)}
@@ -98,22 +98,22 @@
         type="button"
         aria-pressed={m === ym}
         onclick={() => (picked = m)}
-        class="flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 text-[14px] whitespace-nowrap outline-none transition focus-visible:ring-2 focus-visible:ring-accent/50 {m === ym ? 'border-accent bg-accent/8 text-ink' : 'border-line text-ink-2 hover:border-line-strong'}">
+        class="flex h-8 shrink-0 items-center gap-2 rounded-full border px-4 text-m whitespace-nowrap transition {m === ym ? 'border-accent bg-accent/15 text-ink' : 'border-line text-ink hover:border-line'}">
         {m === nowYm ? t("recon.now", { month: monthName(m, "long") }) : monthName(m, "short")}
         {#if s && s.status !== "open"}
-          <Icon name="check" size={14} class={s.status === "auto" ? "text-accent-ink" : "text-good"} />
+          <Icon name="check" class={s.status === "auto" ? "text-accent" : "text-good"} />
           <span class="sr-only">{t(`recon.status.${s.status}`)}</span>
         {/if}
-        {#if closed(`${m}-01`)}<Icon name="lock" size={12} class="text-faint" />{/if}
+        {#if closed(`${m}-01`)}<Icon name="lock" class="text-sub" />{/if}
       </button>
     {/each}
   </div>
 
   <div class="px-4 sm:px-8">
-    <div class="panel flex flex-wrap items-end gap-x-8 gap-y-3 px-4 py-4 sm:px-5">
+    <div class="panel flex flex-wrap items-end gap-x-8 gap-y-3 px-4 py-4 sm:px-4">
       <div>
-        <div class="text-[13px] text-sub">{t("recon.reconciledBalance")}</div>
-        <Money value={month.reconciled} currency={cur} class="text-[20px] text-ink" />
+        <div class="text-m text-sub">{t("recon.reconciledBalance")}</div>
+        <Money value={month.reconciled} currency={cur} class="text-l text-ink" />
       </div>
       <Input
         label={t("recon.endingBalance")}
@@ -125,11 +125,11 @@
         onchange={(e) => void setEnding(e.currentTarget.value)}
         class="w-44" />
       <div>
-        <div class="text-[13px] text-sub">{t("recon.difference")}</div>
+        <div class="text-m text-sub">{t("recon.difference")}</div>
         {#if month.difference === null}
-          <span class="text-[20px] text-sub">—</span>
+          <span class="text-l text-sub">—</span>
         {:else}
-          <Money value={month.difference} currency={cur} class="text-[20px] {month.difference ? 'text-bad' : 'text-good'}" />
+          <Money value={month.difference} currency={cur} class="text-l {month.difference ? 'text-bad' : 'text-good'}" />
         {/if}
       </div>
       <div class="ms-auto flex flex-wrap items-center gap-2">
@@ -142,19 +142,19 @@
       </div>
     </div>
     {#if locked}
-      <p class="mt-2 flex items-center gap-1.5 text-[13px] text-sub" role="status"><Icon name="lock" size={14} />{t("close.locked", { date: mdy(closeDate() ?? "") })}</p>
+      <p class="mt-2 flex items-center gap-2 text-m text-sub" role="status"><Icon name="lock" />{t("close.locked", { date: mdy(closeDate() ?? "") })}</p>
     {:else if auto}
-      <p class="mt-2 flex items-center gap-1.5 text-[13px] text-sub" role="status"><Icon name="info" size={14} />{t("recon.autoNote")}</p>
+      <p class="mt-2 flex items-center gap-2 text-m text-sub" role="status"><Icon name="info" />{t("recon.autoNote")}</p>
     {:else if noEnding}
-      <p class="mt-2 flex items-center gap-1.5 text-[13px] text-sub" role="status"><Icon name="info" size={14} />{t("recon.needEnding")}</p>
+      <p class="mt-2 flex items-center gap-2 text-m text-sub" role="status"><Icon name="info" />{t("recon.needEnding")}</p>
     {/if}
   </div>
 
   <div class="flex flex-wrap items-center gap-2 px-4 pt-4 pb-2 sm:px-8">
     <Select variant="pill" icon="filter" label={t("recon.show")} bind:value={show} options={SHOWS} />
-    <span class="ms-auto text-[13px] text-sub num">{t("recon.opening")}: <Money value={month.opening} currency={cur} /></span>
+    <span class="ms-auto text-m text-sub num">{t("recon.opening")}: <Money value={month.opening} currency={cur} /></span>
   </div>
-  <div class="px-4 pb-10 sm:px-8">
+  <div class="px-4 pb-8 sm:px-8">
     {#if rows.length}
       <Table {columns} {rows} key={(r) => r.txn.id} caption={t("recon.title")} class="panel">
         {#snippet cell(r, c)}
@@ -171,7 +171,7 @@
           {:else if c.key === "desc"}
             <div class="ui-align text-ink [overflow-wrap:anywhere]" dir="auto">{r.txn.who ?? r.txn.desc}</div>
           {:else if c.key === "cat"}
-            <span class="text-ink-2">{catLabel(r.txn.category)}</span>
+            <span class="text-ink">{catLabel(r.txn.category)}</span>
           {:else if c.key === "amount"}
             <TxnMoney x={r.txn} />
           {:else}

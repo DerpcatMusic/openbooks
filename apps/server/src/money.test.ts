@@ -67,8 +67,8 @@ test("net worth: every entity's accounts, a value a day in one currency, missing
   expect(r.dates).toEqual(["2026-02-28", "2026-03-01", "2026-03-02", "2026-03-03", "2026-03-04"]);
   // Mercury's current balance (5000 after the Mar 3 draw) anchors the series: 6000 before it
   expect(r.series).toEqual([
-    { entity: "il", account: "Hapoalim ••1234", currency: "ILS", liability: false, values: [0, 0, 0, 0, 3640] },
-    { entity: "llc", account: "Mercury Checking", currency: "USD", liability: false, values: [0, 0, 22200, 18500, 18500] },
+    { entity: "il", account: "Hapoalim ••1234", currency: "ILS", liability: false, values: [0, 0, 0, 0, 3640], last: 3640 },
+    { entity: "llc", account: "Mercury Checking", currency: "USD", liability: false, values: [0, 0, 22200, 18500, 18500], last: 5000 },
   ]);
   expect(r.missing).toEqual([
     { currency: "USD", date: "2026-02-28" },

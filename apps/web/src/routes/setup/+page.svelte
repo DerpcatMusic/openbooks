@@ -52,58 +52,58 @@
     if (ok) void goto("/home");
   }
   const PH: Record<string, string> = { us: "Acme Audio LLC", il: "נועה כהן" };
-  const radio = "flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-start transition outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
+  const radio = "flex w-full items-center gap-3 rounded-panel border px-4 py-3 text-start transition";
 </script>
 
 <svelte:head><title>{S.data ? t("setup.titleAdd") : t("setup.titleFirst")} · OpenBooks</title></svelte:head>
 
-<div class="grid min-h-dvh place-items-center bg-side px-4 py-10">
-  <form class="panel w-full max-w-[560px] p-5 sm:p-8" onsubmit={submit}>
-    <div class="text-[13px] text-sub">OpenBooks</div>
-    <h1 class="display mt-1 text-[26px] leading-8 text-ink">{S.data ? t("setup.titleAdd") : t("setup.titleFirst")}</h1>
-    <p class="mt-2 text-[14px] text-sub">{t("setup.intro")}</p>
+<div class="grid min-h-dvh place-items-center bg-bg px-4 py-8">
+  <form class="panel w-full max-w-text p-4 sm:p-8" onsubmit={submit}>
+    <div class="text-m text-sub">OpenBooks</div>
+    <h1 class="display mt-1 text-xl text-ink">{S.data ? t("setup.titleAdd") : t("setup.titleFirst")}</h1>
+    <p class="mt-2 text-m text-sub">{t("setup.intro")}</p>
 
     <fieldset class="mt-6">
-      <legend class="mb-2 text-[13px] text-sub">{t("setup.country")}</legend>
+      <legend class="mb-2 text-m text-sub">{t("setup.country")}</legend>
       <div class="grid gap-2" role="radiogroup" aria-label={t("setup.country")}>
         {#each COUNTRIES as x (x.id)}
           <button type="button" role="radio" aria-checked={cid === x.id} onclick={() => pickCountry(x)}
-            class="{radio} {cid === x.id ? 'border-accent bg-accent/8' : 'border-line hover:bg-hover'}">
-            <span class="text-[20px] leading-none" aria-hidden="true">{x.flag}</span>
-            <span class="min-w-0 flex-1"><span class="block text-[14px] text-ink">{x.label}</span><span class="block text-[12px] text-sub">{x.sub}</span></span>
+            class="{radio} {cid === x.id ? 'border-accent bg-accent/15' : 'border-line hover:bg-fill'}">
+            <span class="text-l" aria-hidden="true">{x.flag}</span>
+            <span class="min-w-0 flex-1"><span class="block text-m text-ink">{x.label}</span><span class="block text-s text-sub">{x.sub}</span></span>
           </button>
         {/each}
       </div>
     </fieldset>
 
     {#if c.types.length}
-      <fieldset class="mt-5">
-        <legend class="mb-2 text-[13px] text-sub">{t("setup.type")}</legend>
+      <fieldset class="mt-4">
+        <legend class="mb-2 text-m text-sub">{t("setup.type")}</legend>
         <div class="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={t("setup.type")}>
           {#each c.types as b (b.key)}
             <button type="button" role="radio" aria-checked={type === b.key} onclick={() => (type = b.key)}
-              class="{radio} py-2.5 {type === b.key ? 'border-accent bg-accent/8' : 'border-line hover:bg-hover'}">
-              <span class="min-w-0 flex-1"><span class="block text-[14px] text-ink">{b.label}</span><span class="block text-[12px] text-sub">{b.sub}</span></span>
+              class="{radio} py-2 {type === b.key ? 'border-accent bg-accent/15' : 'border-line hover:bg-fill'}">
+              <span class="min-w-0 flex-1"><span class="block text-m text-ink">{b.label}</span><span class="block text-s text-sub">{b.sub}</span></span>
             </button>
           {/each}
         </div>
       </fieldset>
     {/if}
 
-    <div class="mt-5 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+    <div class="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
       <Input label={t("setup.name")} bind:value={name} required placeholder={PH[cid] ?? t("setup.namePh")} />
       <Select label={t("setup.currency")} bind:value={currency} options={["ILS", "USD", "EUR"].map((v) => ({ value: v, label: v }))} />
       {#if c.types.length}
         <Input label={t("setup.year")} numeric type="number" min="1990" max="2100" class="sm:w-28" bind:value={year} error={yearOk ? null : t("setup.yearBad")} />
       {/if}
     </div>
-    {#if c.types.length}<p class="mt-2 text-[12px] text-faint">{t("setup.typeNote")}</p>{/if}
+    {#if c.types.length}<p class="mt-2 text-s text-sub">{t("setup.typeNote")}</p>{/if}
 
     <div class="mt-6 flex flex-wrap items-center gap-2">
       {#if S.data}<Button variant="ghost" onclick={() => goto("/home")}>{t("common.cancel")}</Button>{/if}
       <span class="flex-1"></span>
       <Button variant="primary" type="submit" loading={busy} disabled={!name.trim() || !yearOk || busy}>{t("setup.create")}</Button>
     </div>
-    <p class="mt-4 text-[12px] text-faint">{t("setup.next")}</p>
+    <p class="mt-4 text-s text-sub">{t("setup.next")}</p>
   </form>
 </div>

@@ -192,7 +192,7 @@
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   }
-  const pad = "px-3 first:ps-4 last:pe-4 sm:first:ps-5 sm:last:pe-5";
+  const pad = "px-3 first:ps-4 last:pe-4 sm:first:ps-4 sm:last:pe-4";
 </script>
 
 <PageHeader title={t("reports.title")} sub={aging ? t(`aging.title.${kind}`) : t(accrual ? "reports.subAccrual" : "reports.sub", { entity: bidi(ent().short ?? ""), period: periodLabel(p) })}>
@@ -221,7 +221,7 @@
   </div>
 </PageHeader>
 
-<div class="px-4 pt-5 sm:px-8">
+<div class="px-4 pt-4 sm:px-8">
   {#if aging && ag}
     <Aging {kind} report={ag} currency={cur} bind:asOf={agAsOf} bind:periods={agPeriods} bind:view={agView} bind:party={agParty} partyOptions={agOptions} />
   {:else if tooLong}
@@ -236,24 +236,24 @@
     <div class="grid gap-4">
       <section class="panel min-w-0 p-4 sm:p-6"><FlowCard ts={flowTs} currency={cur} sub={periodLabel(p)} from={p.from} to={p.to} height={360} /></section>
       <section class="panel min-w-0 p-4 sm:p-6">
-        <h2 class="text-[16px] text-ink">{t("charts.tree.title")}</h2>
-        <p class="mb-4 text-[13px] text-sub">{periodLabel(p)}</p>
+        <h2 class="text-m text-ink">{t("charts.tree.title")}</h2>
+        <p class="mb-4 text-m text-sub">{periodLabel(p)}</p>
         {#if tree.length}
           <BarList
             items={tree.map((x) => ({
               key: x.key,
               label: x.label,
               value: x.value,
-              color: x.change != null && x.change > 0.1 ? "var(--color-s2)" : "var(--color-s1)",
+              color: x.change != null && x.change > 0.1 ? "var(--color-pink)" : "var(--color-accent)",
             }))}
             currency={cur}
             onselect={(k) => go("transactions", `cat:${k}`)} />
-          <div class="mt-4 flex flex-wrap gap-1.5 border-t border-line pt-3">
+          <div class="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
             {#each tree.slice(0, 8) as x (x.key)}
               <button
                 type="button"
                 onclick={() => go("transactions", `cat:${x.key}`)}
-                class="inline-flex items-center gap-1.5 rounded-full text-[12px] text-ink-2 transition hover:text-ink">
+                class="inline-flex items-center gap-2 rounded-full text-s text-ink transition hover:text-ink">
                 <span class="max-w-36 truncate" dir="auto">{x.label}</span>
                 <Badge size="sm" tone={deltaTone(x.change)} class="num">{deltaText(x.change)}</Badge>
               </button>
@@ -267,7 +267,7 @@
   {:else if tab !== "bs" && !ts.length && !priorTs.length}
     <div class="panel"><EmptyState icon="report" title={t("reports.empty")} text={t("reports.emptyHint")} /></div>
   {:else if tab === "pl"}
-    <section class="flex flex-wrap items-end gap-x-10 gap-y-4">
+    <section class="flex flex-wrap items-end gap-x-8 gap-y-4">
       {#each plStats as s (s.label)}
         <Stat label={s.label} value={s.v[0]!} delta={change(s.v[0]!, s.v[1]!)} invert={s.invert} currency={cur} size="md" deltaLabel={t("stat.vsPrior")} />
       {/each}
@@ -275,7 +275,7 @@
       <Segmented value={v} onchange={(k) => (view = k as View)} items={VIEWS} label={t("reports.title")} class="print:hidden" />
     </section>
     {#if months.length > 1}
-      <div class="panel mt-5 p-4 sm:p-5">
+      <div class="panel mt-4 p-4 sm:p-4">
         <Bars
           height={240}
           layout="group"
@@ -284,11 +284,11 @@
           rows={chartRows}
           series={us
             ? [
-                { key: "rev", label: t("reports.revenue"), color: "var(--color-s3)" },
-                { key: "exp", label: t("reports.expenses"), color: "var(--color-s2)" },
+                { key: "rev", label: t("reports.revenue"), color: "var(--color-good)" },
+                { key: "exp", label: t("reports.expenses"), color: "var(--color-pink)" },
               ]
-            : [{ key: "rev", label: t("reports.businessIncome"), color: "var(--color-s1)" }]}
-          line={us ? { key: "net", label: t("reports.netIncome"), color: "var(--color-s1)" } : null}
+            : [{ key: "rev", label: t("reports.businessIncome"), color: "var(--color-accent)" }]}
+          line={us ? { key: "net", label: t("reports.netIncome"), color: "var(--color-accent)" } : null}
           onselect={(r) => go("transactions", `month:${r.key}`)} />
       </div>
     {/if}
@@ -296,19 +296,19 @@
       <Statement lines={plLines} cols={cols.head} first={t("common.ledgerAccount")} caption={t("reports.tab.pl")} currency={cur} change={v === "compare"} pin={cols.head.length > 4} onopen={drill} />
     </div>
     {#if bridge}
-      <div class="panel mt-4 p-4 sm:p-5" data-testid="basis-bridge">
-        <h3 class="text-[14px] text-ink">{t("reports.bridge.title")}</h3>
-        <p class="text-[13px] text-sub">{t("reports.bridge.sub", { period: periodLabel(p) })}</p>
-        <dl class="mt-3 space-y-1.5 text-[14px]">
+      <div class="panel mt-4 p-4 sm:p-4" data-testid="basis-bridge">
+        <h3 class="text-m text-ink">{t("reports.bridge.title")}</h3>
+        <p class="text-m text-sub">{t("reports.bridge.sub", { period: periodLabel(p) })}</p>
+        <dl class="mt-3 space-y-1 text-m">
           {#each [["cash", bridge.cashNet], ["ar", bridge.dAr], ["ap", -bridge.dAp], ...(Math.abs(bridge.outside) > 0.004 ? [["outside", bridge.outside]] : []), ...(Math.abs(bridge.rest) > 0.004 ? [["rest", bridge.rest]] : [])] as [string, number][] as [k, n] (k)}
-            <div class="flex flex-wrap justify-between gap-x-3"><dt class="text-ink-2">{t(`reports.bridge.${k}`)}</dt><dd><Money value={n} currency={cur} /></dd></div>
+            <div class="flex flex-wrap justify-between gap-x-3"><dt class="text-ink">{t(`reports.bridge.${k}`)}</dt><dd><Money value={n} currency={cur} /></dd></div>
           {/each}
           <div class="flex flex-wrap justify-between gap-x-3 border-t border-line pt-2"><dt class="text-ink">{t("reports.bridge.accrual")}</dt><dd><Money value={bridge.accrualNet} currency={cur} class="text-ink" /></dd></div>
         </dl>
         {#if Math.abs(bridge.outside) > 0.004 || loose.length}
-          <p class="mt-3 text-[12px] text-sub">{t("reports.bridge.outsideHint")}</p>
+          <p class="mt-3 text-s text-sub">{t("reports.bridge.outsideHint")}</p>
           {#if loose.length}
-            <ul class="mt-2 divide-y divide-line text-[13px]" data-testid="unlinked">
+            <ul class="mt-2 divide-y divide-line text-m" data-testid="unlinked">
               {#each loose as u (u.doc + u.payment)}
                 <li class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
                   <span class="min-w-0 flex-1">
@@ -327,24 +327,24 @@
       </div>
     {/if}
   {:else if tab === "bs" && bs}
-    <section class="flex flex-wrap items-end gap-x-10 gap-y-4">
-      <div class="w-full text-[14px] text-ink-2">{t("reports.asOf", { date: mdy(asOf[0]!) })}</div>
+    <section class="flex flex-wrap items-end gap-x-8 gap-y-4">
+      <div class="w-full text-m text-ink">{t("reports.asOf", { date: mdy(asOf[0]!) })}</div>
       {#each [[t("reports.assets"), "assets"], [t("reports.liabilities"), "liab"], [t("reports.equity"), "equity"]] as const as [label, k] (k)}
         <Stat {label} value={bs.totals[0]![k]} delta={v === "compare" ? change(bs.totals[0]![k], bs.totals[1]![k]) : null} invert={k === "liab"} currency={cur} size="md" />
       {/each}
       <span class="flex-1"></span>
       <Segmented value={v} onchange={(k) => (view = k as View)} items={VIEWS} label={t("reports.tab.bs")} class="print:hidden" />
     </section>
-    <div class="panel mt-5 overflow-hidden">
+    <div class="panel mt-4 overflow-hidden">
       <Statement lines={bs.lines} cols={v === "compare" ? asOf.map(mdy) : [t("reports.balance")]} first={t("common.account")} caption={t("reports.tab.bs")} currency={cur} change={v === "compare"} userLabels onopen={drill} />
     </div>
   {:else if tab === "cf"}
-    <section class="flex flex-wrap items-end gap-x-10 gap-y-4">
+    <section class="flex flex-wrap items-end gap-x-8 gap-y-4">
       <Stat label={t("reports.netCashFlow")} value={cfNet[0]!} delta={change(cfNet[0]!, cfNet[1]!)} currency={cur} size="md" />
       <span class="flex-1"></span>
       <Segmented value={v} onchange={(k) => (view = k as View)} items={VIEWS} label={t("reports.tab.cf")} class="print:hidden" />
     </section>
-    <div class="panel mt-5 overflow-hidden">
+    <div class="panel mt-4 overflow-hidden">
       <Statement lines={cfLines} pin={cols.head.length > 4} cols={cols.head} first={t("reports.activity")} caption={t("reports.tab.cf")} currency={cur} change={v === "compare"} userLabels onopen={drill} />
     </div>
   {:else if tab === "gl"}
@@ -357,10 +357,10 @@
       </div>
       <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrollable region must be keyboard-focusable to scroll) -->
       <div class="gl panel mt-2 max-w-full overflow-x-auto overscroll-x-contain" data-ui="table" role="region" aria-label={t("reports.tab.gl")} tabindex="0">
-        <table class="w-full border-separate border-spacing-0 text-[14px]">
+        <table class="w-full border-separate border-spacing-0 text-m">
           <caption class="sr-only">{t("reports.tab.gl")}</caption>
           <thead>
-            <tr class="[&>th]:h-9 [&>th]:border-b [&>th]:border-line [&>th]:text-[13px] [&>th]:font-normal [&>th]:whitespace-nowrap [&>th]:text-sub">
+            <tr class="[&>th]:h-8 [&>th]:border-b [&>th]:border-line [&>th]:text-m [&>th]:font-normal [&>th]:whitespace-nowrap [&>th]:text-sub">
               <th scope="col" class="w-36 text-start {pad}">{t("common.date")}</th>
               <th scope="col" class="text-start {pad}">{t("common.description")}</th>
               {#if us}<th scope="col" class="text-start {pad}">{t("common.account")}</th>{/if}
@@ -371,32 +371,32 @@
           <tbody>
             {#each gl as g (g.key)}
               <tr
-                class="head cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60"
+                class="head cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60"
                 tabindex="0"
                 aria-expanded={!!open[g.key]}
                 onclick={() => (open[g.key] = !open[g.key])}
                 onkeydown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && (e.preventDefault(), (open[g.key] = !open[g.key]))}>
-                <th scope="rowgroup" colspan={us ? 3 : 2} class="h-10 border-b border-line text-start font-medium text-ink {pad}">
+                <th scope="rowgroup" colspan={us ? 3 : 2} class="h-10 border-b border-line text-start font-bold text-ink {pad}">
                   <span class="inline-flex flex-wrap items-center gap-x-2">
-                    <Icon name="chevron-right" size={13} class="transition-transform {open[g.key] ? 'rotate-90 rtl:-rotate-90' : ''}" />
+                    <Icon name="chevron-right" class="transition-transform {open[g.key] ? 'rotate-90 rtl:-rotate-90' : ''}" />
                     <bdi>{g.label}</bdi>
-                    <span class="text-[12px] font-normal whitespace-nowrap text-sub">{t("reports.glCount", { n: g.rows.length })}</span>
+                    <span class="text-s font-normal whitespace-nowrap text-sub">{t("reports.glCount", { n: g.rows.length })}</span>
                   </span>
                 </th>
-                <td colspan="2" class="h-10 border-b border-line text-end whitespace-nowrap {pad}"><Money value={g.value} currency={cur} class="font-medium text-ink" /></td>
+                <td colspan="2" class="h-10 border-b border-line text-end whitespace-nowrap {pad}"><Money value={g.value} currency={cur} class="font-bold text-ink" /></td>
               </tr>
               {#if open[g.key]}
                 {#each g.rows as { tx, run } (tx.id)}
                   <tr
-                    class="cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60"
+                    class="cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60"
                     tabindex="0"
                     onclick={() => openRow(tx)}
                     onkeydown={(e) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && (e.preventDefault(), openRow(tx))}>
-                    <td class="h-11 border-b border-line whitespace-nowrap text-sub tabular-nums {pad} ps-8! sm:ps-10!">{mdy(tx.date)}</td>
-                    <td class="ui-align h-11 max-w-0 min-w-48 truncate border-b border-line text-ink-2 {pad}" dir="auto" title={tx.desc}>{tx.who ? `${tx.who} · bit` : tx.desc}</td>
-                    {#if us}<td class="ui-align h-11 border-b border-line whitespace-nowrap text-sub {pad}" dir="auto">{tx.account}</td>{/if}
-                    <td class="h-11 border-b border-line text-end whitespace-nowrap {pad}"><Money value={tx.amount} currency={cur} /></td>
-                    <td class="h-11 border-b border-line text-end whitespace-nowrap text-sub {pad}"><Money value={run} currency={cur} /></td>
+                    <td class="h-10 border-b border-line whitespace-nowrap text-sub tabular-nums {pad} ps-8! sm:ps-10!">{mdy(tx.date)}</td>
+                    <td class="ui-align h-10 max-w-0 min-w-48 truncate border-b border-line text-ink {pad}" dir="auto" title={tx.desc}>{tx.who ? `${tx.who} · bit` : tx.desc}</td>
+                    {#if us}<td class="ui-align h-10 border-b border-line whitespace-nowrap text-sub {pad}" dir="auto">{tx.account}</td>{/if}
+                    <td class="h-10 border-b border-line text-end whitespace-nowrap {pad}"><Money value={tx.amount} currency={cur} /></td>
+                    <td class="h-10 border-b border-line text-end whitespace-nowrap text-sub {pad}"><Money value={run} currency={cur} /></td>
                   </tr>
                 {/each}
               {/if}
@@ -410,13 +410,13 @@
 
 <style>
   .gl :global(tr.head > :is(th, td)) {
-    background: var(--side);
+    background: var(--color-bg);
   }
   .gl :global(tbody tr:hover > :is(th, td)) {
-    background: linear-gradient(var(--hover), var(--hover)), var(--panel);
+    background: linear-gradient(var(--color-fill), var(--color-fill)), var(--color-panel);
   }
   .gl :global(tbody tr.head:hover > :is(th, td)) {
-    background: linear-gradient(var(--hover), var(--hover)), var(--side);
+    background: linear-gradient(var(--color-fill), var(--color-fill)), var(--color-bg);
   }
   /* Print: the statement alone, full width, every column (no sidebar, no scroll containers). */
   @media print {

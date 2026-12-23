@@ -116,8 +116,8 @@ test("strategyPlays: Soldier Shield blocks voluntary 16.5% pension lockup below 
       currentType: "osek-patur",
       holdings: [
         {
-          entity: "dolmen",
-          name: "Dolmen Gate Media LLC",
+          entity: "example",
+          name: "Example Studio Media LLC",
           country: "us",
           type: "llc-disregarded",
           ilTreatment: "transparent",

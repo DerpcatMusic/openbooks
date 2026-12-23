@@ -36,7 +36,6 @@ export default {
   "you.cb.attributedHint": "Profit of see-through foreign businesses, added to your business income.",
   "you.cb.credit": "Foreign tax credit",
   "you.cb.creditHint": "Tax paid abroad, up to the {country} tax that income adds.",
-  "you.cb.blocked": "Doesn't apply to that income",
   "you.cb.blocked.zair": "Osek zair's 30% deemed expenses",
   "you.cb.file": "What to file",
   "you.cb.fileIn": "{flag} {country}",

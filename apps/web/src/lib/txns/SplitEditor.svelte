@@ -77,12 +77,12 @@
     toast(t("gaps2.split.removed"), { label: t("gaps2.undo"), run: () => void saveSplits({ ...splitsDoc(), [id]: gone }) });
   }
   const field =
-    "ui-align h-8 min-w-0 rounded-md bg-fill px-2 text-[14px] text-ink outline-none placeholder:text-faint focus:ring-2 focus:ring-accent/50";
+    "ui-align h-8 min-w-0 rounded bg-fill px-2 text-m text-ink placeholder:text-sub";
 </script>
 
-<div class="border-t border-line px-4 py-4 sm:px-5" data-testid="txn-split">
+<div class="border-t border-line px-4 py-4 sm:px-4" data-testid="txn-split">
   <div class="flex flex-wrap items-center gap-2">
-    <span class="min-w-0 flex-1 text-[13px] text-sub">{t("gaps2.split.title")}</span>
+    <span class="min-w-0 flex-1 text-m text-sub">{t("gaps2.split.title")}</span>
     {#if !draft && !locked}
       {#if isSplit}
         <Button size="sm" icon="edit" onclick={start}>{t("gaps2.split.edit")}</Button>
@@ -94,30 +94,30 @@
   </div>
 
   {#if locked}
-    <p class="mt-2 flex items-center gap-1.5 text-[13px] text-sub"><Icon name="lock" size={13} />{t("close.locked", { date: mdy(closeDate() ?? "") })}</p>
+    <p class="mt-2 flex items-center gap-2 text-m text-sub"><Icon name="lock" />{t("close.locked", { date: mdy(closeDate() ?? "") })}</p>
   {/if}
 
   {#if !draft}
     {#if isSplit}
-      <ul class="mt-2 divide-y divide-line text-[14px]">
+      <ul class="mt-2 divide-y divide-line text-m">
         {#each parts as r (r.id)}
-          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 {r.id === x.id ? 'font-medium' : ''}">
-            <span class="min-w-0 flex-1 basis-40 text-ink">{catLabel(r.category)}{#if r.memo && r.memo !== parts[0]?.memo}<span class="ms-2 text-[13px] text-sub" dir="auto">{r.memo}</span>{/if}</span>
+          <li class="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 {r.id === x.id ? 'font-bold' : ''}">
+            <span class="min-w-0 flex-1 basis-40 text-ink">{catLabel(r.category)}{#if r.memo && r.memo !== parts[0]?.memo}<span class="ms-2 text-m text-sub" dir="auto">{r.memo}</span>{/if}</span>
             <span class="flex flex-wrap gap-1">{#each r.tags ?? [] as g (g)}{@const o = tagOf(g)}{#if o}<TagChip name={o.name} color={o.color} />{/if}{/each}</span>
             <Money value={nativeOf(r)} {currency} class="text-ink" />
           </li>
         {/each}
-        <li class="flex items-center gap-3 py-2 text-[13px] text-sub"><span class="flex-1">{t("gaps2.split.total")}</span><Money value={total} {currency} /></li>
+        <li class="flex items-center gap-3 py-2 text-m text-sub"><span class="flex-1">{t("gaps2.split.total")}</span><Money value={total} {currency} /></li>
       </ul>
     {:else}
-      <p class="mt-1 text-[13px] text-faint">{t("gaps2.split.hint")}</p>
+      <p class="mt-1 text-m text-sub">{t("gaps2.split.hint")}</p>
     {/if}
   {:else}
     <div class="mt-3 space-y-3" role="group" aria-label={t("gaps2.split.title")}>
       {#each draft as d, i (i)}
-        <div class="rounded-xl border border-line p-3">
+        <div class="rounded-panel border border-line p-3">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="num w-5 text-[13px] text-faint">{i + 1}</span>
+            <span class="num w-5 text-m text-sub">{i + 1}</span>
             <CategorySelect value={d.account} variant="pill" placeholder={t("gaps2.split.pickAccount")} label={t("gaps2.split.lineAccount", { n: i + 1 })} onchange={(c) => (d.account = c)} />
             <input
               inputmode="decimal"
@@ -129,16 +129,16 @@
               class="{field} num ms-auto w-28 text-end" />
             <IconButton icon="x" size="sm" class="hover:text-bad" label={t("gaps2.split.removeLine", { n: i + 1 })} disabled={draft.length <= 2} onclick={() => draft?.splice(i, 1)} />
           </div>
-          <div class="mt-2 flex flex-wrap items-center gap-2 ps-7">
+          <div class="mt-2 flex flex-wrap items-center gap-2 ps-6">
             <input dir="auto" value={d.memo} oninput={(e) => (d.memo = e.currentTarget.value)} placeholder={t("gaps2.split.memo")} aria-label={t("gaps2.split.lineMemo", { n: i + 1 })} class="{field} min-w-32 flex-1 basis-40" />
             {#if left !== 0}<Button size="sm" variant="ghost" onclick={() => fill(d)}>{t("gaps2.split.fill")}</Button>{/if}
           </div>
           {#if tg.tags.length}
-            <div class="mt-2 flex flex-wrap items-center gap-1.5 ps-7">
+            <div class="mt-2 flex flex-wrap items-center gap-2 ps-6">
               {#each d.tags as g (g)}
                 {@const o = tagOf(g)}
-                <button type="button" class="inline-flex items-center gap-1 rounded-full bg-fill px-2.5 py-1 text-[12px] text-ink-2 outline-none hover:bg-line-strong focus-visible:ring-2 focus-visible:ring-accent/50" aria-label={t("gaps2.split.removeTag", { tag: o?.name ?? g })} onclick={() => (d.tags = d.tags.filter((v) => v !== g))}>
-                  <bdi>{o?.name ?? g}</bdi><Icon name="x" size={10} />
+                <button type="button" class="inline-flex items-center gap-1 rounded-full bg-fill px-2 py-1 text-s text-ink hover:bg-line" aria-label={t("gaps2.split.removeTag", { tag: o?.name ?? g })} onclick={() => (d.tags = d.tags.filter((v) => v !== g))}>
+                  <bdi>{o?.name ?? g}</bdi><Icon name="x" />
                 </button>
               {/each}
               <Select variant="pill" label={t("gaps2.split.addTag", { n: i + 1 })} value="" options={[{ value: "", label: t("gaps2.split.tag") }, ...activeTags(tg).filter((g) => !d.tags.includes(g.id)).map((g) => ({ value: g.id, label: g.name }))]} onchange={(v) => addTag(d, v)} />
@@ -151,12 +151,12 @@
     <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
       <Button size="sm" variant="ghost" icon="plus" onclick={add}>{t("gaps2.split.addLine")}</Button>
       <Button size="sm" variant="ghost" onclick={even}>{t("gaps2.split.even")}</Button>
-      <span class="ms-auto flex items-center gap-1.5 text-[14px] {problem === 'sum' || left !== 0 ? 'text-warn' : 'text-good'}" role="status" aria-live="polite" data-testid="split-left">
-        <Icon name={left === 0 ? "check" : "alert"} size={14} />
+      <span class="ms-auto flex items-center gap-2 text-m {problem === 'sum' || left !== 0 ? 'text-warn' : 'text-good'}" role="status" aria-live="polite" data-testid="split-left">
+        <Icon name={left === 0 ? "check" : "alert"} />
         {#if left === 0}{t("gaps2.split.balanced")}{:else}{left > 0 ? t("gaps2.split.left") : t("gaps2.split.over")}&nbsp;<Money value={Math.abs(left)} {currency} />{/if}
       </span>
     </div>
-    <p class="mt-1 text-[12px] text-faint">{t("gaps2.split.of", { total: fmt(Math.abs(total), 2) })} {problem && problem !== "sum" ? `· ${t(reasons[problem])}` : ""}</p>
+    <p class="mt-1 text-s text-sub">{t("gaps2.split.of", { total: fmt(Math.abs(total), 2) })} {problem && problem !== "sum" ? `· ${t(reasons[problem])}` : ""}</p>
     <div class="mt-3 flex flex-wrap justify-end gap-2">
       <Button variant="ghost" onclick={() => (draft = null)}>{t("common.cancel")}</Button>
       <Button variant="primary" onclick={save} disabled={!!problem}>{t("gaps2.split.save")}</Button>

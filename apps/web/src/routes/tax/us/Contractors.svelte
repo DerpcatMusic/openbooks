@@ -53,17 +53,17 @@
     {#snippet cell(r, c)}
       {#if c.key === "name"}
         <span class="text-ink" dir="auto">{r.name}</span>
-        {#if r.issues.length}<span class="mt-0.5 block text-[12px] text-sub">{r.issues.map((i) => t(`fus.nec.issue.${i}`)).join(" · ")}</span>{/if}
-      {:else if c.key === "total"}<Money value={r.total} currency={cur} class={r.total ? "text-ink" : "text-faint"} />
-      {:else if c.key === "excluded"}<Money value={r.excluded} currency={cur} class={r.excluded ? "text-sub" : "text-faint"} />
+        {#if r.issues.length}<span class="mt-0 block text-s text-sub">{r.issues.map((i) => t(`fus.nec.issue.${i}`)).join(" · ")}</span>{/if}
+      {:else if c.key === "total"}<Money value={r.total} currency={cur} class={r.total ? "text-ink" : "text-sub"} />
+      {:else if c.key === "excluded"}<Money value={r.excluded} currency={cur} class={r.excluded ? "text-sub" : "text-sub"} />
       {:else if c.key === "status"}<Badge size="sm" tone={tone(r.status)}>{t(`fus.nec.s.${r.status}`)}</Badge>
       {:else if r.file && r.vendor}
         <Button size="sm" disabled={busy || !form} onclick={() => pdf([r], `1099-NEC-${y}-${slug(r.name)}`)}>{t("fus.nec.pdf")}</Button>
       {:else if r.file}<Button size="sm" href="/vendors">{t("fus.nec.addVendor")}</Button>{/if}
     {/snippet}
-    {#snippet empty()}<p class="px-4 py-4 text-[14px] text-sub sm:px-5">{t("fus.nec.none", { y })}</p>{/snippet}
+    {#snippet empty()}<p class="px-4 py-4 text-m text-sub sm:px-4">{t("fus.nec.none", { y })}</p>{/snippet}
   </Table>
-  <ul class="space-y-1 border-t border-line px-4 py-3 text-[13px] text-sub sm:px-5">
+  <ul class="space-y-1 border-t border-line px-4 py-3 text-m text-sub sm:px-4">
     {#if payerGap}<li class="text-warn">{t("fus.nec.payerGap")}</li>{/if}
     {#if !form}<li>{t("fus.nec.noForm", { y })}</li>{/if}
     <li>{t("fus.nec.copyA")}</li>

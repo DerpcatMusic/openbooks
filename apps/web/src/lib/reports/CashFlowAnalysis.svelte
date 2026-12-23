@@ -50,7 +50,7 @@
       statementSheet(t("reports.tab.cfa"), titleRows(ent().short ?? "books", t("reports.tab.cfa"), `${year} · ${t(basis() === "accrual" ? "gaps3.basis.accrual" : "gaps2.books.cash")}`), t("cfa.account"), head, lines, I.lang === "he"),
     ]);
   const exportCsv = () => saveCsv(`${ent().short ?? "books"} ${t("reports.tab.cfa")} ${year}`, toCsv([t("cfa.account"), ...head], lines));
-  const chip = "num h-7 rounded-full px-3 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:opacity-40";
+  const chip = "num h-8 rounded-full px-3 text-m disabled:opacity-40";
 </script>
 
 <div class="flex flex-wrap items-center gap-x-4 gap-y-3 print:hidden">
@@ -72,20 +72,20 @@
   <Button icon="download" onclick={exportCsv} disabled={idle}>{t("reports.exportCsv")}</Button>
   <Button icon="download" onclick={() => void exportXlsx()} disabled={idle}>{t("reports.exportXlsx")}</Button>
 </div>
-<div class="mt-3 flex flex-wrap gap-1.5 print:hidden" role="group" aria-label={t("cfa.months")}>
+<div class="mt-3 flex flex-wrap gap-2 print:hidden" role="group" aria-label={t("cfa.months")}>
   {#each Array.from({ length: 12 }, (_, i) => i + 1) as m (m)}
     {@const future = `${year}-${pad(m)}-01` > today}
     {@const on = !future && !off[m]}
-    <button type="button" disabled={future} aria-pressed={on} onclick={() => (off[m] = !off[m])} class="{chip} {on ? 'bg-ink text-panel' : 'bg-fill text-ink-2 hover:text-ink'}">{mon(m - 1)}</button>
+    <button type="button" disabled={future} aria-pressed={on} onclick={() => (off[m] = !off[m])} class="{chip} {on ? 'bg-ink text-panel' : 'bg-fill text-ink hover:text-ink'}">{mon(m - 1)}</button>
   {/each}
 </div>
 
 {#if idle || !cols.length}
-  <div class="panel mt-5"><EmptyState icon="report" title={t("cfa.empty", { year })} text={t("cfa.emptyHint")} /></div>
+  <div class="panel mt-4"><EmptyState icon="report" title={t("cfa.empty", { year })} text={t("cfa.emptyHint")} /></div>
 {:else}
-  <div class="mt-5 grid gap-4 md:grid-cols-2">
-    <section class="panel min-w-0 p-4 sm:p-5">
-      <h2 class="mb-3 text-[14px] text-ink-2">{t("cfa.endingChart")}</h2>
+  <div class="mt-4 grid gap-4 md:grid-cols-2">
+    <section class="panel min-w-0 p-4 sm:p-4">
+      <h2 class="mb-3 text-m text-ink">{t("cfa.endingChart")}</h2>
       <ThresholdLine
         points={cols.map((c) => ({ label: label(c.span), v: c.endTotal }))}
         label={t("cfa.endingChart")}
@@ -93,8 +93,8 @@
         height={220}
         threshold={{ value: 0, label: moneyText(0, cur, false), color: "var(--color-bad)" }} />
     </section>
-    <section class="panel min-w-0 p-4 sm:p-5">
-      <h2 class="mb-3 text-[14px] text-ink-2">{t("cfa.netChart")}</h2>
+    <section class="panel min-w-0 p-4 sm:p-4">
+      <h2 class="mb-3 text-m text-ink">{t("cfa.netChart")}</h2>
       <Bars
         height={220}
         layout="group"
@@ -103,11 +103,11 @@
         label={t("cfa.netChart")}
         currency={cur}
         rows={cols.map((c) => ({ key: c.span.key, label: label(c.span), v: { net: c.net } }))}
-        series={[{ key: "net", label: t("cfa.netChart"), color: "var(--color-s1)" }]} />
+        series={[{ key: "net", label: t("cfa.netChart"), color: "var(--color-accent)" }]} />
     </section>
   </div>
   <div class="panel mt-4 overflow-hidden">
     <Statement {lines} cols={head} first={t("cfa.account")} caption={t("reports.tab.cfa")} currency={cur} userLabels onopen={drill} />
   </div>
-  <p class="mt-3 text-[13px] text-sub">{t("cfa.note")}</p>
+  <p class="mt-3 text-m text-sub">{t("cfa.note")}</p>
 {/if}

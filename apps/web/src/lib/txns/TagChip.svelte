@@ -5,5 +5,5 @@
 </script>
 
 <Badge size="sm" class={cls}>
-  {#if color}<span class="size-1.5 rounded-full" style:background="var(--color-{color})"></span>{/if}<span dir="auto">{name}</span>
+  {#if color}<span class="size-2 rounded-full" style:background="var(--color-{color})"></span>{/if}<span dir="auto">{name}</span>
 </Badge>

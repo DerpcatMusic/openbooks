@@ -39,23 +39,23 @@
   <Card title={t("todo.title")}>
     <ul class="divide-y divide-line">
       {#each top as it (it.id)}
-        <li class="flex items-center gap-3 py-2.5">
-          <span class="size-1.5 shrink-0 rounded-full {dotClass(it.tone)}" aria-hidden="true"></span>
-          <a class="min-w-0 flex-1 truncate text-[14px] text-ink hover:underline" href={url(it.href)} dir="auto">{it.text}</a>
+        <li class="flex items-center gap-3 py-2">
+          <span class="size-2 shrink-0 rounded-full {dotClass(it.tone)}" aria-hidden="true"></span>
+          <a class="min-w-0 flex-1 truncate text-m text-ink hover:underline" href={url(it.href)} dir="auto">{it.text}</a>
           <Button variant="ghost" size="sm" onclick={() => finish(it.id)}>{t("todo.done")}</Button>
         </li>
       {/each}
     </ul>
     {#if rest.length}
-      <details class="mt-1 border-t border-line pt-2.5">
-        <summary class="cursor-pointer list-none text-[13px] font-medium text-sub transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
+      <details class="mt-1 border-t border-line pt-2">
+        <summary class="cursor-pointer list-none text-m font-bold text-sub transition-colors hover:text-ink [&::-webkit-details-marker]:hidden">
           {t("todo.more", { n: rest.length })}
         </summary>
         <ul class="mt-2 divide-y divide-line">
           {#each rest as it (it.id)}
-            <li class="flex items-center gap-3 py-2.5">
-              <span class="size-1.5 shrink-0 rounded-full {dotClass(it.tone)}" aria-hidden="true"></span>
-              <a class="min-w-0 flex-1 truncate text-[14px] text-ink hover:underline" href={url(it.href)} dir="auto">{it.text}</a>
+            <li class="flex items-center gap-3 py-2">
+              <span class="size-2 shrink-0 rounded-full {dotClass(it.tone)}" aria-hidden="true"></span>
+              <a class="min-w-0 flex-1 truncate text-m text-ink hover:underline" href={url(it.href)} dir="auto">{it.text}</a>
               <Button variant="ghost" size="sm" onclick={() => finish(it.id)}>{t("todo.done")}</Button>
             </li>
           {/each}

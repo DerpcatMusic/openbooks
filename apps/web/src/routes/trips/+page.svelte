@@ -170,11 +170,11 @@
   {/snippet}
 </PageHeader>
 
-<div class="px-4 pt-5 pb-16 sm:px-8">
+<div class="px-4 pt-4 pb-12 sm:px-8">
   {#if !bizType() || !hasRules()}
     <div class="panel"><EmptyState icon="shield" title={t("trips.noRules")} text={t("taxtags.tx.noRules")} /></div>
   {:else if rows.length}
-    <p class="mb-3 max-w-3xl text-[13px] text-sub">{t("trips.intro")}</p>
+    <p class="mb-3 max-w-wide text-m text-sub">{t("trips.intro")}</p>
     <div class="panel overflow-hidden">
       <Table {columns} {rows} key={(r: Row) => r.trip.id} caption={t("trips.title")} onrowclick={(r: Row) => edit(r.trip)} stack>
         {#snippet cell(r: Row, c)}
@@ -182,7 +182,7 @@
             <span class="block truncate text-ink" dir="auto">{r.trip.name}</span>
             {#if r.fxMissing}<Badge size="sm" tone="warn">{t("trips.fxMissingShort")}</Badge>{/if}
           {:else if c.key === "dates"}<span class="text-sub">{mdy(r.trip.start)} – {mdy(r.trip.end)}</span>
-          {:else if c.key === "country"}<span class="text-ink-2" dir="auto">{countryName(r.trip.country)}</span>
+          {:else if c.key === "country"}<span class="text-ink" dir="auto">{countryName(r.trip.country)}</span>
           {:else if c.key === "days"}<span class="num">{daysOf(r.trip.start, r.trip.end)}</span>
           {:else if c.key === "n"}<span class="num">{r.n}</span>
           {:else if c.key === "gross"}<Money value={r.gross} currency={cur} />
@@ -201,7 +201,7 @@
 
 <Drawer bind:open title={draft?.name || t("trips.new")} width={600}>
   {#if draft}
-    <div class="space-y-6 px-4 py-5 sm:px-5">
+    <div class="space-y-6 px-4 py-4 sm:px-4">
       <section class="space-y-3">
         <Input label={t("common.name")} bind:value={draft.name} placeholder={t("trips.namePh")} autocomplete="off" />
         <Input label={t("trips.purpose")} bind:value={draft.purpose} placeholder={t("trips.purposePh")} autocomplete="off" />
@@ -227,32 +227,32 @@
           <Switch label={t("trips.perDiem")} description={t("trips.perDiemHint")} bind:checked={draft.perDiem} />
           {#if draft.perDiem}<Input label={t("trips.mie")} type="number" numeric step="any" min="0" value={draft.mie ?? ""} onchange={(e) => (draft!.mie = num(e.currentTarget.value))} hint={t("trips.mieHint")} />{/if}
         {/if}
-        {#if problem}<p class="text-[13px] text-warn" role="status">{t(`trips.problem.${problem}`)}</p>{/if}
+        {#if problem}<p class="text-m text-warn" role="status">{t(`trips.problem.${problem}`)}</p>{/if}
       </section>
 
       <section>
-        <h3 class="text-[14px] text-ink">{t("trips.linked")}</h3>
-        <p class="mt-0.5 text-[13px] text-sub">{t("trips.linkedHint")}</p>
+        <h3 class="text-m text-ink">{t("trips.linked")}</h3>
+        <p class="mt-0 text-m text-sub">{t("trips.linkedHint")}</p>
         <div class="mt-3 flex flex-wrap items-center gap-2">
           {#each draft.tags ?? [] as g (g)}
-            <Badge>{bidi(tagName(g))}<button type="button" class="ms-1.5 text-faint hover:text-ink" aria-label={t("trips.removeTag", { tag: tagName(g) })} onclick={() => (draft!.tags = (draft!.tags ?? []).filter((x) => x !== g))}>×</button></Badge>
+            <Badge>{bidi(tagName(g))}<button type="button" class="ms-2 text-sub hover:text-ink" aria-label={t("trips.removeTag", { tag: tagName(g) })} onclick={() => (draft!.tags = (draft!.tags ?? []).filter((x) => x !== g))}>×</button></Badge>
           {/each}
           {#if tagOptions.length > 1}
             <Select variant="pill" icon="tag" label={t("trips.addTag")} value="" options={tagOptions} onchange={(v) => v && (draft!.tags = [...(draft!.tags ?? []), v])} />
           {/if}
         </div>
         {#if linked.length}
-          <ul class="mt-3 divide-y divide-line rounded-lg border border-line">
+          <ul class="mt-3 divide-y divide-line rounded border border-line">
             {#each linked as x (x.id)}
               {@const line = preview?.res?.lines[x.id]}
-              <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5">
-                <button type="button" class="min-w-0 flex-1 basis-44 text-start outline-none focus-visible:ring-2 focus-visible:ring-accent/50" onclick={() => (S.drawer = x.id)}>
-                  <span class="block truncate text-[14px] text-ink" dir="auto">{x.desc}</span>
-                  <span class="block text-[12px] text-sub">{mdy(x.date)}</span>
+              <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                <button type="button" class="min-w-0 flex-1 basis-44 text-start" onclick={() => (S.drawer = x.id)}>
+                  <span class="block truncate text-m text-ink" dir="auto">{x.desc}</span>
+                  <span class="block text-s text-sub">{mdy(x.date)}</span>
                 </button>
                 <span class="text-end">
                   <Money value={-x.amount} currency={cur} class="text-ink" />
-                  {#if line}<span class="block text-[12px] text-sub num">{t("trips.deducts", { amount: fmt(line.deductible, 2) })}</span>{/if}
+                  {#if line}<span class="block text-s text-sub num">{t("trips.deducts", { amount: fmt(line.deductible, 2) })}</span>{/if}
                 </span>
                 <Select variant="pill" label={t("trips.role")} value={draft.roles?.[x.id] ?? ""} options={roleOpts} onchange={(v) => setRole(x.id, v)} />
                 {#if draft.txns?.includes(x.id)}
@@ -261,53 +261,53 @@
               </li>
             {/each}
           </ul>
-        {:else}<p class="mt-3 text-[13px] text-faint">{t("trips.noneLinked")}</p>{/if}
+        {:else}<p class="mt-3 text-m text-sub">{t("trips.noneLinked")}</p>{/if}
 
         <details class="mt-3" bind:open={addOpen}>
-          <summary class="cursor-pointer text-[13px] text-accent-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/50">{t("trips.addCosts")}</summary>
-          <label class="mt-2 flex items-center gap-2 text-[13px] text-ink-2"><input type="checkbox" bind:checked={showAll} />{t("trips.showAll")}</label>
+          <summary class="cursor-pointer text-m text-accent">{t("trips.addCosts")}</summary>
+          <label class="mt-2 flex items-center gap-2 text-m text-ink"><input type="checkbox" bind:checked={showAll} />{t("trips.showAll")}</label>
           {#if candidates.length}
-            <ul class="mt-2 divide-y divide-line rounded-lg border border-line">
+            <ul class="mt-2 divide-y divide-line rounded border border-line">
               {#each candidates as x (x.id)}
                 <li class="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                  <span class="min-w-0 flex-1 basis-44"><span class="block truncate text-[14px] text-ink" dir="auto">{x.desc}</span><span class="block text-[12px] text-sub">{mdy(x.date)}</span></span>
+                  <span class="min-w-0 flex-1 basis-44"><span class="block truncate text-m text-ink" dir="auto">{x.desc}</span><span class="block text-s text-sub">{mdy(x.date)}</span></span>
                   <Money value={-x.amount} currency={cur} />
                   <Button size="sm" onclick={() => link(x.id)}>{t("trips.link")}</Button>
                 </li>
               {/each}
             </ul>
-          {:else}<p class="mt-2 text-[13px] text-faint">{t("trips.noCandidates")}</p>{/if}
+          {:else}<p class="mt-2 text-m text-sub">{t("trips.noCandidates")}</p>{/if}
         </details>
       </section>
 
       {#if preview?.res}
         {@const r = preview.res}
         <section>
-          <h3 class="text-[14px] text-ink">{t("trips.breakdown")}</h3>
-          <div class="mt-1 flex flex-wrap gap-1.5">
+          <h3 class="text-m text-ink">{t("trips.breakdown")}</h3>
+          <div class="mt-1 flex flex-wrap gap-2">
             <Badge tone={r.mixed ? "warn" : "good"}>{r.mixed ? t("trips.mixed", { b: draft.businessDays, d: r.days }) : t("trips.allBusiness", { n: r.days })}</Badge>
             {#if r.uplift}<Badge tone="accent">{t("trips.uplift")}</Badge>{/if}
             {#if r.fxMissing}<Badge tone="warn" icon="alert">{t("trips.fxMissing")}</Badge>{/if}
           </div>
-          <div class="mt-3 overflow-hidden rounded-lg border border-line">
+          <div class="mt-3 overflow-hidden rounded border border-line">
             {#each r.parts as p, i (i)}
-              <div class="border-b border-line px-3 py-2.5 last:border-b-0">
+              <div class="border-b border-line px-3 py-2 last:border-b-0">
                 <div class="flex flex-wrap items-baseline gap-x-3">
-                  <span class="min-w-0 flex-1 basis-32 text-[14px] text-ink">{t(`trips.role.${p.role}`)}</span>
-                  <span class="num text-[13px] text-sub">{t("trips.spent")} {fmt(p.gross, 2)}</span>
-                  {#if p.cap !== null}<span class="num text-[13px] text-sub">{t("trips.limit")} {fmt(p.cap, 2)}</span>{/if}
-                  <span class="num text-[14px] text-ink">{fmt(p.deductible, 2)}</span>
+                  <span class="min-w-0 flex-1 basis-32 text-m text-ink">{t(`trips.role.${p.role}`)}</span>
+                  <span class="num text-m text-sub">{t("trips.spent")} {fmt(p.gross, 2)}</span>
+                  {#if p.cap !== null}<span class="num text-m text-sub">{t("trips.limit")} {fmt(p.cap, 2)}</span>{/if}
+                  <span class="num text-m text-ink">{fmt(p.deductible, 2)}</span>
                 </div>
-                <ul class="mt-1 list-disc space-y-0.5 ps-5 text-[12px] text-sub">{#each p.why as w, j (j)}<li>{why(w)}</li>{/each}</ul>
+                <ul class="mt-1 list-disc space-y-0 ps-4 text-s text-sub">{#each p.why as w, j (j)}<li>{why(w)}</li>{/each}</ul>
               </div>
             {/each}
           </div>
-          <div class="mt-3 flex flex-wrap justify-between gap-x-3 text-[14px]">
-            <span class="text-ink-2">{t("trips.total")}</span>
+          <div class="mt-3 flex flex-wrap justify-between gap-x-3 text-m">
+            <span class="text-ink">{t("trips.total")}</span>
             <span class="num text-ink">{fmt(r.deductible, 2)} <span class="text-sub">/ {fmt(r.gross, 2)}</span></span>
           </div>
-          {#if r.unlinked}<p class="mt-1 text-[12px] text-sub">{t("trips.unlinkedNote", { amount: fmt(r.unlinked, 2) })}</p>{/if}
-          <p class="mt-3 text-[12px] text-faint">{t(il ? "trips.noteIl" : "trips.noteUs")}</p>
+          {#if r.unlinked}<p class="mt-1 text-s text-sub">{t("trips.unlinkedNote", { amount: fmt(r.unlinked, 2) })}</p>{/if}
+          <p class="mt-3 text-s text-sub">{t(il ? "trips.noteIl" : "trips.noteUs")}</p>
         </section>
       {/if}
     </div>

@@ -79,5 +79,4 @@ export default {
   "aging.hide": "Hide documents",
 
   // home metrics
-  "home.m.title": "Key numbers",
 };

@@ -278,6 +278,8 @@ Screenshot mode, client-only: amounts are shown inflated 3–9× per value (`cor
 
 ## UI component standards
 
+Design values come from Adobe Spectrum 2: `apps/web/scripts/spectrum.ts` writes the few that `app.css` names into `spectrum.gen.css`. Tailwind's own colours, type sizes, weights, corners and shadows are off, and `lib/ui/tokens.test.ts` fails on a raw px or hex value. Colour has meaning: green business in, blue personal in, orange business costs, pink personal spending. Prefer a picture or a number to a sentence.
+
 - Text never overflows or gets clipped: pills/badges `whitespace-nowrap` and size to content; labels inside controls (buttons, segmented, selects) never truncate; let the control grow or wrap the row instead.
 - Tables scroll horizontally inside their own container (`overflow-x-auto`), headers on one line; never clip columns.
 - Layouts stack at narrow widths (grid → one column below the breakpoint); side panels move above content.

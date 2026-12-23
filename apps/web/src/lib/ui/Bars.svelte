@@ -6,7 +6,6 @@
   import { axis } from "../privacy.svelte.ts";
   import { t } from "../i18n.svelte.ts";
   import Money from "./Money.svelte";
-  import { ring } from "./styles.ts";
   import type { BarRow, BarSeries } from "./types.ts";
   let {
     rows,
@@ -126,7 +125,7 @@
     {#if !compact}
       {#each ticks as tk (tk)}
         <line x1={padL} x2={w} y1={y(tk)} y2={y(tk)} stroke="var(--color-line)" stroke-dasharray={tk === 0 ? "" : "2 3"} />
-        <text x={padL - 10} y={y(tk) + 4} text-anchor="end" class="num fill-faint text-[11px]">{short(tk)}</text>
+        <text x={padL - 10} y={y(tk) + 4} text-anchor="end" class="num fill-sub text-s">{short(tk)}</text>
       {/each}
     {/if}
     {#each rows as r, i (r.key)}
@@ -136,7 +135,7 @@
         width={band}
         height={H}
         rx="6"
-        fill={hover === i ? "var(--color-hover)" : "transparent"}
+        fill={hover === i ? "var(--color-fill)" : "transparent"}
         onmouseenter={() => (hover = i)}
         onclick={() => onselect?.(r)}
         class={onselect ? "cursor-pointer" : ""}
@@ -171,7 +170,7 @@
           {/each}
         {/if}
       </g>
-      {#if showX(i)}<text x={padL + i * band + band / 2} y={height - 8} text-anchor="middle" class={["pointer-events-none text-[11px]", hover === i ? "fill-ink" : "fill-faint"]}>{r.label}</text>{/if}
+      {#if showX(i)}<text x={padL + i * band + band / 2} y={height - 8} text-anchor="middle" class={["pointer-events-none text-s", hover === i ? "fill-ink" : "fill-sub"]}>{r.label}</text>{/if}
     {/each}
     {#if lineShown && line}
       <path d={rows.map((r, i) => `${i ? "L" : "M"}${padL + i * band + band / 2},${y(lv(r))}`).join(" ")} fill="none" stroke={line.color} stroke-width="2" stroke-linejoin="round" class="pointer-events-none" />
@@ -184,30 +183,30 @@
     {@const placeRight = cx + 14 + cardW <= w}
     {@const cardLeft = placeRight ? cx + 14 : Math.max(padL, cx - 14 - cardW)}
     <div
-      class="pointer-events-none absolute top-2 z-20 rounded-xl border border-line-strong bg-panel/96 p-3 text-[13px] shadow-[var(--shadow)] backdrop-blur"
+      class="pointer-events-none absolute top-2 z-20 rounded-panel border border-line bg-panel/96 p-3 text-m shadow-pop backdrop-blur"
       style:width="{cardW}px"
       style:left="{cardLeft}px">
       <div class="mb-2 text-ink">{hr.sub ?? hr.label}</div>
       {#each on.filter(s => hr.v[s.key]) as s (s.key)}
         {@const val = hr.v[s.key] ?? 0}
-        <div class="flex items-start gap-2 py-0.5 transition-opacity" style:opacity={dim(s.key) < 1 ? 0.45 : 1}>
-          <span class="mt-1.5 size-2 shrink-0 rounded-full" style:background={isDiverging ? (val < 0 ? "var(--color-bad)" : "var(--color-good)") : s.color}></span><span class="min-w-0 flex-1 text-ink-2 [overflow-wrap:anywhere]">{s.label}</span><Money
+        <div class="flex items-start gap-2 py-0 transition-opacity" style:opacity={dim(s.key) < 1 ? 0.45 : 1}>
+          <span class="mt-1 size-2 shrink-0 rounded-full" style:background={isDiverging ? (val < 0 ? "var(--color-bad)" : "var(--color-good)") : s.color}></span><span class="min-w-0 flex-1 text-ink [overflow-wrap:anywhere]">{s.label}</span><Money
             value={val}
             {currency}
             class={isDiverging ? (val < 0 ? "text-bad" : "text-good") : "text-ink"} />
         </div>
       {:else}<div class="text-sub">{t("chart.nothing")}</div>{/each}
-      {#if layout === "stack" && on.filter(s => hr.v[s.key]).length > 1}<div class="mt-1.5 flex border-t border-line pt-1.5">
+      {#if layout === "stack" && on.filter(s => hr.v[s.key]).length > 1}<div class="mt-1 flex border-t border-line pt-2">
           <span class="flex-1 text-sub">{t("common.total")}</span><Money value={tot(hr)} {currency} class="text-ink" />
         </div>{/if}
-      {#if lineShown && line}<div class="mt-1.5 flex border-t border-line pt-1.5">
+      {#if lineShown && line}<div class="mt-1 flex border-t border-line pt-2">
           <span class="flex-1 text-sub">{line.label}</span><Money value={lv(hr)} {currency} class={lv(hr) < 0 ? "text-bad" : "text-ink"} />
         </div>{/if}
     </div>
   {/if}
 
   {#if legend && (series.length > 1 || lineActive)}
-    <div class={["mt-3 flex flex-wrap gap-1.5", !compact && "ltr:ps-12"]}>
+    <div class={["mt-3 flex flex-wrap gap-2", !compact && "ltr:ps-12"]}>
       {#each series as s (s.key)}
         <button
           type="button"
@@ -218,11 +217,10 @@
           onfocus={() => (focus = s.key)}
           onblur={() => (focus = null)}
           class={[
-            "flex min-h-7 max-w-full shrink-0 items-center gap-1.5 rounded-[14px] border px-2.5 py-1 text-start text-[12px] leading-tight transition [overflow-wrap:anywhere]",
-            ring,
-            hidden.has(s.key) ? "border-line text-faint" : focus === s.key ? "border-ink/40 bg-panel text-ink" : "border-line-strong bg-panel text-ink-2 hover:text-ink",
+            "flex min-h-8 max-w-full shrink-0 items-center gap-2 rounded-panel border px-2 py-1 text-start text-s transition [overflow-wrap:anywhere]",
+            hidden.has(s.key) ? "border-line text-sub" : focus === s.key ? "border-ink/40 bg-panel text-ink" : "border-line bg-panel text-ink hover:text-ink",
           ]}>
-          <span class="size-2 shrink-0 rounded-full transition" style:background={hidden.has(s.key) ? "var(--color-line-strong)" : s.color}></span>{s.label}
+          <span class="size-2 shrink-0 rounded-full transition" style:background={hidden.has(s.key) ? "var(--color-line)" : s.color}></span>{s.label}
         </button>
       {/each}
       {#if lineActive && line}
@@ -231,11 +229,10 @@
           onclick={() => (lineHidden = !lineHidden)}
           aria-pressed={!lineHidden}
           class={[
-            "flex min-h-7 max-w-full shrink-0 items-center gap-1.5 rounded-[14px] border px-2.5 py-1 text-start text-[12px] leading-tight transition [overflow-wrap:anywhere]",
-            ring,
-            lineHidden ? "border-line text-faint" : "border-line-strong bg-panel text-ink-2 hover:text-ink",
+            "flex min-h-8 max-w-full shrink-0 items-center gap-2 rounded-panel border px-2 py-1 text-start text-s transition [overflow-wrap:anywhere]",
+            lineHidden ? "border-line text-sub" : "border-line bg-panel text-ink hover:text-ink",
           ]}>
-          <span class="inline-block h-[2px] w-3 shrink-0 rounded-full transition" style:background={lineHidden ? "var(--color-line-strong)" : line.color}></span>{line.label}
+          <span class="inline-block h-0.5 w-3 shrink-0 rounded-full transition" style:background={lineHidden ? "var(--color-line)" : line.color}></span>{line.label}
         </button>
       {/if}
     </div>

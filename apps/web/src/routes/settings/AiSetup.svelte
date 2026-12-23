@@ -100,7 +100,7 @@
 </script>
 
 {#if cfg}
-  {#if off}<p class="mb-3 rounded-lg bg-fill px-3 py-2 text-[13px] text-sub" role="status">{t("aiSetup.later")}</p>{/if}
+  {#if off}<p class="mb-3 rounded bg-fill px-3 py-2 text-m text-sub" role="status">{t("aiSetup.later")}</p>{/if}
   <fieldset disabled={off} class="contents">
     <div class="grid gap-3 sm:grid-cols-2">
       <Select label={t("aiSetup.provider")} value={provider} onchange={pick} disabled={off} options={Object.entries(cfg.providers).map(([k, p]) => ({ value: k, label: p.label }))} />
@@ -126,8 +126,8 @@
       <Button onclick={() => save()} disabled={busy || off}>{t("common.save")}</Button>
       {#if provider === "ollama"}<Button variant="ghost" onclick={findModels} disabled={off}>{t("aiSetup.refresh")}</Button>{/if}
       {#if saved && Pv.key !== false}<Button variant="ghost" onclick={() => save({ clearKey: true })} disabled={busy || off}>{t("aiSetup.removeKey")}</Button>{/if}
-      {#if status}<span class={["text-[13px]", bad ? "text-bad" : "text-good"]} role="status">{status}</span>{/if}
+      {#if status}<span class={["text-m", bad ? "text-bad" : "text-good"]} role="status">{status}</span>{/if}
     </div>
   </fieldset>
-  <p class="mt-3 text-[12px] text-faint">{t("aiSetup.privacy")}</p>
+  <p class="mt-3 text-s text-sub">{t("aiSetup.privacy")}</p>
 {/if}

@@ -156,6 +156,7 @@ test("assets CRUD, net worth inclusion with BoI FX, missing rate never 1:1, and 
     currency: "ILS",
     liability: false,
     values: [0, 100000, 100000, 105000, 105000],
+    last: 105000,
   });
   expect(brk).toEqual({
     entity: "il",
@@ -164,6 +165,7 @@ test("assets CRUD, net worth inclusion with BoI FX, missing rate never 1:1, and 
     liability: false,
     // 2026-02-28 & 2026-03-01 missing USD rate -> 0 (NEVER 10000 1:1!); 2026-03-02..04 -> 10000 * 3.7 = 37000
     values: [0, 0, 37000, 37000, 37000],
+    last: 10000,
   });
   expect(nw.missing).toEqual([
     { currency: "USD", date: "2026-02-28" },

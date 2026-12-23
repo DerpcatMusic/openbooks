@@ -17,11 +17,11 @@
   const describedby = $derived([hint && `${id}-h`, error && `${id}-e`].filter(Boolean).join(" ") || undefined);
 </script>
 
-<div data-ui="field" class={["flex min-w-0 flex-col gap-1.5", cls]}>
-  <label for="{id}-c" class={hideLabel ? "sr-only" : "text-[13px] text-ink-2"}>
+<div data-ui="field" class={["flex min-w-0 flex-col gap-2", cls]}>
+  <label for="{id}-c" class={hideLabel ? "sr-only" : "text-m text-ink"}>
     {label}{#if required}<span class="text-bad" aria-hidden="true"> *</span>{/if}
   </label>
   {@render children({ id: `${id}-c`, describedby, invalid: error ? true : undefined })}
-  {#if hint}<p id="{id}-h" class="text-[12px] text-sub">{hint}</p>{/if}
-  {#if error}<p id="{id}-e" class="flex items-start gap-1 text-[12px] text-bad" role="alert">{error}</p>{/if}
+  {#if hint}<p id="{id}-h" class="text-s text-sub">{hint}</p>{/if}
+  {#if error}<p id="{id}-e" class="flex items-start gap-1 text-s text-bad" role="alert">{error}</p>{/if}
 </div>

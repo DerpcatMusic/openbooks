@@ -170,15 +170,11 @@ export default {
   "taxUS.israelText":
     "כתושב ישראל, רווח ה־LLC ל־{y} שייך ככל הנראה לדוח השנתי שלך בישראל ל־{y} (והאופן שבו ישראל מתייחסת ל־LLC — שקוף או חברה — משנה את המס). כדאי להתייעץ עם יועץ מס ישראלי לפני הגשת {y}.",
   "taxUS.autoTitle": "טפסי IRS ממולאים אוטומטית ל־{y}",
-  "taxUS.autoText": "טופס 5472 הרשמי + 1120 פרו פורמה מאתר irs.gov, ממולאים מהספרים האלה ומהפרטים שבצד.",
   "taxUS.filling": "ממלא…",
-  "taxUS.packet": "חבילת הגשה",
   "taxUS.review": "בדיקה",
   "taxUS.partVTitle": "Part V · עסקאות עם הבעלים ב־{y}",
   "taxUS.noOwner": "אין עסקאות עם הבעלים. יש לסווג אותן כ״{cat}״.",
   "taxUS.companyOwner": "החברה והבעלים",
-  "taxUS.savedWith": "נשמר עם הספרים האלה; משמש ב־Parts I–II של טופס 5472.",
-  "taxUS.disclaimer": "רשימת בדיקה, לא ייעוץ מס. כדאי שרו״ח שמגיש טפסי 5472 יעבור על השנה הראשונה.",
 
   // Planner.svelte
 
@@ -350,7 +346,6 @@ export default {
   "cmd.bank": "חשבון בנק",
   "cmd.hint.move": "↑↓ מעבר",
   "cmd.hint.open": "↵ פתיחה",
-  "cmd.hint.ask": "tab שאלה ל־AI",
   "cmd.hint.close": "esc סגירה",
   "cmd.hint.send": "↵ שליחה",
   "cmd.hint.search": "tab חיפוש",

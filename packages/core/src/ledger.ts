@@ -44,6 +44,9 @@ export function isCardBill(t: Pick<StoredTxn, "account" | "amount" | "desc" | "m
   return ISSUERS.some((i) => i.bank.test(text) && cardAccounts.some((a) => i.card.test(a)));
 }
 
+/** An account for a card bill as one amount ("personal:credit-card"), used while the card's own charges are not in the books. */
+const isLumpCard = (account: string) => /:credit-card(-bills?|s)?$/.test(account);
+
 /** Wise's own fee row for a transfer. Its memo carries the transfer's recipient, so a rule about that person would file it as a transfer. */
 export const isTransferFee = (t: Pick<StoredTxn, "source" | "amount" | "desc">) =>
   t.source === "scraper:wise" && t.amount < 0 && /^wise (transfer fee|charges for)\b/i.test(t.desc ?? "");
@@ -88,6 +91,14 @@ export function ledger(
   };
   const out: Txn[] = [];
   const cards = [...new Set(stored.filter((t) => isCard(t.account)).map((t) => t.account))];
+  const cardSince = new Map<string, string>();
+  for (const t of stored) if (isCard(t.account) && t.date < (cardSince.get(t.account) ?? "9")) cardSince.set(t.account, t.date);
+  /** A bill from before the card's own rows begin is the only record of that spending, so it stays spending. */
+  const paysCard = (t: StoredTxn) =>
+    isCardBill(
+      t,
+      cards.filter((a) => cardSince.get(a)! <= t.date),
+    );
   for (const t of stored) {
     if (t.date < from) continue;
     const hit = applyRules(isTransferFee(t) && t.date > (extra.close || "") ? feeRs : rs, t, extra.coa),
@@ -112,8 +123,9 @@ export function ledger(
     }
     const manual = overrides[t.id];
     if (manual !== undefined) out.push({ ...row, category: manual, why: "manual" });
-    else if (hit.account) out.push({ ...row, category: hit.account, why: hit.why });
-    else if (isAutoCardPayoff(t, cards) || isCardBill(t, cards)) out.push({ ...row, category: "transfer:internal", why: "auto-transfer" });
+    // a rule that files the whole bill as "credit card" was right until the card itself joined the books: then it would count twice
+    else if (hit.account && !(isLumpCard(hit.account) && paysCard(t))) out.push({ ...row, category: hit.account, why: hit.why });
+    else if (isAutoCardPayoff(t, cards) || paysCard(t)) out.push({ ...row, category: "transfer:internal", why: "auto-transfer" });
     else out.push({ ...row, category: "ask", why: "" });
   }
   autoPairs(out, extra);

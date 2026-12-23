@@ -4,7 +4,7 @@ import { brokenSplits, reconcileSettlements, type SettlementPayerConfig, type Se
 describe("settlement-to-payout gross-to-net reconciliation", () => {
   const cfg: SettlementPayerConfig = {
     payer: "ASCAP",
-    seller: "Dolmen Gate LLC",
+    seller: "Example Studio LLC",
     effectiveDate: "2026-03-01",
     accounts: {
       gross: "revenue:music-royalties",

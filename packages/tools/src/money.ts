@@ -153,7 +153,14 @@ export interface NetWorthExcluded {
 export interface NetWorth {
   currency: string;
   dates: string[];
-  series: { entity: string; account: string; currency: string; liability: boolean; values: number[] }[];
+  series: {
+    entity: string;
+    account: string;
+    currency: string;
+    liability: boolean;
+    values: number[];
+    /** the last day's balance in the account's own currency */ last: number;
+  }[];
   missing: MissingFx[];
   /** Unanchored credits-only accounts (e.g. One Zero PDF / bit CSV with only deposits and no outflows or balance) excluded so balances aren't overstated. */
   excluded?: NetWorthExcluded[];
@@ -163,7 +170,14 @@ export interface NetWorth {
 export const netWorth = (currency: string, from: string, to: string) =>
   Effect.map(netWorthDetail(currency, from, to), (n): NetWorth => ({
     ...n,
-    series: n.series.map(({ entity, account, currency: c, liability, values }) => ({ entity, account, currency: c, liability, values })),
+    series: n.series.map(({ entity, account, currency: c, liability, values, native }) => ({
+      entity,
+      account,
+      currency: c,
+      liability,
+      values,
+      last: native.at(-1) ?? 0,
+    })),
   }));
 
 /** netWorth plus each account's own-currency balances (`native`). */
@@ -598,9 +612,12 @@ const transferBooks = Effect.gen(function* () {
 });
 
 /** Suggested pairs with a side in entity `e` (all when omitted). Pairs the banks' own figures settle need no answer and are left out. */
+const isTransfer = (c: string) => group(c) === "transfer";
+/** Nothing to ask: one side already is a transfer and the other is filed too, so both have been decided (often each with another row). */
+const settled = ({ out, in: inn }: TransferMatch) => (isTransfer(out.category) || isTransfer(inn.category)) && out.category !== "ask" && inn.category !== "ask";
 export const transferSuggestions = (e?: string, o: Pick<TransferOptions, "window" | "tolerance"> = {}) =>
   Effect.map(transferBooks, ({ rows, decided, opt }) =>
-    suggestTransfers(rows, decided, { ...opt, ...o }).filter((m: TransferMatch) => !m.sure && (!e || m.out.entity === e || m.in.entity === e)),
+    suggestTransfers(rows, decided, { ...opt, ...o }).filter((m: TransferMatch) => !m.sure && !settled(m) && (!e || m.out.entity === e || m.in.entity === e)),
   );
 
 /** Manual search: the possible other sides of one row (`entity/id`). */

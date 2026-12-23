@@ -51,14 +51,14 @@
       save();
     }}>
     <Search bind:value={q} label={t("taxtags.search")} />
-    <div bind:this={listEl} class="max-h-56 overflow-y-auto rounded-lg border border-line" role="radiogroup" aria-label={t("taxtags.rules")}>
+    <div bind:this={listEl} class="max-h-56 overflow-y-auto rounded border border-line" role="radiogroup" aria-label={t("taxtags.rules")}>
       <button
         type="button"
         role="radio"
         aria-checked={rule === ""}
         onclick={() => (rule = "")}
-        class="flex w-full items-center gap-2 border-b border-line px-3 py-2 text-start text-[14px] outline-none hover:bg-hover focus-visible:bg-hover {rule === '' ? 'bg-accent/10' : ''}">
-        <span class="min-w-0 flex-1 text-ink-2">{t("taxtags.noRule")}</span>
+        class="flex w-full items-center gap-2 border-b border-line px-3 py-2 text-start text-m hover:bg-fill focus-visible:bg-fill {rule === '' ? 'bg-accent/15' : ''}">
+        <span class="min-w-0 flex-1 text-ink">{t("taxtags.noRule")}</span>
       </button>
       {#each list as r (r.id)}
         <button
@@ -66,18 +66,18 @@
           role="radio"
           aria-checked={rule === r.id}
           onclick={() => (rule = r.id)}
-          class="flex w-full items-center gap-2 border-b border-line px-3 py-2 text-start text-[14px] outline-none last:border-0 hover:bg-hover focus-visible:bg-hover {rule === r.id ? 'bg-accent/10' : ''}">
+          class="flex w-full items-center gap-2 border-b border-line px-3 py-2 text-start text-m last:border-0 hover:bg-fill focus-visible:bg-fill {rule === r.id ? 'bg-accent/15' : ''}">
           <span class="min-w-0 flex-1 text-ink [overflow-wrap:anywhere]" dir="auto">{r.label[lang()]}</span>
           {#if shaky(r)}<Badge size="sm" tone="warn">{t("taxtags.verify")}</Badge>{/if}
           <Badge size="sm" tone={r.incomeTaxPct === null ? "warn" : r.incomeTaxPct >= 100 ? "good" : r.incomeTaxPct > 0 ? "accent" : "bad"}>{pctText(r) ?? t("taxtags.byUseShort")}</Badge>
         </button>
       {:else}
-        <p class="px-3 py-4 text-[13px] text-sub">{t("taxtags.noMatch", { q: bidi(q) })}</p>
+        <p class="px-3 py-4 text-m text-sub">{t("taxtags.noMatch", { q: bidi(q) })}</p>
       {/each}
     </div>
     {#if chosen}
-      <div class="rounded-lg bg-fill/60 p-3">
-        <div class="mb-2 text-[14px] text-ink" dir="auto">{ruleName(chosen)}</div>
+      <div class="rounded bg-fill p-3">
+        <div class="mb-2 text-m text-ink" dir="auto">{ruleName(chosen)}</div>
         <RuleDetail rule={chosen} />
       </div>
     {/if}

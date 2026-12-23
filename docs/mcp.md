@@ -1,11 +1,12 @@
 # MCP
 
 OpenBooks ships an MCP server, `openbooks mcp`, so Claude (or any MCP client) can read and work on your books.
-It needs only Python 3 (stdlib) and reads the same `books.db` as the app. Two transports:
+It reads the same `books.db` as the app. Two transports, and a command line over the same tools:
 
 - **stdio**: `openbooks mcp` (or `bun apps/server/src/main.ts mcp` from source), launched by the client.
 - **Streamable HTTP**: `http://127.0.0.1:8765/mcp`, served by the app while it runs. Local only: it listens on
   127.0.0.1 and answers 403 to any request whose `Origin` or `Host` isn't localhost (DNS-rebinding protection).
+- **Command line**: `openbooks help` lists the commands and tools.
 
 It speaks the current stateless protocol (2026-07-28) and the older `initialize` handshake (2024-11-05 to 2025-11-25).
 Books live in `OPENBOOKS_HOME` (default: `entities/` in the current folder); `OPENBOOKS_PORT` changes the app's port.
@@ -15,7 +16,7 @@ Books live in `OPENBOOKS_HOME` (default: `entities/` in the current folder); `OP
 The same tool table serves two kinds of AI:
 
 - **In Claude, ChatGPT or any MCP client** (this page): the client runs the model, OpenBooks runs the tools.
-- **In the app** (⌘K, then Tab): `ai.py` runs an agent loop with your own API key (Anthropic, OpenAI, OpenRouter, any
+- **In the app** (⌘K, then Tab): the server runs an agent loop with your own API key (Anthropic, OpenAI, OpenRouter, any
   OpenAI-compatible server) or a local Ollama model, set up in Settings → AI. It calls these tools in-process through
   `runTool(name, args)` in `packages/tools`. Read tools run on their own; every tool marked **writes** below waits for the user's
   Approve / Deny in the app (not only the big ones). The model can't pick another business: `entity` is always the one open in the app.
@@ -76,6 +77,12 @@ Every tool has annotations (read-only, destructive, idempotent, open-world) and 
 | `vat_report` | Israeli VAT periodic report for one period (osek murshe, Ltd), as the form's fields in whole shekels: taxable sales, VAT on sales, zero-rated and exempt sales, VAT on other and equipment inputs, amount to pay or receive, due dates, and the problems found. The PCN874 file is downloaded in the app |
 | `export_uniform_file` | Writes the Israeli uniform-structure files (OPENFRMT 1.31: INI.TXT, BKMVDATA.TXT, README.TXT in a zip) for a date range into the books' `exports` folder and returns the path, record counts and problems. OpenBooks is not a registered program of the Tax Authority |
 | `tax_summary` | Israeli osek zair estimate, or US LLC Form 5472 / 1120 checklist |
+| `money_picture` | Money in and out across all businesses in one currency, by month, category and service |
+| `batch_classify` / `auto_categorize` | **Write.** File many transactions at once / file what past choices make certain and return the rest as questions. Both return `undo` steps |
+| `undo_change` | **Writes.** Takes a change back; the returned steps redo it |
+| `list_transfers` / `decide_transfer` | Moves between your own accounts that need a yes or no; `decide_transfer` **writes** |
+| `close_month` | Is a month finished? **Writes** (locks it) only with `lock: true` |
+| `us_tax_form` | A foreign-owned LLC's 5472 + 1120: answers, what is missing, money with the owner. **Writes** the answers you pass; the app fills the same PDF from them. Never sends |
 | `us_tax_estimate` | US federal tax for a year by business type, from the books and the inputs saved in the app: Schedule C (deduction rules applied once), self-employment tax, QBI deduction, income tax estimate and the 1040-ES payments with safe harbor and the next year's plan (sole proprietor / US-owned LLC); 21% tax and the 1120-W installments (C-corp); ordinary income and each owner's K-1 figures (partnership, S corp). Whole dollars. Says which owner inputs are missing. A foreign-owned disregarded LLC gets none (use `tax_summary`) |
 | `prepare_1099s` | Who needs a Form 1099-NEC for a year: payments for services at or over the threshold ($600 up to 2025, $2,000 from 2026), by bank, check or cash; card and PayPal/Venmo/Stripe payments are the payment company's 1099-K and are left out; corporations are exempt except legal services. Per payee: total, status, what is missing (tax ID, address, W-9). Tax IDs are masked; the CSV and the filled Copy B PDFs are downloaded in the app. Does not e-file |
 | `bank_status` / `bank_sync` | Bank connection status; `bank_sync` **writes** new statements from connected banks (the only tool that reaches the internet) |

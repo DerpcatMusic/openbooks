@@ -17,7 +17,6 @@ export default {
   "invoices.zeroVat": "מע״מ בשיעור אפס",
   "invoices.zeroVatHint": "לשירותים שמיוצאים ללקוח בחו״ל.",
   "invoices.lines": "שורות",
-  "invoices.line": "שורה {n}",
   "invoices.dueTerms": "תנאי תשלום",
   "invoices.list": "מסמכים",
   "invoices.loose.more": { one: "ועוד אחד", two: "ועוד שניים", other: "ועוד {n}" },

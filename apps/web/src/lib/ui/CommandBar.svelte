@@ -26,7 +26,6 @@
   import IconButton from "./IconButton.svelte";
   import Button from "./Button.svelte";
   import type { IconName } from "./icons.ts";
-  import { surface } from "./styles.ts";
   import { navKey } from "../ustax/books.ts";
   import { vatBooks } from "../filings.svelte.ts";
 
@@ -57,6 +56,12 @@
       });
       dlg.showModal();
       input?.focus();
+      if (S.ask) {
+        q = S.ask;
+        S.ask = "";
+        // sent at once when the AI is set up, else left in the box with the setup hint
+        untrack(() => toAI(true));
+      }
     } else if (!S.cmd && dlg.open) dlg.close();
   });
 
@@ -69,6 +74,7 @@
     const p: [string, string, IconName][] = [
       ["/home", "nav.home", "home"],
       ["/transactions", "nav.transactions", "list"],
+      ["/money", "nav.money", "wallet"],
       ["/invoices", us ? "nav.invoices" : "nav.bills", "file"],
       ["/bills", "nav.payableBills", "calendar"],
       ["/vendors", "nav.vendors", "users"],
@@ -84,6 +90,7 @@
       ["/connections", "nav.connections", "wallet"],
       ...(tax
         ? ([
+            ["/taxes", "nav.taxes", "shield"],
             ["/filings", "nav.filings", "calendar"],
             us ? ["/tax/us", navKey(), "form"] : ["/tax/il", "nav.form1301", "form"],
             ...(us ? [] : ([...(vatBooks() ? [["/filings/vat", "filings.open.vat", "file"]] : []), ["/filings/advances", "adv.title", "wallet"], ["/filings/uniform", "uniform.title", "download"]] as [string, string, IconName][])),
@@ -425,15 +432,15 @@
   onclose={() => (S.cmd = false)}
   onclick={(e) => e.target === dlg && close()}
   class={[
-    `m-0 flex-col overflow-hidden p-0 outline-none open:flex backdrop:bg-black/25 ${surface}`,
+    "pop m-0 flex-col overflow-hidden p-0 open:flex backdrop:bg-ink/40",
     "fixed inset-0 h-dvh max-h-none w-full max-w-none",
-    "sm:inset-x-0 sm:top-[10vh] sm:bottom-auto sm:mx-auto sm:h-auto sm:max-h-[76vh] sm:w-[680px] sm:max-w-[calc(100vw-32px)] sm:rounded-2xl sm:border",
+    "sm:inset-x-0 sm:top-[10vh] sm:bottom-auto sm:mx-auto sm:h-auto sm:max-h-[76vh] sm:max-w-wide sm:rounded-panel sm:border",
     "transition-[opacity,translate] duration-150 starting:open:translate-y-1 starting:open:opacity-0 motion-reduce:transition-none",
   ]}
 >
   {#if S.cmd}
     <div class="flex h-14 shrink-0 items-center gap-3 border-b border-line ps-4 pe-3">
-      <Icon name={mode === "ai" ? "sparkle" : "search"} size={18} class={mode === "ai" ? "text-accent-ink" : "text-sub"} />
+      <Icon name={mode === "ai" ? "sparkle" : "search"} class={mode === "ai" ? "text-accent" : "text-sub"} />
       <input
         bind:this={input}
         bind:value={q}
@@ -448,38 +455,38 @@
         aria-activedescendant={mode === "search" && flat.length ? optId(active) : undefined}
         aria-autocomplete={mode === "search" ? "list" : undefined}
         aria-label={mode === "ai" ? t("cmd.askPh") : t("cmd.search")}
-        class="h-full min-w-0 flex-1 bg-transparent text-[16px] text-ink outline-none placeholder:truncate placeholder:text-faint"
+        class="h-full min-w-0 flex-1 bg-transparent text-m text-ink placeholder:truncate placeholder:text-sub"
       />
       {#if mode === "ai" && AI.busy}
         <Button size="sm" onclick={stopAI}>{t("cmd.stop")}</Button>
       {:else if mode === "ai" && AI.chat.length}
         <Button size="sm" variant="ghost" onclick={newChat}>{t("cmd.newChat")}</Button>
       {/if}
-      <kbd class="shrink-0 rounded-md border border-line px-1.5 text-[11px] leading-5 text-faint max-sm:hidden">esc</kbd>
+      <kbd class="shrink-0 rounded border border-line px-2 text-s text-sub max-sm:hidden">esc</kbd>
       <IconButton icon="x" label={t("common.close")} onclick={close} class="sm:hidden" />
     </div>
 
-    <div role="tablist" aria-label={t("cmd.title")} class="flex shrink-0 gap-1 border-b border-line px-3 py-1.5">
+    <div role="tablist" aria-label={t("cmd.title")} class="flex shrink-0 gap-1 border-b border-line px-3 py-1">
       {#each [["search", t("cmd.tab.search"), "search"], ["ai", t("cmd.askChip"), "sparkle"]] as const as [m, label, icon] (m)}
         <button
           role="tab"
           aria-selected={mode === m}
           tabindex="-1"
           onclick={() => (m === "ai" ? toAI() : ((mode = "search"), input?.focus()))}
-          class="flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] whitespace-nowrap outline-none focus-visible:ring-2 focus-visible:ring-accent/50 {mode === m
+          class="flex h-8 items-center gap-2 rounded-full px-3 text-m whitespace-nowrap {mode === m
             ? 'bg-fill text-ink'
-            : 'text-sub hover:bg-hover hover:text-ink'}"
+            : 'text-sub hover:bg-fill hover:text-ink'}"
         >
-          <Icon name={icon} size={14} class={m === "ai" ? "text-accent-ink" : ""} />{label}
+          <Icon name={icon} class={m === "ai" ? "text-accent" : ""} />{label}
         </button>
       {/each}
     </div>
 
     {#if mode === "search"}
-      <div bind:this={list} id="{uid}-list" role="listbox" aria-label={t("cmd.title")} class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5">
+      <div bind:this={list} id="{uid}-list" role="listbox" aria-label={t("cmd.title")} class="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
         {#each groups as g, gi (g.key)}
           <div role="group" aria-labelledby="{uid}-g{gi}">
-            <div id="{uid}-g{gi}" class="px-2.5 pt-2.5 pb-1 text-[12px] text-sub">{g.label}</div>
+            <div id="{uid}-g{gi}" class="px-2 pt-2 pb-1 text-s text-sub">{g.label}</div>
             {#each g.items as it, i (it.id)}
               {@const n = starts[gi]! + i}
               <!-- svelte-ignore a11y_click_events_have_key_events (keys go through the combobox input) -->
@@ -491,73 +498,73 @@
                 tabindex="-1"
                 onclick={() => run(it)}
                 onpointermove={() => (active = n)}
-                class="flex min-h-10 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-1 text-[14px] {n === active ? 'bg-fill text-ink' : 'text-ink-2'}"
+                class="flex min-h-10 cursor-pointer items-center gap-3 rounded px-2 py-1 text-m {n === active ? 'bg-fill text-ink' : 'text-ink'}"
               >
-                <Icon name={it.icon as IconName} size={16} class={it.id === "ai" ? "text-accent-ink" : "text-sub"} />
+                <Icon name={it.icon as IconName} class={it.id === "ai" ? "text-accent" : "text-sub"} />
                 <span class="flex min-w-0 flex-1 items-center gap-x-3 {(it.sub?.length ?? 0) > 2 ? 'max-sm:flex-col max-sm:items-stretch' : ''}">
                   <span class="min-w-0 flex-1 truncate" dir={it.user ? "auto" : undefined}>{it.label[I.lang]}</span>
-                  {#if it.sub}<span class="min-w-0 truncate text-[13px] text-sub sm:max-w-[45%] sm:shrink-0">{it.sub}</span>{/if}
+                  {#if it.sub}<span class="min-w-0 truncate text-m text-sub sm:max-w-[45%] sm:shrink-0">{it.sub}</span>{/if}
                 </span>
                 {#if it.amount !== undefined}<span class="shrink-0 text-end num whitespace-nowrap {it.amount > 0 ? 'text-good' : 'text-ink'}">{fmt(it.amount, 2)}</span>{/if}
               </div>
             {/each}
           </div>
         {/each}
-        {#if only}<div class="px-3 py-6 text-center text-[14px] text-sub" role="status">{t("cmd.noMatch")}</div>{/if}
+        {#if only}<div class="px-3 py-6 text-center text-m text-sub" role="status">{t("cmd.noMatch")}</div>{/if}
       </div>
     {:else}
-      <div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4" aria-live="polite">
+      <div bind:this={scroller} class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4" aria-live="polite">
         {#if !backend}
-          <p class="text-[14px] text-sub">{t("cmd.aiSoon")}</p>
+          <p class="text-m text-sub">{t("cmd.aiSoon")}</p>
         {:else if !ready}
-          <p class="mb-4 text-[14px] text-ink-2">{t("cmd.setup")}</p>
+          <p class="mb-4 text-m text-ink">{t("cmd.setup")}</p>
           <Button variant="primary" icon="settings" href="/settings" onclick={close}>{t("cmd.openSettings")}</Button>
         {:else if !AI.chat.length}
-          <p class="text-[14px] text-sub">{t("cmd.empty")}</p>
-          <div class="mt-3 flex flex-wrap gap-1.5">
+          <p class="text-m text-sub">{t("cmd.empty")}</p>
+          <div class="mt-3 flex flex-wrap gap-2">
             {#each [t("cmd.ex1"), t("cmd.ex2"), t("cmd.ex3")] as ex (ex)}<Button size="sm" onclick={() => ask(ex)}>{ex}</Button>{/each}
           </div>
         {:else}
           <div class="space-y-4">
             {#each AI.chat as m, mi (mi)}
               {#if m.role === "user"}
-                <div class="flex justify-end"><div class="max-w-[85%] rounded-2xl bg-fill px-3.5 py-2 text-[14px] text-ink [overflow-wrap:anywhere]" dir="auto">{m.text}</div></div>
+                <div class="flex justify-end"><div class="max-w-[85%] rounded-panel bg-fill px-4 py-2 text-m text-ink [overflow-wrap:anywhere]" dir="auto">{m.text}</div></div>
               {:else}
                 <div>
                   {#if m.steps.length}
-                    <div class="mb-2 flex flex-wrap gap-1.5">
+                    <div class="mb-2 flex flex-wrap gap-2">
                       {#each m.steps as s (s.id)}
                         <span
-                          class="inline-flex h-6 max-w-full items-center gap-1.5 rounded-full border border-line px-2 text-[12px] whitespace-nowrap {s.state === 'err' ? 'text-bad' : 'text-sub'}"
+                          class="inline-flex h-6 max-w-full items-center gap-2 rounded-full border border-line px-2 text-s whitespace-nowrap {s.state === 'err' ? 'text-bad' : 'text-sub'}"
                           title={s.error ?? ""}
                         >
-                          {#if s.state === "run"}<span class="size-1.5 shrink-0 animate-pulse rounded-full bg-accent"></span>{:else}<Icon
+                          {#if s.state === "run"}<span class="size-2 shrink-0 animate-pulse rounded-full bg-accent"></span>{:else}<Icon
                               name={s.state === "ok" ? "tick" : "x"}
-                              size={12}
+                             
                             />{/if}
                           <span class="truncate">{chipLabel(s)}</span>
-                          {#if s.txns?.length}<span class="text-faint num">{s.txns.length}</span>{/if}
+                          {#if s.txns?.length}<span class="text-sub num">{s.txns.length}</span>{/if}
                         </span>
                       {/each}
                     </div>
                   {/if}
                   {#if m.text}
                     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-                    <div class="md text-[14px] leading-relaxed text-ink-2 [overflow-wrap:anywhere]" dir="auto" onclick={answerClick}>{@html md(m.text, isTxn)}</div>
+                    <div class="md text-m text-ink [overflow-wrap:anywhere]" dir="auto" onclick={answerClick}>{@html md(m.text, isTxn)}</div>
                   {:else if m === last && AI.busy && !m.confirm}
-                    <div class="text-[14px] text-sub">{t("cmd.thinking")}</div>
+                    <div class="text-m text-sub">{t("cmd.thinking")}</div>
                   {/if}
                   {#if m.confirm}
-                    <div class="mt-3 rounded-xl border border-warn/40 bg-warn/8 p-3.5" role="alertdialog" aria-label={t("cmd.wants")}>
-                      <div class="flex items-center gap-2 text-[13px] text-warn"><Icon name="alert" size={14} />{t("cmd.wants")}</div>
-                      <div class="mt-1 text-[14px] text-ink" dir="auto">{m.confirm.summary}</div>
+                    <div class="mt-3 rounded-panel border border-warn/40 bg-warn/15 p-4" role="alertdialog" aria-label={t("cmd.wants")}>
+                      <div class="flex items-center gap-2 text-m text-warn"><Icon name="alert" />{t("cmd.wants")}</div>
+                      <div class="mt-1 text-m text-ink" dir="auto">{m.confirm.summary}</div>
                       <div class="mt-3 flex flex-wrap gap-2">
                         <Button variant="primary" onclick={() => decide(m, true)}>{t("cmd.approve")}</Button>
                         <Button onclick={() => decide(m, false)}>{t("cmd.deny")}</Button>
                       </div>
                     </div>
                   {/if}
-                  {#if m.error}<div class="mt-2 text-[13px] text-bad" role="alert" dir="auto">{m.error}</div>{/if}
+                  {#if m.error}<div class="mt-2 text-m text-bad" role="alert" dir="auto">{m.error}</div>{/if}
                 </div>
               {/if}
             {/each}
@@ -566,7 +573,7 @@
       </div>
     {/if}
 
-    <div class="flex min-h-9 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2 text-[12px] text-faint max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))] {mode === 'search' ? 'max-sm:hidden' : ''}">
+    <div class="flex min-h-8 shrink-0 flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2 text-s text-sub max-sm:pb-[max(0.5rem,env(safe-area-inset-bottom))] {mode === 'search' ? 'max-sm:hidden' : ''}">
       {#each hints as h (h)}<span class="whitespace-nowrap max-sm:hidden">{h}</span>{/each}
       {#if mode === "ai"}<span class="ms-auto">{t("cmd.disclaimer")}</span>{/if}
     </div>
@@ -576,19 +583,19 @@
 <style>
   .md :global(p) { margin: 0 0 0.6em; }
   .md :global(p:last-child) { margin-bottom: 0; }
-  .md :global(.md-h) { color: var(--color-ink); font-weight: 500; }
-  .md :global(strong) { color: var(--color-ink); font-weight: 560; }
+  .md :global(.md-h) { color: var(--color-ink); font-weight: var(--font-weight-bold); }
+  .md :global(strong) { color: var(--color-ink); font-weight: var(--font-weight-bold); }
   .md :global(:is(ul, ol)) { margin: 0 0 0.6em; padding-inline-start: 1.25em; }
   .md :global(ul) { list-style: disc; }
   .md :global(ol) { list-style: decimal; }
   .md :global(li) { margin: 0.15em 0; }
-  .md :global(code) { font-size: 0.9em; background: var(--color-fill); border-radius: 4px; padding: 0 4px; }
-  .md :global(:is(a, .md-txn)) { color: var(--color-accent-ink); }
+  .md :global(code) { font-size: 0.9em; background: var(--color-fill); border-radius: var(--radius); padding: 0 var(--spacing); }
+  .md :global(:is(a, .md-txn)) { color: var(--color-accent); }
   .md :global(:is(a, .md-txn):hover) { text-decoration: underline; }
   .md :global(.md-txn) { font-family: ui-monospace, monospace; font-size: 0.9em; cursor: pointer; }
   .md :global(.md-t) { overflow-x: auto; margin: 0 0 0.6em; }
-  .md :global(table) { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .md :global(:is(th, td)) { border-bottom: 1px solid var(--color-line); padding: 4px 8px; }
+  .md :global(table) { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  .md :global(:is(th, td)) { border-bottom: var(--s2-border-width-100) solid var(--color-line); padding: var(--spacing) calc(var(--spacing) * 2); }
   .md :global(th) { text-align: start; font-weight: 400; color: var(--color-sub); white-space: nowrap; }
   .md :global(.r) { text-align: end; }
 </style>

@@ -18,11 +18,11 @@
 <span
   data-ui="badge"
   class={[
-    "inline-flex shrink-0 items-center gap-1 whitespace-nowrap leading-none",
-    size === "sm" ? "h-[18px] px-1.5 text-[11px]" : "h-[22px] px-2 text-[12px]",
-    shape === "pill" ? "rounded-full" : "rounded-md",
+    "inline-flex shrink-0 items-center gap-1 whitespace-nowrap",
+    size === "sm" ? "h-5 px-2 text-s" : "h-6 px-2 text-s",
+    shape === "pill" ? "rounded-full" : "rounded",
     tones[tone],
     cls,
   ]}>
-  {#if icon}<Icon name={icon} size={size === "sm" ? 10 : 12} />{/if}{@render children()}
+  {#if icon}<Icon name={icon} />{/if}{@render children()}
 </span>

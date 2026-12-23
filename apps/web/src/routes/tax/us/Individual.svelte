@@ -124,7 +124,7 @@
         {:else}<Money value={r.amount} currency={cur} />{/if}
       {/snippet}
     </Table>
-    <ul class="space-y-1 border-t border-line px-4 py-3 text-[13px] text-sub sm:px-5">
+    <ul class="space-y-1 border-t border-line px-4 py-3 text-m text-sub sm:px-4">
       {#if e.highIncome}<li>{t("fus.est.high")}</li>{/if}
       {#if !e.exempt}<li>{t("fus.est.skip", { date: mdy(e.skipLast) })}</li>{/if}
       {#if next}<li>{t("fus.est.nextNote", { y: yr })}</li>{#if nextTableYear && nextTableYear < yr}<li>{t("fus.est.borrowed", { y: yr, from: nextTableYear })}</li>{/if}{/if}
@@ -135,11 +135,11 @@
 {/snippet}
 
 <div>
-  <div class="flex flex-wrap items-center gap-3 rounded-2xl border border-accent/25 bg-accent/6 px-4 py-4 sm:px-5">
-    <span class="grid size-9 shrink-0 place-items-center rounded-full bg-accent/15 text-accent-ink"><Icon name="form" size={18} /></span>
+  <div class="flex flex-wrap items-center gap-3 rounded-panel border border-accent/40 bg-accent/15 px-4 py-4 sm:px-4">
+    <span class="grid size-8 shrink-0 place-items-center rounded-full bg-accent/15 text-accent"><Icon name="form" /></span>
     <div class="min-w-0 flex-1 basis-56">
-      <div class="text-[14px] text-ink">{t("fus.ind.autoTitle", { y })}</div>
-      <div class="text-[13px] text-sub">{avail.c ? (missing.length ? t("fus.ind.autoMissing", { n: missing.length }) : t("fus.ind.autoText")) : t("fus.pdf.noYear", { y })}</div>
+      <div class="text-m text-ink">{t("fus.ind.autoTitle", { y })}</div>
+      <div class="text-m text-sub">{avail.c ? (missing.length ? t("fus.ind.autoMissing", { n: missing.length }) : t("fus.ind.autoText")) : t("fus.pdf.noYear", { y })}</div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <Button size="sm" onclick={() => make("c")} disabled={!avail.c || !!filling}>Schedule C</Button>
@@ -152,7 +152,7 @@
 
   <div class="mt-4 space-y-4">
     {#if sc.warnings.length || pt.qbi.above || missing.length}
-      <ul class="space-y-1 rounded-2xl border border-warn/30 bg-warn/6 px-4 py-3 text-[13px] text-ink sm:px-5">
+      <ul class="space-y-1 rounded-panel border border-warn/40 bg-warn/15 px-4 py-3 text-m text-ink sm:px-4">
         {#if missing.length}<li>{t("taxUS.missing", { list: missing.join(", ") })}</li>{/if}
         {#each sc.warnings as w (w.k)}<li>{t(`fus.warn.${w.k}`, { v: w.k === "uncategorized" || w.k === "homeOver300" ? (w.v ?? 0) : fmt(w.v ?? 0), n: w.v ?? 0 })}</li>{/each}
         {#if pt.qbi.above}<li>{t("fus.warn.qbiAbove")}</li>{/if}
@@ -163,51 +163,51 @@
       {#each stats as s (s.label)}<Card><Stat size="md" label={s.label} value={s.value} currency={cur} hint={s.hint} /></Card>{/each}
     </div>
 
-    <Segmented value={tab} onchange={(k) => (tab = k as typeof tab)} size="sm" label={t("fus.sc.card", { y })} items={tabItems} />
+    <Segmented value={tab} onchange={(k) => (tab = k as typeof tab)} label={t("fus.sc.card", { y })} items={tabItems} />
 
     {#if tab === "summary"}
       <Card title={t("fus.sc.card", { y })} description={t("fus.sc.sub")} flush>
         <Table columns={lcols} rows={lineRows} key={(r) => r.line} caption={t("fus.sc.card", { y })} stack>
           {#snippet cell(r, c)}
             {#if c.key === "line"}<span class="text-sub num">{r.line}</span>
-            {:else if c.key === "title"}<span class="text-ink" dir="auto">{r.title}</span>{#if r.from}<span class="block text-[12px] text-sub" dir="auto">{r.from}</span>{/if}
+            {:else if c.key === "title"}<span class="text-ink" dir="auto">{r.title}</span>{#if r.from}<span class="block text-s text-sub" dir="auto">{r.from}</span>{/if}
             {:else}<Money value={r.amount} currency={cur} class={["28", "31"].includes(r.line) ? "text-ink" : ""} />{/if}
           {/snippet}
-          {#snippet empty()}<p class="px-4 py-4 text-[14px] text-sub sm:px-5">{t("fus.sc.empty", { y })}</p>{/snippet}
+          {#snippet empty()}<p class="px-4 py-4 text-m text-sub sm:px-4">{t("fus.sc.empty", { y })}</p>{/snippet}
         </Table>
-        {#if sc.disallowed}<p class="border-t border-line px-4 py-3 text-[13px] text-sub sm:px-5">{t("fus.sc.disallowed", { amount: fmt(sc.disallowed) })}</p>{/if}
+        {#if sc.disallowed}<p class="border-t border-line px-4 py-3 text-m text-sub sm:px-4">{t("fus.sc.disallowed", { amount: fmt(sc.disallowed) })}</p>{/if}
       </Card>
 
       <Card title={t("fus.tax.title", { y })} description={t("fus.tax.sub")} flush>
         <ul class="divide-y divide-line">
           {#each taxRows as [k, v] (k)}
-            <li class="flex items-baseline gap-3 px-4 py-2.5 sm:px-5">
-              <span class="min-w-0 flex-1 text-[14px] {k === 'total' || k === 'due' ? 'text-ink' : 'text-sub'}">{t(`fus.tax.${k}`, { used: pt.usedItemized ? t("fus.tax.itemized") : t("fus.tax.standard"), state: bidi(stateName), rate: pt.state.rate })}</span>
+            <li class="flex items-baseline gap-3 px-4 py-2 sm:px-4">
+              <span class="min-w-0 flex-1 text-m {k === 'total' || k === 'due' ? 'text-ink' : 'text-sub'}">{t(`fus.tax.${k}`, { used: pt.usedItemized ? t("fus.tax.itemized") : t("fus.tax.standard"), state: bidi(stateName), rate: pt.state.rate })}</span>
               <Money value={v} currency={cur} class={k === "total" || k === "due" ? "text-ink" : ""} />
             </li>
           {/each}
         </ul>
-        {#if pt.qbi.minimumApplied}<p class="border-t border-line px-4 py-3 text-[13px] text-sub sm:px-5">{t("fus.tax.qbiMin")}</p>{/if}
-        <p class="border-t border-line px-4 py-3 text-[13px] text-sub sm:px-5">{t("fus.tax.note")}</p>
+        {#if pt.qbi.minimumApplied}<p class="border-t border-line px-4 py-3 text-m text-sub sm:px-4">{t("fus.tax.qbiMin")}</p>{/if}
+        <p class="border-t border-line px-4 py-3 text-m text-sub sm:px-4">{t("fus.tax.note")}</p>
       </Card>
     {:else if tab === "lines"}
       <Card title={t("fus.lines.title", { y })} description={avail.c ? t("fus.lines.sub") : t("fus.lines.subNo", { y })} flush>
         <div class="grid divide-y divide-line sm:grid-cols-2 sm:divide-x sm:divide-y-0 sm:rtl:divide-x-reverse">
           {#each lineBlocks as { name, rows, titles } (name)}
             <div class="min-w-0">
-              <div class="px-4 pt-3 text-[13px] text-sub sm:px-5"><bdi>{name}</bdi></div>
+              <div class="px-4 pt-3 text-m text-sub sm:px-4"><bdi>{name}</bdi></div>
               <ul class="divide-y divide-line">
                 {#each rows as [k, v] (k)}
-                  <li class="flex items-baseline gap-3 px-4 py-2 sm:px-5">
-                    <span class="w-8 shrink-0 text-[13px] text-sub num">{k}</span>
-                    <span class="min-w-0 flex-1 text-[13px] text-ink-2" dir="ltr">{titles[k]}</span>
+                  <li class="flex items-baseline gap-3 px-4 py-2 sm:px-4">
+                    <span class="w-8 shrink-0 text-m text-sub num">{k}</span>
+                    <span class="min-w-0 flex-1 text-m text-ink" dir="ltr">{titles[k]}</span>
                     <Money value={v} currency={cur} />
                   </li>
                 {:else}
-                  <li class="px-4 py-3 text-[13px] text-sub sm:px-5">{t(name === "Form 8995" ? "fus.lines.noQbi" : "fus.lines.noSe")}</li>
+                  <li class="px-4 py-3 text-m text-sub sm:px-4">{t(name === "Form 8995" ? "fus.lines.noQbi" : "fus.lines.noSe")}</li>
                 {/each}
               </ul>
-              {#if name === "Schedule SE" && !pt.se.owes}<p class="px-4 pb-3 text-[13px] text-sub sm:px-5">{t("fus.lines.seStop")}</p>{/if}
+              {#if name === "Schedule SE" && !pt.se.owes}<p class="px-4 pb-3 text-m text-sub sm:px-4">{t("fus.lines.seStop")}</p>{/if}
             </div>
           {/each}
         </div>
@@ -275,14 +275,14 @@
                 </Table>
               {/if}
               {#if sc.vehicle}
-                <p class="text-[13px] text-sub">
+                <p class="text-m text-sub">
                   {t("fus.veh.result", { miles: fmt(sc.vehicle.businessMiles), amount: fmt(sc.vehicle.deduction) })}
                   {#each sc.vehicle.bands as b (b.cents)}<span class="block">{t("fus.veh.band", { miles: fmt(b.miles), cents: b.cents, amount: fmt(b.amount) })}</span>{/each}
                 </p>
               {/if}
               <Input label={t("fus.veh.parking")} numeric value={veh.parkingTolls ?? ""} onchange={(e: Event) => setV({ parkingTolls: numOf(e) })} />
             {:else}
-              <p class="text-[13px] text-sub">{t("fus.veh.actualNote")}</p>
+              <p class="text-m text-sub">{t("fus.veh.actualNote")}</p>
             {/if}
             <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-1 2xl:grid-cols-2">
               <Input label={t("fus.veh.totalMiles")} numeric value={veh.totalMiles ?? ""} onchange={(e: Event) => setV({ totalMiles: numOf(e) })} />
@@ -292,7 +292,7 @@
           </div>
         </Card>
       </div>
-      <p class="text-[12px] leading-relaxed text-faint">{t("fus.disclaimer")}</p>
+      <p class="text-s text-sub">{t("fus.disclaimer")}</p>
     {/if}
   </div>
 </div>

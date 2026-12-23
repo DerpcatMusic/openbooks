@@ -10,6 +10,7 @@
 //   OB_URL=http://localhost:5173  use a running dev server (proxying a server on demo data); otherwise the script starts the API on
 //                                 a temp copy of the demo data (port OB_PORT, default 8904) and `vp dev` on OB_PORT+1.
 //   ONLY=<substring>              only cases whose label contains it (e.g. ONLY=/invoices, ONLY="noa /tax")
+//   SHARD=1/3                     only every third case, from the first: run the parts side by side, each with its own OB_PORT
 //   SHOTS=<dir>                   also save a screenshot per case;  JOBS=<n> parallel windows (default 1);  CHROME=<binary>
 import { spawn, type Subprocess } from "bun";
 import { cpSync, mkdtempSync, rmSync } from "node:fs";
@@ -195,10 +196,20 @@ const reports = (tab: string): Omit<Route, "e" | "path"> => ({
   opens: [["period picker", click("main [popovertarget]")]],
 });
 const ROUTES: Route[] = [
-  ...both("/home", {
+  ...both("/money"),
+  ...both("/taxes"),
+  { e: "acme", path: "/taxes/form?view=fields" },
+  { e: "acme", path: "/taxes/form?view=pdf" },
+  ...both("/transactions", {
+    opens: [
+      ["row", click("main li button[aria-expanded]")],
+      ["batch", `${click("main li input[type=checkbox]")}; await ${sleep(300)}; ${click("[role=region] [role=switch]")}`],
+    ],
+  }),
+  ...both("/", {
     opens: [["⌘K", click("aside button[aria-keyshortcuts]")]],
   }),
-  ...both("/transactions", {
+  ...both("/ledger", {
     opens: [
       ["drawer", click(ROW)],
       ["drawer category", `${click(ROW)}; await ${sleep(400)}; ${click("[data-ui=drawer] button[aria-haspopup=listbox]")}`],
@@ -257,7 +268,8 @@ for (const r of ROUTES)
       for (const open of r.opens ?? []) cases.push({ r, width, lang, theme: "light", priv: false, open });
     }
 const label = (c: Case) => `${c.r.e} ${c.r.path} ${c.width}px ${c.lang} ${c.theme}${c.priv ? " private" : ""}${c.open ? ` [${c.open[0]}]` : ""}`;
-const todo = cases.filter((c) => label(c).includes(ONLY));
+const [part, parts] = (process.env.SHARD ?? "1/1").split("/").map(Number) as [number, number];
+const todo = cases.filter((c) => label(c).includes(ONLY)).filter((_, i) => i % parts === part - 1);
 
 const READY = "main [data-ui=page-header], main h1, body > * h1, .inv-doc .sheet, .form-page, [data-gallery-ready]";
 const failures: string[] = [];

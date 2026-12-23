@@ -12,7 +12,7 @@
   const id = $props.id();
 </script>
 
-<div data-ui="checkbox" class={["flex min-w-0 items-start gap-2.5", disabled && "opacity-50", cls]}>
+<div data-ui="checkbox" class={["flex min-w-0 items-start gap-2", disabled && "opacity-40", cls]}>
   <input
     id="{id}-c"
     type="checkbox"
@@ -21,9 +21,9 @@
     {disabled}
     aria-describedby={description ? `${id}-d` : undefined}
     onchange={e => onchange?.(e.currentTarget.checked)}
-    class="mt-0.5 size-4 shrink-0 cursor-pointer rounded accent-accent outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default" />
+    class="mt-0 size-4 shrink-0 cursor-pointer rounded accent-accent disabled:cursor-default" />
   <div class="min-w-0">
-    <label for="{id}-c" class="cursor-pointer text-[14px] text-ink">{label}</label>
-    {#if description}<p id="{id}-d" class="text-[12px] text-sub">{description}</p>{/if}
+    <label for="{id}-c" class="cursor-pointer text-m text-ink">{label}</label>
+    {#if description}<p id="{id}-d" class="text-s text-sub">{description}</p>{/if}
   </div>
 </div>

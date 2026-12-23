@@ -120,7 +120,7 @@
       r.tags = r.tags.includes(id) ? r.tags.filter((x) => x !== id) : [...r.tags.filter((x) => !grp || tagOf(x)?.group !== grp), id];
     });
   const box =
-    "ui-align h-8 min-w-32 flex-1 basis-40 rounded-full bg-fill px-3 text-[14px] text-ink outline-none placeholder:text-faint focus:ring-2 focus:ring-accent/50";
+    "ui-align h-8 min-w-32 flex-1 basis-40 rounded-full bg-fill px-3 text-m text-ink placeholder:text-sub";
 
   const peekRule = $derived(typeof peek === "number" ? rules.find((r) => r.k === peek) : undefined);
   const peekIds = $derived.by(() => {
@@ -142,13 +142,13 @@
     <Button variant="primary" onclick={save} disabled={!canSave}>{t("rules.save")}</Button>
   {/snippet}
   <div class="mt-3 flex flex-wrap items-center gap-2 border-t border-line py-3">
-    <span class="min-w-0 flex-1 basis-56 text-[14px] text-sub">
+    <span class="min-w-0 flex-1 basis-56 text-m text-sub">
       {t("rules.count", { n: rules.length })} ·
       <button
         type="button"
         onclick={() => (peek = "none")}
         disabled={!hits.none.length}
-        class="rounded underline-offset-2 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent/50 disabled:no-underline {hits.none.length ? 'text-warn' : ''}"
+        class="rounded underline-offset-2 hover:underline disabled:no-underline {hits.none.length ? 'text-warn' : ''}"
         >{t(dirty ? "rules.unmatchedDirty" : "rules.unmatched", { n: hits.none.length })}</button>
       {#if dirty && rules.some(invalid)}<span class="text-bad" role="status">· {t("rules2.fix")}</span>{/if}
       {#if brokenCount}<span class="text-warn" role="status">· {t("gaps2.rule.count", { n: brokenCount })}</span>{/if}
@@ -164,21 +164,21 @@
         {@const i = rules.indexOf(r)}
         {@const h = hits.h[i]}
         {@const bad = broken(r)}
-        <li id="rule-{r.k}" class="panel p-4 sm:p-5 {dirty && invalid(r) ? 'ring-1 ring-bad/60' : bad ? 'ring-1 ring-warn/60' : ''}">
+        <li id="rule-{r.k}" class="panel p-4 sm:p-4 {dirty && invalid(r) ? 'ring-1 ring-bad/40' : bad ? 'ring-1 ring-warn/40' : ''}">
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <span class="num w-6 text-faint">{i + 1}</span>
-            <span class="flex min-w-0 flex-1 basis-40 items-center gap-2 text-[14px] text-sub">
+            <span class="num w-6 text-sub">{i + 1}</span>
+            <span class="flex min-w-0 flex-1 basis-40 items-center gap-2 text-m text-sub">
               {t("rules.matches")}
               {#if h?.n}
                 <button
                   type="button"
                   onclick={() => (peek = r.k)}
                   title={t("rules34.preview")}
-                  class="num rounded px-1 text-ink-2 underline decoration-line-strong underline-offset-2 outline-none hover:text-ink hover:decoration-current focus-visible:ring-2 focus-visible:ring-accent/50"
+                  class="num rounded px-1 text-ink underline decoration-line underline-offset-2 hover:text-ink hover:decoration-current"
                   >{h.n}</button>
                 <Money value={h.sum} currency={cur} cents={false} class={plOf(r.account) === "revenue" ? "text-good" : ""} />
               {:else}
-                <span class="text-faint">0</span>
+                <span class="text-sub">0</span>
               {/if}
             </span>
             {#if bad}<Badge tone="warn" icon="alert">{t("gaps2.rule.invalid")}</Badge>{/if}
@@ -190,7 +190,7 @@
           </div>
 
           <div class="mt-3 grid grid-cols-[3rem_minmax(0,1fr)] items-start gap-x-2 gap-y-3">
-            <span class="pt-1.5 text-[13px] text-sub">{t("rules2.if")}</span>
+            <span class="pt-2 text-m text-sub">{t("rules2.if")}</span>
             <div class="space-y-2">
               {#each r.when as c, j (j)}
                 {@const k = kind(c)}
@@ -204,7 +204,7 @@
                   {:else if k === "num"}
                     <input type="number" min="0" step="0.01" dir="ltr" value={val(c)} oninput={(e) => patch(r, j, { value: e.currentTarget.valueAsNumber })} aria-label={t("rules2.value")} class="{box} num max-w-32 min-w-24 basis-24" />
                     {#if c.op === "between"}
-                      <span class="text-[13px] text-sub">{t("rules2.to")}</span>
+                      <span class="text-m text-sub">{t("rules2.to")}</span>
                       <input type="number" min="0" step="0.01" dir="ltr" value={upTo(c)} oninput={(e) => patch(r, j, { to: e.currentTarget.valueAsNumber })} aria-label={t("rules2.to")} class="{box} num max-w-32 min-w-24 basis-24" />
                     {/if}
                   {/if}
@@ -214,20 +214,20 @@
               <Button size="sm" variant="ghost" icon="plus" onclick={() => edit(() => r.when.push(fresh("description")))}>{t("rules2.addCondition")}</Button>
             </div>
 
-            <span class="pt-1.5 text-[13px] text-sub">{t("rules2.then")}</span>
+            <span class="pt-2 text-m text-sub">{t("rules2.then")}</span>
             <div class="space-y-2">
-              {#if bad}<p class="text-[13px] text-warn" role="status">{t(`gaps2.rule.${bad}`, { account: r.account ? catLabel(r.account) : "" })}</p>{/if}
+              {#if bad}<p class="text-m text-warn" role="status">{t(`gaps2.rule.${bad}`, { account: r.account ? catLabel(r.account) : "" })}</p>{/if}
               <div class="flex flex-wrap items-center gap-2">
-                <span class="text-[13px] text-sub">{t("rules2.setAccount")}</span>
+                <span class="text-m text-sub">{t("rules2.setAccount")}</span>
                 <CategorySelect value={r.account} placeholder={t("rules2.noAccount")} label={t("common.ledgerAccount")} onchange={(v) => edit(() => (r.account = v))} />
                 {#if r.account}<IconButton icon="x" size="sm" label={t("rules2.clearAccount")} onclick={() => edit(() => (r.account = ""))} />{/if}
               </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="text-[13px] text-sub">{t("rules2.addTags")}</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-m text-sub">{t("rules2.addTags")}</span>
                 {#each offeredTags(r) as g (g.id)}
                   <TagPill name={g.inactive ? `${g.name} ${t("gaps2.tag.inactiveMark")}` : g.name} color={g.color} on={r.tags.includes(g.id)} onclick={() => toggleTag(r, g.id)} />
                 {:else}
-                  <span class="text-[13px] text-faint">{t("rules2.noTags")}</span>
+                  <span class="text-m text-sub">{t("rules2.noTags")}</span>
                 {/each}
                 {#each r.tags.filter((id) => !tagOf(id)) as id (id)}
                   <TagPill name={id} on onclick={() => toggleTag(r, id)} />
@@ -244,7 +244,7 @@
 </div>
 
 <Drawer open={peek !== null} width={480} title={peek === "none" ? t("rules34.unmatchedTitle") : t("rules34.previewTitle", { rule: peekRule ? ruleLabel(toRule(peekRule)) : "" })} onclose={() => (peek = null)}>
-  <p class="px-4 pt-4 text-[13px] text-sub sm:px-5">
+  <p class="px-4 pt-4 text-m text-sub sm:px-4">
     {peek === "none" ? t("rules34.unmatchedHelp") : t("rules34.previewHelp")}
     {dirty ? t("rules34.draft") : ""}
   </p>
@@ -254,17 +254,17 @@
         <button
           type="button"
           onclick={() => (S.drawer = x.id)}
-          class="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 py-1.5 text-start text-[14px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50">
+          class="flex min-h-10 w-full items-center gap-3 rounded px-2 py-1 text-start text-m hover:bg-fill">
           <span class="min-w-0 flex-1">
             <span class="ui-align block text-ink [overflow-wrap:anywhere]" dir="auto">{x.who ?? x.desc}</span>
-            <span class="block text-[12px] text-sub"><span class="num">{mdy(x.date)}</span> · {catLabel(x.category)}</span>
+            <span class="block text-s text-sub"><span class="num">{mdy(x.date)}</span> · {catLabel(x.category)}</span>
           </span>
           <TxnMoney {x} plus={false} />
         </button>
       </li>
     {/each}
   </ul>
-  {#if peekRows.length > PEEK_MAX}<p class="px-4 pb-4 text-[13px] text-sub sm:px-5">{t("rules34.andMore", { n: peekRows.length - PEEK_MAX })}</p>{/if}
+  {#if peekRows.length > PEEK_MAX}<p class="px-4 pb-4 text-m text-sub sm:px-4">{t("rules34.andMore", { n: peekRows.length - PEEK_MAX })}</p>{/if}
 </Drawer>
 
 <TxnDrawer />

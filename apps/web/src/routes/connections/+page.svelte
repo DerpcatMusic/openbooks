@@ -62,7 +62,8 @@
   onMount(() => {
     void refresh();
     void loadAll();
-    if (location.hash === "#csv") choose("csv"); // the "map columns" link after a CSV wasn't recognised on drop
+    const asked = location.hash.slice(1); // "#csv": the "map columns" link after a CSV wasn't recognised on drop; "#isracard": the card prompts
+    if (asked === "csv" || asked in PROVIDERS) choose(asked);
     // poll-ok: update relative sync timestamps in the UI
     const tick = setInterval(() => (nowMs = Date.now()), 60_000);
     return () => clearInterval(tick);
@@ -478,7 +479,7 @@
   const amt = (n: number) => (n < 0 ? "−" : "") + Math.abs(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const col = (v: string) => (v === "" ? null : +v);
   const s = (v: number | null) => (v == null ? "" : String(v));
-  const listBtn = "flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-start text-[14px] transition-colors outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
+  const listBtn = "flex w-full items-center gap-2 rounded px-2 py-1 text-start text-m transition-colors";
 </script>
 
 <PageHeader
@@ -489,11 +490,11 @@
   {/snippet}
 </PageHeader>
 
-<div class="max-w-4xl space-y-6 px-4 pt-5 pb-16 sm:px-8">
+<div class="max-w-page space-y-6 px-4 pt-4 pb-12 sm:px-8">
   {#if V.status === "plaintext" || V.status === "locked"}
-    <div class={["flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border px-4 py-3 text-[13px]", V.status === "plaintext" ? "border-warn/30 bg-warn/8" : "border-line bg-fill"]}>
-      <Icon name={V.status === "plaintext" ? "alert" : "lock"} size={16} class={V.status === "plaintext" ? "shrink-0 text-warn" : "shrink-0 text-sub"} />
-      <p class="min-w-0 flex-1 basis-56 text-ink-2">{t(V.status === "plaintext" ? "vault.nag" : "vault.lockedNote")}</p>
+    <div class={["flex flex-wrap items-center gap-x-3 gap-y-2 rounded-panel border px-4 py-3 text-m", V.status === "plaintext" ? "border-warn/40 bg-warn/15" : "border-line bg-fill"]}>
+      <Icon name={V.status === "plaintext" ? "alert" : "lock"} class={V.status === "plaintext" ? "shrink-0 text-warn" : "shrink-0 text-sub"} />
+      <p class="min-w-0 flex-1 basis-56 text-ink">{t(V.status === "plaintext" ? "vault.nag" : "vault.lockedNote")}</p>
       {#if V.status === "plaintext"}<Button size="sm" href="/settings#security">{t("vault.setup")}</Button>
       {:else}<Button size="sm" variant="primary" icon="lock" onclick={() => void ask()}>{t("vault.unlock")}</Button>{/if}
     </div>
@@ -506,18 +507,18 @@
     {@const history = c.history ?? []}
     {@const targetEnt = moveTarget[ck] ?? c.entity}
     <Card flush>
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-5">
-        <span class="grid size-9 shrink-0 place-items-center rounded-full bg-fill text-sub"><Icon name={providerIcon(c.type)} size={17} /></span>
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-4 sm:px-4">
+        <span class="grid size-8 shrink-0 place-items-center rounded-full bg-fill text-sub"><Icon name={providerIcon(c.type)} /></span>
         <div class="min-w-0 flex-1 basis-48">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="text-[15px] text-ink" dir="auto">{providerName(c.provider)}</span>
+            <span class="text-m text-ink" dir="auto">{providerName(c.provider)}</span>
             <Badge size="sm" tone="neutral">{c.entityFlag ? `${c.entityFlag} ` : ""}{c.entityName}</Badge>
             <Badge size="sm" {tone}>{label}</Badge>
             {#if c.connected}
-              <span class={["text-[12px] num", stale ? "text-warn" : "text-sub"]} title={when(c.lastSync)}>{relativeSync(c.lastSync, nowMs)}</span>
+              <span class={["text-s num", stale ? "text-warn" : "text-sub"]} title={when(c.lastSync)}>{relativeSync(c.lastSync, nowMs)}</span>
             {/if}
           </div>
-          <div class="text-[13px] text-sub">{what(c.type)}</div>
+          <div class="text-m text-sub">{what(c.type)}</div>
         </div>
         <div class="flex flex-wrap items-center gap-2">
           {#if c.connected}
@@ -531,9 +532,9 @@
       </div>
 
       {#if c.needsYou && !c.pending}
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-warn/25 bg-warn/8 px-4 py-3 text-[13px] sm:px-5">
-          <Icon name="alert" size={15} class="shrink-0 text-warn" />
-          <p class="min-w-0 flex-1 basis-56 text-ink-2">{t(`sync.reason.${c.needsYou.reason}`)}</p>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-warn/40 bg-warn/15 px-4 py-3 text-m sm:px-4">
+          <Icon name="alert" class="shrink-0 text-warn" />
+          <p class="min-w-0 flex-1 basis-56 text-ink">{t(`sync.reason.${c.needsYou.reason}`)}</p>
           <Button size="sm" variant="primary" onclick={() => actOnNeedsYou(c)} disabled={S.busy}>
             {t(c.needsYou.action === "code" ? "sync.action.code" : "sync.action.reconnect")}
           </Button>
@@ -541,45 +542,45 @@
       {/if}
 
       {#if c.lastError}
-        <div class="flex items-start gap-2 border-t border-bad/20 bg-bad/6 px-4 py-2.5 text-[13px] text-bad sm:px-5"><Icon name="alert" size={15} class="mt-0.5 shrink-0" /><span class="min-w-0 [overflow-wrap:anywhere]" dir="auto">{c.lastError}</span></div>
+        <div class="flex items-start gap-2 border-t border-bad/15 bg-bad/15 px-4 py-2 text-m text-bad sm:px-4"><Icon name="alert" class="mt-0 shrink-0" /><span class="min-w-0 [overflow-wrap:anywhere]" dir="auto">{c.lastError}</span></div>
       {/if}
 
       {#if c.pending && c.authUrl}
-        <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-4 sm:px-5">
-          <p class="min-w-0 flex-1 basis-64 text-[13px] text-sub">{t("banks.authLink")}</p>
+        <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-4 sm:px-4">
+          <p class="min-w-0 flex-1 basis-64 text-m text-sub">{t("banks.authLink")}</p>
           <Button variant="primary" icon="bank" href={c.authUrl}>{t("banks.authOpen")}</Button>
         </div>
       {:else if c.pending && c.linkToken}
-        <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-4 sm:px-5">
-          <p class="min-w-0 flex-1 basis-64 text-[13px] text-sub">{t("connections.plaidLink")}</p>
+        <div class="flex flex-wrap items-center gap-3 border-t border-line px-4 py-4 sm:px-4">
+          <p class="min-w-0 flex-1 basis-64 text-m text-sub">{t("connections.plaidLink")}</p>
           <Button variant="primary" icon="bank" disabled={S.busy} onclick={() => openLink(c, c.linkToken!)}>{t("connections.plaidOpen")}</Button>
         </div>
       {:else if c.pending}
-        <form class="space-y-3 border-t border-line px-4 py-4 sm:px-5" onsubmit={(e) => submitOtp(e, c)}>
-          <p class="text-[13px] text-sub">{t("connections.otpHint")}</p>
+        <form class="space-y-3 border-t border-line px-4 py-4 sm:px-4" onsubmit={(e) => submitOtp(e, c)}>
+          <p class="text-m text-sub">{t("connections.otpHint")}</p>
           <div class="flex flex-wrap items-end gap-3">
             <Input label={t("connections.smsCode")} numeric inputmode="numeric" autocomplete="one-time-code" class="w-40" bind:value={otp[ck]} />
             <Button type="submit" variant="primary" loading={S.busy} disabled={S.busy || !otp[ck]?.trim()}>{S.busy ? t("connections.verifying") : t("connections.verify")}</Button>
           </div>
         </form>
       {:else if c.connected}
-        <dl class="divide-y divide-line border-t border-line text-[14px]">
-          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:px-5">
+        <dl class="divide-y divide-line border-t border-line text-m">
+          <div class="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 sm:px-4">
             <dt class="w-40 shrink-0 text-sub">{t("connections.lastSync")}</dt>
-            <dd class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-ink-2 num">
+            <dd class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-ink num">
               <span>{relativeSync(c.lastSync, nowMs)}</span>
-              {#if c.lastSync}<span class="text-[12px] text-sub">· {when(c.lastSync)}</span>{/if}
+              {#if c.lastSync}<span class="text-s text-sub">· {when(c.lastSync)}</span>{/if}
               {#if stale}
                 <Badge size="sm" tone="warn" icon="alert">{t("sync.stale")}</Badge>
-                <span class="text-[12px] text-warn">{t("sync.staleHint")}</span>
+                <span class="text-s text-warn">{t("sync.staleHint")}</span>
               {/if}
             </dd>
           </div>
           {#if c.expiresAt}
             {@const left = daysLeft(c.expiresAt)}
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-4">
               <dt class="w-40 shrink-0 text-sub">{t("banks.expires")}</dt>
-              <dd class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-ink-2 num">
+              <dd class="flex min-w-0 flex-1 flex-wrap items-center gap-2 text-ink num">
                 {when(c.expiresAt)}
                 <Badge size="sm" tone={left !== null && left <= 0 ? "bad" : left !== null && left <= 14 ? "warn" : "neutral"}>{left !== null && left <= 0 ? t("banks.expired") : t("banks.daysLeft", { n: left ?? 0 })}</Badge>
                 <Button size="sm" onclick={() => reconnect(c)} disabled={S.busy}>{t("banks.reconnect")}</Button>
@@ -587,13 +588,13 @@
             </div>
           {/if}
           {#if allEntities.length > 1 && allSupported}
-            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-5">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-4">
               <dt class="w-40 shrink-0 text-sub">{t("connections.assignedEntity")}</dt>
               <dd class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                 <Select
                   label={t("connections.assignedEntity")}
                   variant="pill"
-                  class="min-w-[200px]"
+                  class="min-w-48"
                   value={targetEnt}
                   onchange={(v) => (moveTarget = { ...moveTarget, [ck]: v })}
                   options={entityOpts}
@@ -608,10 +609,10 @@
               </dd>
             </div>
           {/if}
-          <div class="flex flex-wrap gap-x-4 px-4 py-3 sm:px-5"><dt class="w-40 shrink-0 text-sub">{t("connections.accounts")}</dt><dd class="min-w-0 text-ink-2 [overflow-wrap:anywhere]" dir="auto">{c.accounts.length ? c.accounts.join(" · ") : "—"}</dd></div>
-          <div class="flex flex-wrap gap-x-4 px-4 py-3 sm:px-5"><dt class="w-40 shrink-0 text-sub">{t("connections.writes")}</dt><dd class="min-w-0 font-mono text-[13px] text-ink-2 [overflow-wrap:anywhere]" dir="ltr">{c.entity}/inbox/{c.file}</dd></div>
+          <div class="flex flex-wrap gap-x-4 px-4 py-3 sm:px-4"><dt class="w-40 shrink-0 text-sub">{t("connections.accounts")}</dt><dd class="min-w-0 text-ink [overflow-wrap:anywhere]" dir="auto">{c.accounts.length ? c.accounts.join(" · ") : "—"}</dd></div>
+          <div class="flex flex-wrap gap-x-4 px-4 py-3 sm:px-4"><dt class="w-40 shrink-0 text-sub">{t("connections.writes")}</dt><dd class="min-w-0 font-mono text-m text-ink [overflow-wrap:anywhere]" dir="ltr">{c.entity}/inbox/{c.file}</dd></div>
           {#if c.type === "onezero"}
-            <div class="px-4 py-3 sm:px-5">
+            <div class="px-4 py-3 sm:px-4">
               <Checkbox
                 label={t("connections.onezero.importAll")}
                 description={t("connections.onezero.importAllHint")}
@@ -625,24 +626,24 @@
                 type="button"
                 aria-expanded={!!openHistory[ck]}
                 onclick={() => toggleHistory(ck)}
-                class="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-start text-[13px] text-sub transition-colors hover:bg-hover outline-none focus-visible:ring-2 focus-visible:ring-accent/50 sm:px-5">
+                class="flex w-full items-center justify-between gap-2 px-4 py-2 text-start text-m text-sub transition-colors hover:bg-fill sm:px-4">
                 <span class="flex items-center gap-2">
                   <span>{t("sync.history")}</span>
-                  <span class="text-[12px] text-faint num">({t("sync.historyCount", { n: history.length })})</span>
+                  <span class="text-s text-sub num">({t("sync.historyCount", { n: history.length })})</span>
                 </span>
-                <Icon name={openHistory[ck] ? "chevron-up" : "chevron-down"} size={14} class="shrink-0" />
+                <Icon name={openHistory[ck] ? "chevron-up" : "chevron-down"} class="shrink-0" />
               </button>
               {#if openHistory[ck]}
-                <ul class="divide-y divide-line border-t border-line bg-fill/40 text-[13px]">
+                <ul class="divide-y divide-line border-t border-line bg-fill text-m">
                   {#each history as run, idx (`${run.startedAt}-${idx}`)}
-                    <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2 sm:px-5">
+                    <li class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-2 sm:px-4">
                       <Badge size="sm" tone={run.ok ? "good" : "bad"}>{t(run.ok ? "sync.ok" : "sync.failed")}</Badge>
-                      <span class="text-ink-2 num">{when(run.startedAt)}</span>
-                      <span class="text-[12px] text-sub">{t(run.auto ? "sync.auto" : "sync.manual")}</span>
+                      <span class="text-ink num">{when(run.startedAt)}</span>
+                      <span class="text-s text-sub">{t(run.auto ? "sync.auto" : "sync.manual")}</span>
                       {#if run.ok}
-                        <span class="ms-auto text-[12px] text-sub num">{run.rowsAdded > 0 ? t("sync.rowsAdded", { n: run.rowsAdded }) : t("sync.noNewRows")}</span>
+                        <span class="ms-auto text-s text-sub num">{run.rowsAdded > 0 ? t("sync.rowsAdded", { n: run.rowsAdded }) : t("sync.noNewRows")}</span>
                       {:else if run.error}
-                        <span class="min-w-0 basis-full text-[12px] text-bad [overflow-wrap:anywhere]" dir="auto">{run.error}</span>
+                        <span class="min-w-0 basis-full text-s text-bad [overflow-wrap:anywhere]" dir="auto">{run.error}</span>
                       {/if}
                     </li>
                   {/each}
@@ -656,47 +657,47 @@
   {/each}
 
   <section>
-    <h2 class="mb-3 text-[15px] text-ink">{conns.length ? t("connections.connectAnother") : t("connections.connect")}</h2>
-    <div class="panel grid overflow-hidden md:grid-cols-[260px_minmax(0,1fr)]">
+    <h2 class="mb-3 text-m text-ink">{conns.length ? t("connections.connectAnother") : t("connections.connect")}</h2>
+    <div class="panel grid overflow-hidden md:grid-cols-[var(--container-rail)_minmax(0,1fr)]">
       <div class="border-b border-line p-3 md:border-e md:border-b-0">
         <Search bind:value={q} label={t("connections.searchPh")} />
-        <div class="mt-2 max-h-[300px] overflow-y-auto md:max-h-[440px]">
+        <div class="mt-2 max-h-96 overflow-y-auto">
           {#each groups as g (g.g)}
-            <div class="px-2 pt-3 pb-1 text-[12px] text-sub">{g.label}</div>
+            <div class="px-2 pt-3 pb-1 text-s text-sub">{g.label}</div>
             {#each g.items as [k, Pv] (k)}
-              <button type="button" aria-pressed={pick === k} onclick={() => choose(k)} class="{listBtn} {pick === k ? 'bg-accent/10 text-ink' : 'text-ink-2 hover:bg-hover'}">
-                <Icon name={providerIcon(k)} size={15} class="shrink-0 text-sub" /><span class="min-w-0 truncate">{Pv.name}</span>
+              <button type="button" aria-pressed={pick === k} onclick={() => choose(k)} class="{listBtn} {pick === k ? 'bg-accent/15 text-ink' : 'text-ink hover:bg-fill'}">
+                <Icon name={providerIcon(k)} class="shrink-0 text-sub" /><span class="min-w-0 truncate">{Pv.name}</span>
                 {#if conns.some((c) => c.type === k && c.connected)}<span class="ms-auto size-2 shrink-0 rounded-full bg-good" title={t("connections.pill.connected")}></span>{/if}
               </button>
             {/each}
           {/each}
           {#if csvMatch}
-            <div class="px-2 pt-3 pb-1 text-[12px] text-sub">{t("connections.other")}</div>
-            <button type="button" aria-pressed={pick === "csv"} onclick={() => choose("csv")} class="{listBtn} {pick === 'csv' ? 'bg-accent/10 text-ink' : 'text-ink-2 hover:bg-hover'}">
-              <Icon name="file" size={15} class="shrink-0 text-sub" /><span class="min-w-0">{t("connections.csvTitle")}</span>
+            <div class="px-2 pt-3 pb-1 text-s text-sub">{t("connections.other")}</div>
+            <button type="button" aria-pressed={pick === "csv"} onclick={() => choose("csv")} class="{listBtn} {pick === 'csv' ? 'bg-accent/15 text-ink' : 'text-ink hover:bg-fill'}">
+              <Icon name="file" class="shrink-0 text-sub" /><span class="min-w-0">{t("connections.csvTitle")}</span>
             </button>
           {/if}
-          {#if !groups.length && !csvMatch}<p class="px-2 py-6 text-center text-[13px] text-sub">{t("connections.noMatch")}</p>{/if}
+          {#if !groups.length && !csvMatch}<p class="px-2 py-6 text-center text-m text-sub">{t("connections.noMatch")}</p>{/if}
         </div>
       </div>
 
-      <div class="min-w-0 scroll-mt-4 p-4 sm:p-5" bind:this={pane}>
+      <div class="min-w-0 scroll-mt-4 p-4 sm:p-4" bind:this={pane}>
         {#if !pick}
           <EmptyState icon="bank" title={t("connections.pickTitle")} text={t("connections.pickHint")} />
         {:else if P}
           <form class="space-y-3" onsubmit={submit} autocomplete="off">
-            <div class="flex flex-wrap items-center gap-2 text-[15px] text-ink">
+            <div class="flex flex-wrap items-center gap-2 text-m text-ink">
               <span>{reconnectKey ? t("sync.reconnecting", { name: bidi(providerName(reconnectKey)) }) : P.name}</span>
               {#if reconnectKey}<Badge size="sm" tone="warn">{t("sync.action.reconnect")}</Badge>{/if}
             </div>
             {#if P.steps?.length}
-              <ol class="list-decimal space-y-1 ps-5 text-[13px] text-sub">
+              <ol class="list-decimal space-y-1 ps-4 text-m text-sub">
                 {#each P.steps as step (step)}<li>{t(step)}</li>{/each}
               </ol>
             {:else}
-              <p class="text-[13px] text-sub">{t(P.hintKey ?? "connections.scraperHint", { name: P.name })}</p>
+              <p class="text-m text-sub">{t(P.hintKey ?? "connections.scraperHint", { name: P.name })}</p>
             {/if}
-            <p class="text-[13px] text-sub">{what(pick)}</p>
+            <p class="text-m text-sub">{what(pick)}</p>
             {#if allEntities.length > 1}
               <Select
                 label={t("connections.assignToEntity")}
@@ -712,7 +713,7 @@
                 {:else if x.kind === "textarea"}
                   <Field label={x.label} class="sm:col-span-2">
                     {#snippet children(a)}
-                      <textarea id={a.id} rows="5" bind:value={f[x.key]} autocomplete="off" spellcheck="false" dir="ltr" placeholder={x.placeholder ?? ""} class="min-w-0 rounded-lg border border-line-strong bg-panel px-3 py-2 font-mono text-[12px] text-ink outline-none focus-visible:ring-2 focus-visible:ring-accent/50"></textarea>
+                      <textarea id={a.id} rows="5" bind:value={f[x.key]} autocomplete="off" spellcheck="false" dir="ltr" placeholder={x.placeholder ?? ""} class="min-w-0 rounded border border-line bg-panel px-3 py-2 font-mono text-s text-ink"></textarea>
                     {/snippet}
                   </Field>
                 {:else if x.type === "tel"}
@@ -748,30 +749,30 @@
         {:else}
           <div class="space-y-4">
             <div>
-              <div class="text-[15px] text-ink">{t("connections.csvTitle")}</div>
-              <p class="mt-1 text-[13px] text-sub">{t("connections.csvIntro")}</p>
+              <div class="text-m text-ink">{t("connections.csvTitle")}</div>
+              <p class="mt-1 text-m text-sub">{t("connections.csvIntro")}</p>
               {#if allEntities.length > 1}
-                <p class="mt-1 text-[12px] text-sub">{t("connections.csvEntityNote", { flag: ent().flag ?? "", name: bidi(ent().name ?? S.e) })}</p>
+                <p class="mt-1 text-s text-sub">{t("connections.csvEntityNote", { flag: ent().flag ?? "", name: bidi(ent().name ?? S.e) })}</p>
               {/if}
             </div>
             <FilePick label={csv ? csv.file.name : t("connections.chooseCsv")} accept=".csv,.txt,text/csv" onpick={pickFile} />
-            {#if csvErr}<p class="text-[13px] text-bad" dir="auto" role="alert">{csvErr}</p>{/if}
+            {#if csvErr}<p class="text-m text-bad" dir="auto" role="alert">{csvErr}</p>{/if}
 
             {#if csv}
-              <div class="overflow-x-auto rounded-lg border border-line">
-                <table class="w-full text-[13px]">
+              <div class="overflow-x-auto rounded border border-line">
+                <table class="w-full text-m">
                   <tbody>
                     {#each csv.rows.slice(Math.max(0, m.headerRow - 1), m.headerRow + 6) as r, i}
                       {@const n = Math.max(0, m.headerRow - 1) + i}
-                      <tr class="border-b border-line last:border-0 {n === m.headerRow ? 'bg-accent/8 text-ink' : n < m.headerRow ? 'text-faint' : 'text-ink-2'}">
-                        <td class="px-2 py-1.5 text-faint num">{n + 1}</td>
-                        {#each r as cell}<td class="max-w-[180px] truncate px-2 py-1.5 whitespace-nowrap" dir="auto">{cell}</td>{/each}
+                      <tr class="border-b border-line last:border-0 {n === m.headerRow ? 'bg-accent/15 text-ink' : n < m.headerRow ? 'text-sub' : 'text-ink'}">
+                        <td class="px-2 py-1 text-sub num">{n + 1}</td>
+                        {#each r as cell}<td class="max-w-rail truncate px-2 py-1 whitespace-nowrap" dir="auto">{cell}</td>{/each}
                       </tr>
                     {/each}
                   </tbody>
                 </table>
               </div>
-              <p class="text-[12px] text-sub">{t("connections.csvInfo", { n: csv.lines, sep: csv.delimiter === "\t" ? t("connections.tabs") : `“${csv.delimiter}”` })}</p>
+              <p class="text-s text-sub">{t("connections.csvInfo", { n: csv.lines, sep: csv.delimiter === "\t" ? t("connections.tabs") : `“${csv.delimiter}”` })}</p>
 
               <div class="grid gap-x-4 gap-y-3 sm:grid-cols-2">
                 <Select
@@ -787,7 +788,6 @@
                 <div class="space-y-2">
                   <Segmented
                     label={t("common.amount")}
-                    size="sm"
                     value={m.split ? "split" : "one"}
                     onchange={(k) => (m.split = k === "split")}
                     items={[{ key: "one", label: t("connections.oneColumn") }, { key: "split", label: t("connections.debitCredit") }]} />
@@ -808,16 +808,16 @@
               <Checkbox label={t("connections.flip")} bind:checked={m.invert} />
 
               <div>
-                <div class="mb-1 text-[12px] text-sub">{parsed.length ? t("connections.howReads") : t("connections.howReadsNone")}</div>
+                <div class="mb-1 text-s text-sub">{parsed.length ? t("connections.howReads") : t("connections.howReadsNone")}</div>
                 {#if parsed.length}
-                  <div class="overflow-x-auto rounded-lg border border-line">
-                    <table class="w-full table-fixed text-[13px]">
+                  <div class="overflow-x-auto rounded border border-line">
+                    <table class="w-full table-fixed text-m">
                       <tbody>
                         {#each parsed.slice(0, 6) as tx}
                           <tr class="border-b border-line last:border-0">
-                            <td class="w-24 px-2 py-1.5 whitespace-nowrap text-sub num sm:w-28">{tx.date}</td>
-                            <td class="truncate px-2 py-1.5 text-ink-2 ui-align" dir="auto">{tx.desc}{#if tx.memo}<span class="text-sub">{` · ${tx.memo}`}</span>{/if}</td>
-                            <td class="w-28 px-2 py-1.5 text-end whitespace-nowrap num pii {tx.amount < 0 ? 'text-ink-2' : 'text-good'}" dir="ltr">{amt(tx.amount)}</td>
+                            <td class="w-24 px-2 py-1 whitespace-nowrap text-sub num sm:w-28">{tx.date}</td>
+                            <td class="truncate px-2 py-1 text-ink ui-align" dir="auto">{tx.desc}{#if tx.memo}<span class="text-sub">{` · ${tx.memo}`}</span>{/if}</td>
+                            <td class="w-28 px-2 py-1 text-end whitespace-nowrap num pii {tx.amount < 0 ? 'text-ink' : 'text-good'}" dir="ltr">{amt(tx.amount)}</td>
                           </tr>
                         {/each}
                       </tbody>
@@ -840,11 +840,11 @@
     <Card title={t("connections.saved")} flush>
       <ul class="divide-y divide-line border-t border-line">
         {#each profiles as p (p.name)}
-          <li class="flex items-center gap-3 px-4 py-3 text-[14px] sm:px-5">
-            <Icon name="file" size={15} class="shrink-0 text-sub" />
+          <li class="flex items-center gap-3 px-4 py-3 text-m sm:px-4">
+            <Icon name="file" class="shrink-0 text-sub" />
             <div class="min-w-0 flex-1">
               <div class="text-ink" dir="auto">{p.name}</div>
-              <div class="text-[12px] text-sub [overflow-wrap:anywhere]">{t("connections.profileLine", { account: bidi(p.account), format: p.dateFormat ?? "", cols: bidi(p.headerSignature.split("|").join(", ")) })}</div>
+              <div class="text-s text-sub [overflow-wrap:anywhere]">{t("connections.profileLine", { account: bidi(p.account), format: p.dateFormat ?? "", cols: bidi(p.headerSignature.split("|").join(", ")) })}</div>
             </div>
             <Button variant="ghost" size="sm" onclick={() => deleteMapping(p.name)}>{t("common.delete")}</Button>
           </li>
@@ -854,38 +854,38 @@
   {/if}
 
   <details class="panel overflow-hidden">
-    <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-start outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-accent/50 sm:px-5 [&::-webkit-details-marker]:hidden">
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-4 text-start hover:bg-fill sm:px-4 [&::-webkit-details-marker]:hidden">
       <div class="min-w-0">
-        <div class="text-[14px] font-medium text-ink">{t("connections.personalAssets")}</div>
-        <div class="text-[12px] text-sub">{t("connections.personalAssetsHint")}</div>
+        <div class="text-m font-bold text-ink">{t("connections.personalAssets")}</div>
+        <div class="text-s text-sub">{t("connections.personalAssetsHint")}</div>
       </div>
-      <Icon name="chevron-down" size={16} class="shrink-0 text-sub" />
+      <Icon name="chevron-down" class="shrink-0 text-sub" />
     </summary>
-    <div class="border-t border-line p-4 sm:p-5">
+    <div class="border-t border-line p-4 sm:p-4">
       <AssetsSection />
     </div>
   </details>
 
-  <div class="space-y-2 text-[13px] text-sub">
-    <p class="flex items-start gap-2"><Icon name="shield" size={15} class="mt-0.5 shrink-0" /><span>{t("connections.privacy")}</span></p>
+  <div class="space-y-2 text-m text-sub">
+    <p class="flex items-start gap-2"><Icon name="shield" class="mt-0 shrink-0" /><span>{t("connections.privacy")}</span></p>
     {#if ent().currency === "ILS" || (P && P.group !== "us" && P.group !== "pay")}
-      <p class="flex items-start gap-2"><Icon name="alert" size={15} class="mt-0.5 shrink-0" /><span>{t("connections.scrapersNote")}</span></p>
+      <p class="flex items-start gap-2"><Icon name="alert" class="mt-0 shrink-0" /><span>{t("connections.scrapersNote")}</span></p>
     {/if}
   </div>
 </div>
 
 <Dialog bind:open={revealOpen} title={t("connections.viewKeyTitle", { name: bidi(providerName(revealTarget?.provider ?? "")) })} size="sm">
   {#if V.status === "plaintext"}
-    <p class="text-[13px] text-sub">{t("connections.viewKeyNeedVault")}</p>
+    <p class="text-m text-sub">{t("connections.viewKeyNeedVault")}</p>
   {:else if revealed}
     {@const entries = Object.entries(revealed)}
     {#if entries.length}
-      <dl class="divide-y divide-line rounded-lg border border-line text-[13px]">
+      <dl class="divide-y divide-line rounded border border-line text-m">
         {#each entries as [k, v] (k)}
           {@const show = !!shownKeys[k]}
-          <div class="flex flex-wrap items-center gap-2 px-3 py-2.5">
+          <div class="flex flex-wrap items-center gap-2 px-3 py-2">
             <dt class="w-28 shrink-0 text-sub">{k}</dt>
-            <dd class="min-w-0 flex-1 font-mono text-[12px] text-ink [overflow-wrap:anywhere]" dir="ltr">{show ? v : "••••••••••••••••"}</dd>
+            <dd class="min-w-0 flex-1 font-mono text-s text-ink [overflow-wrap:anywhere]" dir="ltr">{show ? v : "••••••••••••••••"}</dd>
             <div class="flex shrink-0 items-center gap-1">
               <Button size="sm" variant="ghost" onclick={() => (shownKeys = { ...shownKeys, [k]: !show })}>{t(show ? "connections.viewKeyHide" : "connections.viewKeyShow")}</Button>
               <Button size="sm" variant="ghost" onclick={() => void copySecret(v)}>{t("connections.viewKeyCopy")}</Button>
@@ -894,13 +894,13 @@
         {/each}
       </dl>
     {:else}
-      <p class="text-[13px] text-sub">{t("connections.viewKeyEmpty")}</p>
+      <p class="text-m text-sub">{t("connections.viewKeyEmpty")}</p>
     {/if}
   {:else}
     <form class="space-y-3" onsubmit={submitReveal} autocomplete="off">
-      <p class="text-[13px] text-sub">{t("connections.viewKeyHint")}</p>
+      <p class="text-m text-sub">{t("connections.viewKeyHint")}</p>
       <Input label={t("vault.passphrase")} type="password" autocomplete="off" spellcheck={false} dir="ltr" bind:value={revealPass} />
-      {#if revealErr}<p class="text-[13px] text-bad" role="alert">{revealErr}</p>{/if}
+      {#if revealErr}<p class="text-m text-bad" role="alert">{revealErr}</p>{/if}
       <div class="flex flex-wrap justify-end gap-2">
         <Button variant="ghost" onclick={() => (revealOpen = false)}>{t("common.cancel")}</Button>
         <Button type="submit" variant="primary" loading={revealBusy} disabled={!revealPass || revealBusy}>{t("connections.viewKeyUnlock")}</Button>
@@ -920,49 +920,49 @@
 
 <Dialog bind:open={catOpen} title={t("connections.mercuryCatsTitle")} description={t("connections.mercuryCatsDesc")} size="md">
   {#if catLoading}
-    <p class="py-4 text-[13px] text-sub">{t("connections.mercuryCatsLoading")}</p>
+    <p class="py-4 text-m text-sub">{t("connections.mercuryCatsLoading")}</p>
   {:else if catData}
     <div class="space-y-4">
-      <div class="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-        <span class="text-ink-2">{t("connections.mercuryCatsCount", { n: catData.categories.length })}</span>
+      <div class="flex flex-wrap items-center justify-between gap-2 text-m">
+        <span class="text-ink">{t("connections.mercuryCatsCount", { n: catData.categories.length })}</span>
         <Badge size="sm" tone={catData.live ? "good" : "warn"}>
           {t(catData.live ? "connections.mercuryCatsLive" : "connections.mercuryCatsCached")}
         </Badge>
       </div>
 
       {#if catLocked}
-        <div class="flex flex-wrap items-center gap-2 rounded-lg border border-warn/25 bg-warn/8 px-3 py-2.5 text-[13px] text-ink-2" role="alert">
-          <Icon name="lock" size={14} class="shrink-0 text-warn" />
+        <div class="flex flex-wrap items-center gap-2 rounded border border-warn/40 bg-warn/15 px-3 py-2 text-m text-ink" role="alert">
+          <Icon name="lock" class="shrink-0 text-warn" />
           <span class="min-w-0 flex-1">{t("connections.mercuryCatsLocked")}</span>
           <Button size="sm" variant="primary" onclick={async () => { if (await ask()) await openMercuryCats(catEntity || S.e); }}>{t("vault.unlock")}</Button>
         </div>
       {/if}
 
       {#if catNeedsWrite}
-        <div class="flex flex-col gap-2 rounded-lg border border-warn/30 bg-warn/8 px-3 py-2.5 text-[13px] text-ink-2" role="alert">
+        <div class="flex flex-col gap-2 rounded border border-warn/40 bg-warn/15 px-3 py-2 text-m text-ink" role="alert">
           <div class="flex items-start gap-2">
-            <Icon name="alert" size={14} class="mt-0.5 shrink-0 text-warn" />
+            <Icon name="alert" class="mt-0 shrink-0 text-warn" />
             <span class="min-w-0 flex-1">{t("connections.mercuryCatsReadOnly")}</span>
           </div>
           <a
             href="https://app.mercury.com/settings/tokens"
             target="_blank"
             rel="noopener noreferrer"
-            class="self-start text-[12px] font-medium text-accent underline underline-offset-2"
+            class="self-start text-s font-bold text-accent underline underline-offset-2"
           >{t("connections.mercuryCatsTokenLink")}</a>
         </div>
       {:else if catErr}
-        <p class="rounded-lg border border-bad/20 bg-bad/6 px-3 py-2 text-[13px] text-bad" role="alert">{catErr}</p>
+        <p class="rounded border border-bad/15 bg-bad/15 px-3 py-2 text-m text-bad" role="alert">{catErr}</p>
       {/if}
 
       {#if catData.liveError && !catNeedsWrite && !catLocked}
-        <p class="text-[12px] text-sub" dir="auto">{catData.liveError}</p>
+        <p class="text-s text-sub" dir="auto">{catData.liveError}</p>
       {/if}
 
       <div class="grid gap-3 sm:grid-cols-2">
-        <div class="rounded-lg border border-line bg-bg px-3.5 py-3">
-          <div class="text-[12px] font-medium text-sub">{t("connections.mercuryCatsPushTitle")}</div>
-          <div class="mt-1 text-[13px] text-ink">
+        <div class="rounded border border-line bg-bg px-4 py-3">
+          <div class="text-s font-bold text-sub">{t("connections.mercuryCatsPushTitle")}</div>
+          <div class="mt-1 text-m text-ink">
             {t("connections.mercuryCatsPushSummary", {
               update: catData.pushPlan.toUpdate.length,
               create: catData.pushPlan.toCreate.length,
@@ -970,9 +970,9 @@
             })}
           </div>
         </div>
-        <div class="rounded-lg border border-line bg-bg px-3.5 py-3">
-          <div class="text-[12px] font-medium text-sub">{t("connections.mercuryCatsPullTitle")}</div>
-          <div class="mt-1 text-[13px] text-ink">
+        <div class="rounded border border-line bg-bg px-4 py-3">
+          <div class="text-s font-bold text-sub">{t("connections.mercuryCatsPullTitle")}</div>
+          <div class="mt-1 text-m text-ink">
             {t("connections.mercuryCatsPullSummary", { count: catData.pullPlan.length })}
           </div>
         </div>
@@ -986,7 +986,7 @@
       />
     </div>
   {:else if catErr}
-    <p class="py-2 text-[13px] text-bad" role="alert">{catErr}</p>
+    <p class="py-2 text-m text-bad" role="alert">{catErr}</p>
   {/if}
   {#snippet actions()}
     <Button variant="ghost" onclick={() => (catOpen = false)}>{t("common.close")}</Button>

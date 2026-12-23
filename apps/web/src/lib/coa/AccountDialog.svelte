@@ -77,7 +77,7 @@
       save();
     }}>
     {#if bank}
-      <p class="text-[13px] text-sub">{t("coa.bankName")}</p>
+      <p class="text-m text-sub">{t("coa.bankName")}</p>
     {:else}
       <Input label={t("common.name")} bind:value={name} error={nameErr} />
       {#if !row}<Select label={t("common.type")} bind:value={type} options={ledgerTypes.map((k) => ({ value: k, label: typeLabel(k) }))} />{/if}
@@ -93,7 +93,7 @@
     {/if}
     {#if row && !bank}
       <Switch label={t("coa.archive")} description={t("coa.archiveHint")} bind:checked={archived} />
-      <p class="text-[12px] text-sub">{t("coa.idHint", { id: bidi(row.id) })}</p>
+      <p class="text-s text-sub">{t("coa.idHint", { id: bidi(row.id) })}</p>
     {/if}
   </form>
   {#snippet actions()}

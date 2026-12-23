@@ -36,7 +36,6 @@ export default {
   "you.cb.attributedHint": "רווח של עסקים זרים שקופים, שמתווסף להכנסה העסקית שלך.",
   "you.cb.credit": "זיכוי בגין מס זר",
   "you.cb.creditHint": "מס ששולם בחו״ל, עד גובה המס ב{country} שההכנסה הזאת מוסיפה.",
-  "you.cb.blocked": "לא חל על ההכנסה הזאת",
   "you.cb.blocked.zair": "30% ההוצאות המוכרות של עוסק זעיר",
   "you.cb.file": "מה צריך להגיש",
   "you.cb.fileIn": "{flag} {country}",

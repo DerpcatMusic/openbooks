@@ -184,11 +184,11 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
   const f150Report = buildForm150(
     {
       entity: usEnt?.id ?? "us-llc",
-      entityName: usProf.legalName ?? usEnt?.name ?? "Dolmen Gate Media LLC",
+      entityName: usProf.legalName ?? usEnt?.name ?? "US LLC",
       ein: usProf.ein ?? "",
       country: "US",
       type: usEnt?.businessType ?? "llc-disregarded",
-      formationDate: usProf.formed ?? usEnt?.formedDate ?? `${taxYear}-03-11`,
+      formationDate: usProf.formed ?? usEnt?.formedDate ?? "",
       ilTreatment: effectiveIlTreatment,
       currency: "USD",
       revenue: usGrossRevUsd,
@@ -205,7 +205,7 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
 
   const onlineForm150 = serializeOnlineForm150({
     report: f150Report,
-    stateRegistryFilingId: usProf.stateFilingId ?? "2026-001915867",
+    stateRegistryFilingId: usProf.stateFilingId ?? "",
     hasArticlesOfOrganizationPdf: hasArticles,
     hasSignedOperatingAgreementPdf: hasSignedOa,
   });
@@ -280,11 +280,11 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
     accountingBasis: "cash",
     profile: {
       ...usProf,
-      legalName: usProf.legalName ?? usEnt?.name ?? "Dolmen Gate Media LLC",
+      legalName: usProf.legalName ?? usEnt?.name ?? "US LLC",
       ownerLegalName: taxpayerName,
       ownerTin: usProf.ownerTin ?? taxpayerId,
-      stateFilingId: usProf.stateFilingId ?? "2026-001915867",
-      formed: usProf.formed ?? usEnt?.formedDate ?? `${taxYear}-03-11`,
+      stateFilingId: usProf.stateFilingId ?? "",
+      formed: usProf.formed ?? usEnt?.formedDate ?? "",
       hasArticlesOfOrganization: hasArticles,
       hasSignedOperatingAgreement: hasSignedOa,
     },
@@ -358,9 +358,9 @@ export function buildZeroCpaAuditBundle(input: ZeroCpaAuditBundleInput): ZeroCpa
       ? {
           usLlc: {
             legalName: usProf.legalName ?? usEnt.name,
-            wyomingFilingId: usProf.stateFilingId ?? "2026-001915867",
+            wyomingFilingId: usProf.stateFilingId ?? "",
             ein: usProf.ein ?? "",
-            formedDate: usProf.formed ?? usEnt.formedDate ?? `${taxYear}-03-11`,
+            formedDate: usProf.formed ?? usEnt.formedDate ?? "",
             hasArticlesOfOrganization: hasArticles,
             hasSignedOperatingAgreement: hasSignedOa,
             irs5472FaxSha256: completed5472Receipt?.pdfSha256 ?? null,

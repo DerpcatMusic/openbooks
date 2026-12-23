@@ -13,16 +13,16 @@
 {#if ci || broken.length}
   <div class="space-y-2 px-4 pt-4 sm:px-8">
     {#if ci}
-      <div class="panel flex flex-wrap items-center gap-3 px-4 py-3 text-[14px]" role="status">
-        <Icon name="lock" size={15} class="shrink-0 text-warn" />
-        <span class="min-w-0 flex-1 basis-60 text-ink-2">{t("integrity.closedImport", { date: mdy(ci.close), added: ci.added, removed: ci.removed, changed: ci.changed })}</span>
+      <div class="panel flex flex-wrap items-center gap-3 px-4 py-3 text-m" role="status">
+        <Icon name="lock" class="shrink-0 text-warn" />
+        <span class="min-w-0 flex-1 basis-60 text-ink">{t("integrity.closedImport", { date: mdy(ci.close), added: ci.added, removed: ci.removed, changed: ci.changed })}</span>
         <Button size="sm" variant="ghost" href="/reconciliation">{t("nav.reconciliation")}</Button>
       </div>
     {/if}
     {#if broken.length}
-      <div class="panel flex flex-wrap items-center gap-3 px-4 py-3 text-[14px]" role="status">
-        <Icon name="alert" size={15} class="shrink-0 text-warn" />
-        <span class="min-w-0 flex-1 basis-60 text-ink-2">{t("integrity.brokenSplits", { n: broken.length })}</span>
+      <div class="panel flex flex-wrap items-center gap-3 px-4 py-3 text-m" role="status">
+        <Icon name="alert" class="shrink-0 text-warn" />
+        <span class="min-w-0 flex-1 basis-60 text-ink">{t("integrity.brokenSplits", { n: broken.length })}</span>
         {#if onsplit}<Button size="sm" onclick={() => onsplit(broken)}>{t("common.open")}</Button>{/if}
       </div>
     {/if}

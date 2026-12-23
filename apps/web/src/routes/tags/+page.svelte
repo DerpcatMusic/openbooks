@@ -57,8 +57,8 @@
     toast(t(g.inactive ? "gaps2.tag.reactivated" : "gaps2.tag.deactivated", { tag: bidi(g.name) }));
   }
   const input =
-    "ui-align -mx-2 h-8 w-full min-w-32 rounded-md bg-transparent px-2 text-ink outline-none placeholder:text-faint hover:bg-fill focus:bg-fill focus:ring-2 focus:ring-accent/50";
-  const field = "ui-align h-9 min-w-40 flex-1 rounded-lg border border-line-strong bg-panel px-3 text-[14px] text-ink outline-none placeholder:text-faint focus:ring-2 focus:ring-accent/50";
+    "ui-align -mx-2 h-8 w-full min-w-32 rounded bg-transparent px-2 text-ink placeholder:text-sub hover:bg-fill focus:bg-fill";
+  const field = "ui-align h-8 min-w-40 flex-1 rounded border border-line bg-panel px-3 text-m text-ink placeholder:text-sub";
   // tax treatment: the picker edits one tag's tax = { rule, pct, note }
   let picking = $state<TagsDoc["tags"][number] | null>(null),
     pickerOpen = $state(false);
@@ -93,24 +93,24 @@
     <Select variant="pill" label={t("tags.group")} value={g.group ?? ""} options={GROUPS} onchange={(v) => save(setTagGroup(d, g.id, v))} />
   {:else if k === "color"}
     <span class="inline-flex items-center gap-2">
-      {#if g.color}<span class="size-2.5 rounded-full" style:background="var(--color-{g.color})"></span>{/if}
+      {#if g.color}<span class="size-2 rounded-full" style:background="var(--color-{g.color})"></span>{/if}
       <Select variant="pill" label={t("tags.color")} value={g.color ?? ""} options={COLORS} onchange={(v) => save(setTagColor(d, g.id, v))} />
     </span>
   {:else if k === "tax"}
     <button
       type="button"
       onclick={() => ((picking = g), (pickerOpen = true))}
-      class="-mx-2 flex w-full min-w-0 flex-col items-start gap-1 rounded-md px-2 py-1 text-start outline-none hover:bg-fill focus-visible:ring-2 focus-visible:ring-accent/50"
+      class="-mx-2 flex w-full min-w-0 flex-col items-start gap-1 rounded px-2 py-1 text-start hover:bg-fill"
       aria-label={t("taxtags.editFor", { tag: g.name })}>
       {#if g.tax}
         {@const e = effect(g.tax)}
-        <span class="text-[13px] text-ink-2 [overflow-wrap:anywhere]" dir="auto">{g.tax.rule ? ruleName(g.tax.rule) : t("taxtags.noRule")}</span>
+        <span class="text-m text-ink [overflow-wrap:anywhere]" dir="auto">{g.tax.rule ? ruleName(g.tax.rule) : t("taxtags.noRule")}</span>
         <span class="flex flex-wrap items-center gap-1">
           {#if e !== null}<Badge size="sm" tone={e >= 100 ? "good" : e > 0 ? "accent" : "bad"}>{t("taxtags.effective", { pct: `${e}%` })}</Badge>{:else}<Badge size="sm" tone="warn">{t("taxtags.pctNeededShort")}</Badge>{/if}
           {#if g.tax.rule && g.tax.pct !== undefined}<Badge size="sm">{t("taxtags.useBadge", { pct: `${g.tax.pct}%` })}</Badge>{/if}
         </span>
       {:else}
-        <span class="text-[13px] text-faint">{t("taxtags.none")}</span>
+        <span class="text-m text-sub">{t("taxtags.none")}</span>
       {/if}
     </button>
   {:else if k === "status"}
@@ -119,10 +119,10 @@
     {#if counts.get(g.id)}
       <a
         href={url(`/transactions/tag:${encodeURIComponent(g.id)}`)}
-        class="num rounded px-1 text-ink-2 underline decoration-line-strong underline-offset-2 outline-none hover:text-ink hover:decoration-current focus-visible:ring-2 focus-visible:ring-accent/50"
+        class="num rounded px-1 text-ink underline decoration-line underline-offset-2 hover:text-ink hover:decoration-current"
         >{counts.get(g.id)}</a>
     {:else}
-      <span class="text-faint">0</span>
+      <span class="text-sub">0</span>
     {/if}
   {:else}
     <span class="inline-flex items-center gap-1">
@@ -134,9 +134,9 @@
 
 <PageHeader title={t("tags.title")} sub={t("tags.sub")} />
 
-<div class="{hasRules() ? 'max-w-5xl' : 'max-w-3xl'} space-y-8 px-4 pt-5 pb-16 sm:px-8">
+<div class="{hasRules() ? 'max-w-page' : 'max-w-wide'} space-y-8 px-4 pt-4 pb-12 sm:px-8">
   <Card title={t("tags.tags")} flush>
-    <div class="flex flex-wrap items-center gap-2 px-4 pb-4 sm:px-5">
+    <div class="flex flex-wrap items-center gap-2 px-4 pb-4 sm:px-4">
       <input
         bind:value={newTag}
         dir="auto"
@@ -160,9 +160,9 @@
               {@render cellOf(g, "status")}
             </div>
             <div class="flex flex-wrap items-center gap-2">{@render cellOf(g, "group")}{@render cellOf(g, "color")}</div>
-            {#if hasRules()}<div><div class="text-[12px] text-sub">{t("taxtags.col")}</div>{@render cellOf(g, "tax")}</div>{/if}
+            {#if hasRules()}<div><div class="text-s text-sub">{t("taxtags.col")}</div>{@render cellOf(g, "tax")}</div>{/if}
             <div class="flex items-center justify-between gap-2">
-              <span class="text-[13px] text-sub">{t("tags.used")} {@render cellOf(g, "n")}</span>
+              <span class="text-m text-sub">{t("tags.used")} {@render cellOf(g, "n")}</span>
               {@render cellOf(g, "act")}
             </div>
           </li>
@@ -187,7 +187,7 @@
           </Button>
         {/each}
       </div>
-      <p class="mt-3 text-[12px] text-faint">{t("taxtags.presetsNote")}</p>
+      <p class="mt-3 text-s text-sub">{t("taxtags.presetsNote")}</p>
     </Card>
   {/if}
 
@@ -204,14 +204,14 @@
     </div>
     <ul class="mt-3 divide-y divide-line">
       {#each d.groups as g (g.id)}
-        <li class="flex items-center gap-2 py-1.5">
+        <li class="flex items-center gap-2 py-1">
           <input
             dir="auto"
             value={g.name}
             aria-label={t("tags.groupName")}
             onchange={(e) => (e.currentTarget.value.trim() ? save(renameGroup(d, g.id, e.currentTarget.value)) : (e.currentTarget.value = g.name))}
             class="{input} flex-1" />
-          <span class="text-[13px] text-sub">{t("tags.inGroup", { n: d.tags.filter((o) => o.group === g.id).length })}</span>
+          <span class="text-m text-sub">{t("tags.inGroup", { n: d.tags.filter((o) => o.group === g.id).length })}</span>
           <IconButton icon="x" size="sm" label={t("tags.deleteGroup")} onclick={() => ((dropGroup = g), (groupOpen = true))} />
         </li>
       {/each}
@@ -223,7 +223,7 @@
   {#if dropGroup}
     {@const ts = inGroup(dropGroup.id)}
     <p>{ts.length ? t("gaps2.group.deleteTags", { n: ts.length, uses: usedBy(ts.map((o) => o.id)) }) : t("gaps2.group.deleteEmpty")}</p>
-    {#if ts.length}<p class="mt-2 flex flex-wrap gap-1.5">{#each ts as o (o.id)}<Badge>{o.name}</Badge>{/each}</p>{/if}
+    {#if ts.length}<p class="mt-2 flex flex-wrap gap-2">{#each ts as o (o.id)}<Badge>{o.name}</Badge>{/each}</p>{/if}
   {/if}
   {#snippet actions()}
     <Button variant="ghost" onclick={() => (groupOpen = false)}>{t("common.cancel")}</Button>

@@ -39,16 +39,16 @@
   onclick={e => e.target === d && (open = false)}
   style:width="min(100vw, {width}px)"
   class={[
-    "outline-none fixed inset-y-0 start-auto end-0 m-0 h-dvh max-h-none max-w-full flex-col border-0 border-s border-line bg-panel p-0 text-ink shadow-[var(--shadow)] open:flex",
-    "backdrop:bg-black/25 transition-[opacity,translate] duration-200 starting:open:translate-x-6 starting:open:opacity-0 rtl:starting:open:-translate-x-6 motion-reduce:transition-none",
+    " fixed inset-y-0 start-auto end-0 m-0 h-dvh max-h-none max-w-full flex-col border-0 border-s border-line bg-panel p-0 text-ink shadow-pop open:flex",
+    "backdrop:bg-ink/40 transition-[opacity,translate] duration-200 starting:open:translate-x-6 starting:open:opacity-0 rtl:starting:open:-translate-x-6 motion-reduce:transition-none",
   ]}>
   {#if open}
-    <div class="flex min-h-14 shrink-0 items-center gap-2 border-b border-line px-4 py-2 sm:px-5">
-      <h2 id="{id}-t" class="min-w-0 flex-1 text-[15px] leading-6 [overflow-wrap:anywhere]">{title}</h2>
+    <div class="flex min-h-14 shrink-0 items-center gap-2 border-b border-line px-4 py-2 sm:px-4">
+      <h2 id="{id}-t" class="min-w-0 flex-1 text-m [overflow-wrap:anywhere]">{title}</h2>
       {#if actions}<div class="flex shrink-0 items-center gap-1">{@render actions()}</div>{/if}
       <IconButton icon="x" label={t("common.close")} onclick={() => (open = false)} />
     </div>
     <div class="min-h-0 flex-1 overflow-y-auto">{@render children?.()}</div>
-    {#if footer}<div class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3 sm:px-5">{@render footer()}</div>{/if}
+    {#if footer}<div class="flex shrink-0 flex-wrap justify-end gap-2 border-t border-line px-4 py-3 sm:px-4">{@render footer()}</div>{/if}
   {/if}
 </dialog>

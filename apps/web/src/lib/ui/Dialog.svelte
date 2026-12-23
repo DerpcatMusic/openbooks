@@ -5,7 +5,6 @@
   import type { Snippet } from "svelte";
   import { t } from "../i18n.svelte.ts";
   import IconButton from "./IconButton.svelte";
-  import { surface } from "./styles.ts";
   let {
     open = $bindable(false),
     title,
@@ -27,7 +26,7 @@
     }
     else if (!open && d.open) d.close();
   });
-  const widths = { sm: "sm:w-[400px]", md: "sm:w-[520px]", lg: "sm:w-[720px]" };
+  const widths = { sm: "max-w-rail", md: "max-w-text", lg: "max-w-wide" };
 </script>
 
 <dialog
@@ -43,19 +42,19 @@
   oncancel={e => !dismissible && e.preventDefault()}
   onclick={e => dismissible && e.target === d && (open = false)}
   class={[
-    `outline-none m-auto max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] flex-col overflow-hidden rounded-2xl p-0 open:flex ${surface}`,
-    "backdrop:bg-black/40 transition-[opacity,translate] duration-200 starting:open:translate-y-2 starting:open:opacity-0 motion-reduce:transition-none",
+    "pop m-auto w-full flex-col overflow-hidden p-0 open:flex",
+    "backdrop:bg-ink/40 transition-[opacity,translate] duration-200 starting:open:translate-y-2 starting:open:opacity-0 motion-reduce:transition-none",
     widths[size],
   ]}>
   {#if open}
-    <div class="flex shrink-0 items-start gap-3 px-5 pt-4 pb-2">
+    <div class="flex shrink-0 items-start gap-3 px-4 pt-4 pb-2">
       <div class="min-w-0 flex-1 pt-1">
-        <h2 id="{id}-t" class="text-[16px] leading-6 [overflow-wrap:anywhere]">{title}</h2>
-        {#if description}<p id="{id}-d" class="mt-1 text-[14px] text-sub">{description}</p>{/if}
+        <h2 id="{id}-t" class="text-m [overflow-wrap:anywhere]">{title}</h2>
+        {#if description}<p id="{id}-d" class="mt-1 text-m text-sub">{description}</p>{/if}
       </div>
       {#if dismissible}<IconButton icon="x" label={t("common.close")} onclick={() => (open = false)} />{/if}
     </div>
-    {#if children}<div class="min-h-0 flex-1 overflow-y-auto px-5 py-2 text-[14px] text-ink-2">{@render children()}</div>{/if}
-    {#if actions}<div class="flex shrink-0 flex-wrap justify-end gap-2 px-5 pt-3 pb-5">{@render actions()}</div>{/if}
+    {#if children}<div class="min-h-0 flex-1 overflow-y-auto px-4 py-2 text-m text-ink">{@render children()}</div>{/if}
+    {#if actions}<div class="flex shrink-0 flex-wrap justify-end gap-2 px-4 pt-3 pb-4">{@render actions()}</div>{/if}
   {/if}
 </dialog>

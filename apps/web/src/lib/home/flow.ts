@@ -5,9 +5,17 @@ import type { Txn } from "@openbooks/schema";
 import { topN, type FlowHubEdge, type FlowItem } from "../ui/sankey.ts";
 
 export type FlowMode = "account" | "payer";
-const IN = ["var(--color-s3)", "var(--color-s1)", "var(--color-s5)", "var(--color-s4)", "var(--color-s6)", "var(--color-s6)"];
-const OUT = ["var(--color-s2)", "var(--color-s4)", "var(--color-s5)", "var(--color-s1)", "var(--color-s3)", "var(--color-s6)", "var(--color-s6)"];
-const HUB_COLORS = ["var(--color-s1)", "var(--color-s3)", "var(--color-s4)", "var(--color-s5)", "var(--color-s2)", "var(--color-s6)"];
+const IN = ["var(--color-good)", "var(--color-accent)", "var(--color-violet)", "var(--color-warn)", "var(--color-sub)", "var(--color-sub)"];
+const OUT = [
+  "var(--color-pink)",
+  "var(--color-warn)",
+  "var(--color-violet)",
+  "var(--color-accent)",
+  "var(--color-good)",
+  "var(--color-sub)",
+  "var(--color-sub)",
+];
+const HUB_COLORS = ["var(--color-accent)", "var(--color-good)", "var(--color-warn)", "var(--color-violet)", "var(--color-pink)", "var(--color-sub)"];
 
 // Money Flow follows the cash: everything except internal transfers between your own tracked accounts counts (owner draws,
 // personal spending, savings and reserve pay included), so "cash retained" equals the real change in your bank balances.
@@ -56,7 +64,7 @@ export function flowData(ts: readonly Txn[], mode: FlowMode, label: (account: st
       [...m].filter(([, v]) => v > 0.005).map(([k, value]) => ({ key: `${side}:${k}`, label: mode === "account" ? label(k) : k, value, color: "" })),
       n,
       { key: `${side}:~other`, label: other, color: "" },
-    ).map((x, i) => ({ ...x, color: x.key.endsWith(":~other") ? "var(--color-s6)" : colors[i % colors.length]! }) as FlowItem);
+    ).map((x, i) => ({ ...x, color: x.key.endsWith(":~other") ? "var(--color-sub)" : colors[i % colors.length]! }) as FlowItem);
   return { sources: items("in", inn, IN, 5), targets: items("out", out, OUT, 6) };
 }
 
@@ -105,6 +113,15 @@ export function foldCardAccounts<T extends Pick<HubFlowTxn, "entity" | "account"
   });
 }
 
+export interface FlowBuckets {
+  of: (r: HubFlowTxn) => string;
+  isIn: (bucket: string) => boolean;
+  label: (bucket: string) => string;
+  color: (bucket: string) => string;
+  /** how many to show per side before "Other" */
+  max: number;
+}
+
 /**
  * Build a multi-hub Sankey flow (sources → business/bank hubs or expanded child accounts → spending targets).
  * - In "all" scope: each business is a hub in the middle; clicking a business expands it into its child bank/card accounts.
@@ -119,9 +136,11 @@ export function hubFlowData(
     other: string;
     expandedEntities: ReadonlySet<string>;
     entityBankFallback?: ReadonlyMap<string, string>;
+    /** The money picture's own categories, sides and colours instead of ledger accounts. */
+    buckets?: FlowBuckets | undefined;
   },
 ) {
-  const { scope, mode, label, other, expandedEntities, entityBankFallback } = opts;
+  const { scope, mode, label, other, expandedEntities, entityBankFallback, buckets } = opts;
   // A card is paid off from the bank, so its spending flows through the business's main bank account, not a second "source".
   const rows = foldCardAccounts(rawRows, entityBankFallback);
 
@@ -155,8 +174,9 @@ export function hubFlowData(
   if (mode === "account") {
     for (const r of rows) {
       if (Math.abs(r.amount) <= 0.005) continue;
-      const isIn = netted(r.category) ? false : inSide(r);
-      raw.push({ side: isIn ? "in" : "out", rawKey: r.category, hubKey: hubKeyOf(r), amount: isIn ? r.amount : -r.amount });
+      const key = buckets ? buckets.of(r) : r.category,
+        isIn = buckets ? buckets.isIn(key) : netted(r.category) ? false : inSide(r);
+      raw.push({ side: isIn ? "in" : "out", rawKey: key, hubKey: hubKeyOf(r), amount: isIn ? r.amount : -r.amount });
     }
   } else {
     for (const r of rows) {
@@ -202,10 +222,13 @@ export function hubFlowData(
   }
   const mkSide = (side: "in" | "out", m: Map<string, number>, colors: string[], maxN: number) =>
     topN(
-      [...m].map(([k, value]) => ({ key: `${side}:${k}`, label: mode === "account" ? label(k) : k, value, color: "" })),
-      maxN,
+      [...m].map(([k, value]) => ({ key: `${side}:${k}`, label: buckets ? buckets.label(k) : mode === "account" ? label(k) : k, value, color: "" })),
+      buckets?.max ?? maxN,
       { key: `${side}:~other`, label: other, color: "" },
-    ).map((x, i) => ({ ...x, color: x.key.endsWith(":~other") ? "var(--color-s6)" : colors[i % colors.length]! }) as FlowItem);
+    ).map(
+      (x, i) =>
+        ({ ...x, color: x.key.endsWith(":~other") ? "var(--color-sub)" : buckets ? buckets.color(flowKey(x.key)!) : colors[i % colors.length]! }) as FlowItem,
+    );
 
   const sources = mkSide("in", inn, IN, 5);
   const targets = mkSide("out", out, OUT, 6);
@@ -243,7 +266,7 @@ export function hubFlowData(
 
   // Assign stable color per entity so a business and its expanded child accounts share the same color family.
   const entityOrder = [...entityMeta.keys()];
-  const entityColor = (entId: string) => HUB_COLORS[Math.max(0, entityOrder.indexOf(entId)) % HUB_COLORS.length]!;
+  const entityColor = (entId: string) => (buckets ? "var(--color-sub)" : HUB_COLORS[Math.max(0, entityOrder.indexOf(entId)) % HUB_COLORS.length]!);
 
   const hubs: FlowItem[] = hubKeysOrdered
     .map((key) => {

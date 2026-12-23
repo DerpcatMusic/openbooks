@@ -111,13 +111,13 @@
   {#snippet actions()}<PeriodPicker />{/snippet}
 </PageHeader>
 
-<div class="space-y-6 px-4 pt-5 pb-10 sm:px-8">
+<div class="space-y-6 px-4 pt-4 pb-8 sm:px-8">
   <Card title={t("accounts.bank")} flush>
     {#if banks.length}
       <Table columns={bankCols} rows={banks} key={(r) => r.key} caption={t("accounts.bank")}>
         {#snippet cell(r, c)}
           {#if c.key === "label"}
-            <span class="inline-flex items-center gap-2.5 text-ink"><Icon name={isCard(r.label) ? "wallet" : "bank"} size={15} class="text-sub" /><bdi>{r.label}</bdi></span>
+            <span class="inline-flex items-center gap-2 text-ink"><Icon name={isCard(r.label) ? "wallet" : "bank"} class="text-sub" /><bdi>{r.label}</bdi></span>
           {:else if c.key === "period"}
             {#if r.from && r.to}<span class="text-sub tabular-nums">{mdy(r.from)} – {mdy(r.to)}</span>{:else}<span class="text-sub">{t("accounts.export")}</span>{/if}
           {:else if c.key === "value"}
@@ -128,15 +128,15 @@
               type="button"
               aria-label={t("money.anchor.edit", { account: r.label })}
               onclick={() => ((anchorFor = r.label), (anchorOpen = true))}
-              class="rounded-md px-1 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent/50">
+              class="rounded px-1 hover:underline">
               {#if o}<Money value={o.balance} currency={r.currency} />{:else}<span class="text-accent">{t("money.anchor.set")}</span>{/if}
             </button>
           {:else if r.off === null}
             <span class="text-sub">{t("accounts.noStatement")}</span>
           {:else if Math.abs(r.off) < 0.005}
-            <span class="inline-flex items-center gap-1.5 text-good"><Icon name="check" size={15} />{t("accounts.reconciled")}</span>
+            <span class="inline-flex items-center gap-2 text-good"><Icon name="check" />{t("accounts.reconciled")}</span>
           {:else}
-            <span class="inline-flex items-center gap-1.5 text-bad"><Icon name="alert" size={15} />{t("accounts.offBy", { amount: fmt(r.off, 2) })}</span>
+            <span class="inline-flex items-center gap-2 text-bad"><Icon name="alert" />{t("accounts.offBy", { amount: fmt(r.off, 2) })}</span>
           {/if}
         {/snippet}
       </Table>
@@ -147,14 +147,14 @@
 
   <div>
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <h2 class="min-w-0 flex-1 basis-48 text-[15px] text-ink">{t("accounts.ledger")} <span class="text-[13px] text-sub">{t("accounts.activityIn", { period: periodLabel() })}</span></h2>
+      <h2 class="min-w-0 flex-1 basis-48 text-m text-ink">{t("accounts.ledger")} <span class="text-m text-sub">{t("accounts.activityIn", { period: periodLabel() })}</span></h2>
       <Button size="sm" icon="download" onclick={exportCsv}>{t("reports.exportCsv")}</Button>
       <Button size="sm" variant="primary" icon="plus" onclick={() => edit(null)}>{t("coa.add")}</Button>
     </div>
     <Card flush class="mt-3">
-      <Tabs items={tabs} value={tab} onchange={(k) => (tab = k)} label={t("accounts.title")} class="px-4 sm:px-5" />
-      <div role="group" aria-label={t("coa.filters")} class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-5">
-        <span class="inline-flex items-center gap-1.5 text-[13px] text-sub"><Icon name="filter" size={15} />{t("coa.filters")}</span>
+      <Tabs items={tabs} value={tab} onchange={(k) => (tab = k)} label={t("accounts.title")} class="px-4 sm:px-4" />
+      <div role="group" aria-label={t("coa.filters")} class="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 sm:px-4">
+        <span class="inline-flex items-center gap-2 text-m text-sub"><Icon name="filter" />{t("coa.filters")}</span>
         <Search bind:value={q} label={t("coa.search")} class="w-56 max-w-full" />
         <Select
           variant="pill"
@@ -168,18 +168,18 @@
           {#if c.key === "code"}<span class="num text-ink">{r.code}</span>
           {:else if c.key === "name"}
             <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><bdi class="text-ink">{r.label}</bdi>{#if r.archived}<Badge size="sm">{t("coa.archived")}</Badge>{/if}</span>
-            {#if !isBank(r)}<bdi dir="ltr" class="block font-mono text-[12px] break-all text-sub">{r.id}</bdi>{/if}
+            {#if !isBank(r)}<bdi dir="ltr" class="block font-mono text-s break-all text-sub">{r.id}</bdi>{/if}
           {:else if c.key === "klass"}{t(`coa.klass.${r.klass}`)}
           {:else if c.key === "sub"}<bdi>{r.sub}</bdi>
-          {:else if c.key === "side"}<span class={r.side ? "" : "text-faint"}>{side(r)}</span>
+          {:else if c.key === "side"}<span class={r.side ? "" : "text-sub"}>{side(r)}</span>
           {:else if c.key === "v"}
             {#if r.n}
               <button
                 type="button"
                 title={t("common.transactions", { n: r.n })}
                 onclick={(e) => (e.stopPropagation(), drill(r))}
-                class="rounded-md outline-none hover:underline focus-visible:ring-2 focus-visible:ring-accent/50"><Money value={r.v} currency={cur} /></button>
-            {:else}<span class="text-faint">—</span>{/if}
+                class="rounded hover:underline"><Money value={r.v} currency={cur} /></button>
+            {:else}<span class="text-sub">—</span>{/if}
           {:else}
             <IconButton icon="edit" label={t("coa.edit")} size="sm" variant="ghost" onclick={(e) => (e.stopPropagation(), edit(r))} />
           {/if}
@@ -187,7 +187,7 @@
         {#snippet empty()}<EmptyState icon="report" title={t("coa.empty")} text={t("coa.emptyHint")} compact />{/snippet}
       </Table>
     </Card>
-    <p class="mt-4 text-[13px] text-sub">{h1}<span class="font-mono whitespace-nowrap" dir="ltr">type:name</span>{h2}</p>
+    <p class="mt-4 text-m text-sub">{h1}<span class="font-mono whitespace-nowrap" dir="ltr">type:name</span>{h2}</p>
   </div>
 </div>
 

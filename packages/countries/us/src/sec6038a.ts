@@ -159,7 +159,7 @@ export interface Sec6038ASafeHarborInput {
   readonly taxYear: number;
   readonly accountingBasis?: "cash" | "accrual";
   readonly profile: UsProfile & {
-    /** State Secretary of State Filing ID (e.g., Wyoming `2026-001915867`). */
+    /** State Secretary of State Filing ID (e.g., Wyoming `2026-000000001`). */
     readonly stateFilingId?: string;
     readonly registeredAgentName?: string;
     readonly registeredAgentAddress?: string;
@@ -323,13 +323,13 @@ function findMatchedIlTxn(
 
 /**
  * Compiles all 6 statutory `26 CFR § 1.6038A-3(c)(2)(i)–(vi)` Safe-Harbor record categories + `§ 1.6038A-3(f)(2)` non-U.S.
- * maintenance compliance for a foreign-owned U.S. Disregarded Entity (such as `Dolmen Gate Media LLC`).
+ * maintenance compliance for a foreign-owned U.S. Disregarded Entity.
  */
 export function buildSec6038ASafeHarborPack(input: Sec6038ASafeHarborInput): Sec6038ASafeHarborPack {
   const { taxYear, profile } = input;
   const basis = input.accountingBasis ?? "cash";
   const fx = input.fxUsdToIls;
-  const entityName = profile.legalName?.trim() || "Dolmen Gate Media LLC";
+  const entityName = profile.legalName?.trim() || "US LLC";
   const ownerName = (profile.ownerLegalName ?? profile.owner ?? "").trim() || "Foreign Sole Member";
   const ownerRefId =
     profile.ownerReferenceId && isValidReferenceId(profile.ownerReferenceId) ? profile.ownerReferenceId : defaultReferenceId(entityName, ownerName, 1);

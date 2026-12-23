@@ -52,7 +52,7 @@
       error={err || null}
       autofocus
     />
-    <button type="button" class="text-[13px] text-sub hover:text-ink hover:underline" onclick={forgot}>{t("vault.forgot")}</button>
+    <button type="button" class="text-m text-sub hover:text-ink hover:underline" onclick={forgot}>{t("vault.forgot")}</button>
   </form>
   {#snippet actions()}
     <Button variant="ghost" onclick={close}>{t("common.cancel")}</Button>

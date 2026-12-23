@@ -71,22 +71,22 @@
   });
 
   const open = $derived(checks.filter((c) => c[0] === "bad" || c[0] === "warn").length);
-  const ICON: Record<Status, [IconName | "", string]> = { ok: ["tick", "bg-good"], warn: ["alert", "bg-warn"], bad: ["x", "bg-bad"], todo: ["", "bg-faint"] };
+  const ICON: Record<Status, [IconName | "", string]> = { ok: ["tick", "bg-good"], warn: ["alert", "bg-warn"], bad: ["x", "bg-bad"], todo: ["", "bg-sub"] };
 </script>
 
-<p class="px-4 py-3 text-[14px] text-sub sm:px-8" role="status">{open ? t("taxChecks.open", { n: open }) : t("taxChecks.allGood")}</p>
+<p class="px-4 py-3 text-m text-sub sm:px-8" role="status">{open ? t("taxChecks.open", { n: open }) : t("taxChecks.allGood")}</p>
 <ul>
   {#each checks as [s, title, text, link], i (i)}
-    <li class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-4 hover:bg-hover sm:px-8">
-      <span class="grid size-5 shrink-0 place-items-center self-start rounded-full text-white {ICON[s][1]}" aria-hidden="true">
-        {#if ICON[s][0]}<Icon name={ICON[s][0] as IconName} size={12} />{:else}<span class="size-1 rounded-full bg-white"></span>{/if}
+    <li class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-4 hover:bg-fill sm:px-8">
+      <span class="grid size-5 shrink-0 place-items-center self-start rounded-full text-panel {ICON[s][1]}" aria-hidden="true">
+        {#if ICON[s][0]}<Icon name={ICON[s][0] as IconName} />{:else}<span class="size-1 rounded-full bg-paper"></span>{/if}
       </span>
       <div class="min-w-0 flex-1 basis-48">
-        <div class="text-[14px] text-ink">{title}</div>
-        {#if text}<div class="mt-0.5 text-[13px] text-sub">{text}</div>{/if}
+        <div class="text-m text-ink">{title}</div>
+        {#if text}<div class="mt-0 text-m text-sub">{text}</div>{/if}
       </div>
       {#if link}
-        <Button variant="ghost" size="sm" class="max-sm:ms-9" aria-label={t("taxChecks.goTo", { title })} href={link === "return" ? undefined : link} onclick={link === "return" ? onreturn : undefined}>{t("taxChecks.go")}</Button>
+        <Button variant="ghost" size="sm" class="max-sm:ms-8" aria-label={t("taxChecks.goTo", { title })} href={link === "return" ? undefined : link} onclick={link === "return" ? onreturn : undefined}>{t("taxChecks.go")}</Button>
       {/if}
     </li>
   {/each}

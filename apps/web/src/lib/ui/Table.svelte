@@ -42,13 +42,13 @@
     class?: string;
   } = $props();
   const read = (r: R, c: Column<R>) => (c.value ? c.value(r) : (r as Record<string, unknown>)[c.key]);
-  const pad = "px-3 first:ps-4 last:pe-4 sm:first:ps-5 sm:last:pe-5";
+  const pad = "px-3 first:ps-4 last:pe-4 sm:first:ps-4 sm:last:pe-4";
   const align = (c: Column<R>) => [c.numeric ? "num text-end whitespace-nowrap" : c.wrap ? "min-w-48" : "whitespace-nowrap", c.class];
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex (a scrollable region must be keyboard-focusable to scroll) -->
 <div data-ui="table" class={["max-w-full overflow-auto overscroll-x-contain", stack && "stack", cls]} style:max-height={maxHeight} role="region" aria-label={caption} tabindex={caption ? 0 : undefined}>
-  <table class="w-full border-separate border-spacing-0 text-[14px]">
+  <table class="w-full border-separate border-spacing-0 text-m">
     {#if caption}<caption class="sr-only">{caption}</caption>{/if}
     <thead>
       <tr>
@@ -56,10 +56,10 @@
           <th
             scope="col"
             aria-sort={c.sortable && onsort ? (sort?.key === c.key ? (sort.dir === "asc" ? "ascending" : "descending") : "none") : undefined}
-            class={["sticky top-0 z-[1] h-9 border-b border-line bg-panel font-normal text-[13px] whitespace-nowrap text-sub", pad, c.numeric ? "text-end" : "text-start", c.class]}>
+            class={["sticky top-0 z-[1] h-8 border-b border-line bg-panel font-normal text-m whitespace-nowrap text-sub", pad, c.numeric ? "text-end" : "text-start", c.class]}>
             {#if c.sortable && onsort}
-              <button type="button" onclick={() => onsort(c.key)} class="inline-flex items-center gap-1 rounded outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/50">
-                {c.label}<Icon name="sort" size={12} class={sort?.key === c.key ? "text-ink" : "text-faint"} />
+              <button type="button" onclick={() => onsort(c.key)} class="inline-flex items-center gap-1 rounded hover:text-ink">
+                {c.label}<Icon name="sort" class={sort?.key === c.key ? "text-ink" : "text-sub"} />
               </button>
             {:else if c.hideLabel}<span class="sr-only">{c.label}</span>{:else}{c.label}{/if}
           </th>
@@ -74,11 +74,11 @@
           onkeydown={onrowclick && ((e: KeyboardEvent) => (e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && (e.preventDefault(), onrowclick(r)))}
           data-selected={selected?.(r) || undefined}
           class={[
-            "transition-colors hover:bg-hover data-selected:bg-accent/9",
-            onrowclick && "cursor-pointer outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60",
+            "transition-colors hover:bg-fill data-selected:bg-accent/15",
+            onrowclick && "cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent/60",
           ]}>
           {#each columns as c (c.key)}
-            <td data-label={c.hideLabel ? undefined : c.label} class={["h-11 border-b border-line py-2 text-ink-2", pad, align(c)]}>
+            <td data-label={c.hideLabel ? undefined : c.label} class={["h-10 border-b border-line py-2 text-ink", pad, align(c)]}>
               {#if cell}{@render cell(r, c)}{:else}{read(r, c) ?? ""}{/if}
             </td>
           {/each}
@@ -87,7 +87,7 @@
         {#if empty}<tr><td colspan={columns.length}>{@render empty()}</td></tr>{/if}
       {/each}
     </tbody>
-    {#if foot}<tfoot class="[&_td]:h-11 [&_td]:px-3 [&_td]:font-medium [&_td]:whitespace-nowrap [&_td]:text-ink [&_td:first-child]:ps-4 [&_td:last-child]:pe-4 sm:[&_td:first-child]:ps-5 sm:[&_td:last-child]:pe-5">{@render foot()}</tfoot>{/if}
+    {#if foot}<tfoot class="[&_td]:h-10 [&_td]:px-3 [&_td]:font-bold [&_td]:whitespace-nowrap [&_td]:text-ink [&_td:first-child]:ps-4 [&_td:last-child]:pe-4 sm:[&_td:first-child]:ps-4 sm:[&_td:last-child]:pe-4">{@render foot()}</tfoot>{/if}
   </table>
 </div>
 
@@ -104,7 +104,7 @@
       clip-path: inset(50%);
     }
     .stack tr {
-      padding: 0.5rem 0.625rem; /* td adds 0.375rem back: inline controls use -mx-1.5 */
+      padding: 0.5rem 0.625rem; /* td adds 0.375rem back: inline controls use -mx-2 */
       border-bottom: 1px solid var(--color-line);
     }
     .stack td {
@@ -135,7 +135,7 @@
       content: attr(data-label);
       flex-shrink: 0;
       color: var(--color-sub);
-      font-size: 13px;
+      font-size: var(--text-s);
       text-align: start;
     }
   }

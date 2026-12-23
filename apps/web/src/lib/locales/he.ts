@@ -28,6 +28,7 @@ import legal from "./parts/legal.he.ts";
 import charts from "./parts/charts.he.ts";
 import assets from "./parts/assets.he.ts";
 import cockpit from "./parts/cockpit.he.ts";
+import picture from "./parts/picture.he.ts";
 export default {
   ...a,
   ...b,
@@ -58,6 +59,7 @@ export default {
   ...charts,
   ...assets,
   ...cockpit,
+  ...picture,
   "common.cancel": "ביטול",
   "common.save": "שמירה",
   "common.delete": "מחיקה",
@@ -98,8 +100,6 @@ export default {
   "nav.home": "ראשי",
   "nav.transactions": "תנועות",
   "nav.salesBills": "מכירות וחשבונות",
-  "nav.taxHub": "מס ודיווחים",
-  "nav.sidebarAccounts": "חשבונות",
   "nav.backToApp": "חזרה לאפליקציה",
   "settings.nav.search": "חיפוש בהגדרות…",
   "settings.nav.general": "כללי",
@@ -110,9 +110,6 @@ export default {
   "txns.filters": "סינון",
   "txns.filtersClear": "ניקוי הכל",
   "txns.more": "פעולות נוספות",
-  "home.quick.invoice": "חשבונית חדשה",
-  "home.kpi.net": "רווח נקי",
-  "home.allTxns": "כל התנועות",
   "connections.personalAssets": "נכסים אישיים וארנקים (רשות)",
   "connections.personalAssetsHint": "פנסיה, תיקי השקעות וארנקי קריפטו לקריאה בלבד לחישוב שווי נקי",
   "nav.invoices": "חשבוניות",
@@ -266,32 +263,9 @@ export default {
   "period.to": "עד",
 
   // ---- ראשי ----
-  "home.greet.morning": "בוקר טוב",
-  "home.greet.afternoon": "צהריים טובים",
-  "home.greet.evening": "ערב טוב",
   "home.ask": { one: "תנועה אחת ממתינה לסיווג", two: "שתי תנועות ממתינות לסיווג", other: "{n} תנועות ממתינות לסיווג" },
-  "home.askHint": "בדרך כלל פחות מדקה, עם הצעות וקיצורי מקשים",
-  "home.start.title": "מתחילים מנתוני הבנק",
-  "home.start.text": "גררו דף חשבון או ייצוא CSV לכל מקום בעמוד, או חברו בנק. אחר כך מנקים את התור לסיווג והדוחות מתמלאים.",
-  "home.start.connect": "חיבור בנק",
-  "home.reviewGo": "לסיווג ←",
-  "home.cash": "מזומנים",
-  "home.today": "היום",
-  "home.endOf": "סוף {month}",
   "home.payments": { one: "תקבול אחד", two: "שני תקבולים", other: "{n} תקבולים" },
-  "home.mode.revenue": "הכנסות",
-  "home.mode.expenses": "הוצאות",
-  "home.mode.profit": "רווח",
-  "home.mode.business": "הכנסות מעסק",
-  "home.mode.in": "כל הכספים הנכנסים",
-  "home.netIncome": "רווח נקי",
-  "home.refund": "החזר מס · {year}",
-  "home.taxToPay": "מס לתשלום · {year}",
-  "home.afterPoints": "אחרי {points} נקודות זיכוי",
   "home.credits": "זיכויים",
-  "home.zairCeiling": "תקרת עוסק זעיר",
-  "home.chart.mode": "תרשים",
-  "home.recent": "פעילות אחרונה",
 
   // ---- תנועות ----
   "txns.tab.all": "הכול",

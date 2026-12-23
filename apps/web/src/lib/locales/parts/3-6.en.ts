@@ -17,7 +17,6 @@ export default {
   "invoices.zeroVat": "Zero-rated (0% VAT)",
   "invoices.zeroVatHint": "For services exported to a customer abroad.",
   "invoices.lines": "Lines",
-  "invoices.line": "Line {n}",
   "invoices.dueTerms": "Payment terms",
   "invoices.list": "Documents",
   "invoices.loose.more": { one: "and {n} more", other: "and {n} more" },

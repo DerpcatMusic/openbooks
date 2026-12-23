@@ -190,10 +190,10 @@ describe("Wise", () => {
         seen[c2.url.pathname] = 1;
         return stmt(
           [
-            { ...tx("TRANSFER-55", -1004, "Sent money to Dolmen One Zero"), totalFees: { value: 4, currency: "EUR" } },
+            { ...tx("TRANSFER-55", -1004, "Sent money to Example One Zero"), totalFees: { value: 4, currency: "EUR" } },
             {
-              ...tx("DEPOSIT-8", 990, "Received money from Dolmen Gate Media LLC"),
-              details: { description: "x", senderName: "DOLMEN GATE MEDIA LLC", paymentReference: "DGM 1025" },
+              ...tx("DEPOSIT-8", 990, "Received money from Example Studio Media LLC"),
+              details: { description: "x", senderName: "EXAMPLE STUDIO MEDIA LLC", paymentReference: "DGM 1025" },
             },
           ],
           90,
@@ -203,8 +203,8 @@ describe("Wise", () => {
     expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-secret-1" } }), s.layer)).toEqual({});
     const parsed = rowsOf("wise-sync.json").rows;
     expect(parsed.map((r) => r.link)).toEqual([
-      { ref: "DGM 1025", party: "DOLMEN GATE MEDIA LLC" },
-      { to: { amount: 3610, currency: "ILS" }, ref: "Oct payout", party: "Dolmen One Zero", fee: 4, transferId: "TRANSFER-55" },
+      { ref: "DGM 1025", party: "EXAMPLE STUDIO MEDIA LLC" },
+      { to: { amount: 3610, currency: "ILS" }, ref: "Oct payout", party: "Example One Zero", fee: 4, transferId: "TRANSFER-55" },
     ]);
     expect(parsed.map((r) => r.memo)).toEqual(["DGM 1025", "Oct payout"]);
   });
@@ -273,7 +273,7 @@ describe("Wise", () => {
             {
               id: "act-dep-1",
               type: "BALANCE_DEPOSIT",
-              title: "<positive>Dolmen Gate Media LLC</positive>",
+              title: "<positive>Example Studio Media LLC</positive>",
               description: "Owner draw",
               primaryAmount: "+ 1,400.00 USD",
               secondaryAmount: "",
@@ -312,7 +312,7 @@ describe("Wise", () => {
     expect(await go(connect("t", { provider: "wise", credentials: { wiseToken: "tok-il-1" } }), s.layer)).toEqual({});
     const { rows } = rowsOf("wise-sync.json");
     expect(rows.map((r) => [r.account, r.amount, r.desc, r.memo])).toEqual([
-      ["Wise ••USD", 1400, "Dolmen Gate Media LLC", "Owner draw"],
+      ["Wise ••USD", 1400, "Example Studio Media LLC", "Owner draw"],
       ["Wise ••USD", -1000, "One Zero Bank", "October IL transfer · Sent · fx=1000_USD->3720_ILS rate=3.72"],
     ]);
     expect(rows[1]!.link).toMatchObject({
@@ -526,7 +526,7 @@ describe("Wise", () => {
               id: "act-dep-780",
               type: "BALANCE_DEPOSIT",
               resource: { type: "TRANSFER", id: "780" },
-              title: "DOLMEN GATE MEDI",
+              title: "EXAMPLE STUDIO MEDI",
               description: "Added",
               primaryAmount: "412.00 USD",
               status: "COMPLETED",
@@ -597,7 +597,7 @@ describe("Wise", () => {
     const algRow = rows.find((r) => r.desc === "Sent money to One Zero Alg")!;
     expect(algRow.link?.fee).toBe(5.56);
     expect(algRow.memo).toContain("fee=5.56_USD");
-    const depRow = rows.find((r) => r.desc === "DOLMEN GATE MEDI")!;
+    const depRow = rows.find((r) => r.desc === "EXAMPLE STUDIO MEDI")!;
     expect([depRow.account, depRow.amount]).toEqual(["Wise ••USD", 412]);
     const out777 = inbox("wise-sync.json")
       .accounts.flatMap((a: { txns: { identifier: string; chargedAmount: number }[] }) => a.txns)
@@ -647,7 +647,7 @@ describe("Wise", () => {
               id: "a-in-usd",
               type: "BALANCE_DEPOSIT",
               resource: { type: "TRANSFER", id: "903" },
-              title: "DOLMEN GATE MEDI",
+              title: "EXAMPLE STUDIO MEDI",
               description: "Added",
               primaryAmount: "100.00 USD",
               status: "COMPLETED",

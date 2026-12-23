@@ -152,3 +152,35 @@ export function llcObligations(y: number, T: UsTable, p: UsProfile = {}): (Oblig
 }
 export const missingProfile = (p: UsProfile) =>
   (Object.keys(PROFILE_FIELDS) as (keyof typeof PROFILE_FIELDS)[]).filter((k) => !p[k]).map((k) => PROFILE_FIELDS[k]);
+
+/** Every answer the 5472 + 1120 packet takes from its owner, in the form's own terms: what an assistant asks for and saves. */
+export const LABELS_5472 = {
+  legalName: "Company legal name",
+  ein: "Company EIN",
+  state: "State of formation",
+  formed: "Date formed",
+  address: "US business street address",
+  cityStateZip: "City, state and ZIP",
+  business: "Principal business activity",
+  naics: "NAICS business code",
+  ownerLegalName: "Owner's legal name in English (line 4a)",
+  ownerAddress: "Owner's address (line 4a)",
+  ownerTin: "Owner's tax ID in their own country (line 4b(3))",
+  ownerReferenceId: "Owner's reference ID: letters and digits only (line 4b(2))",
+  ownerUsTin: "Owner's US tax ID, if any (line 4b(1))",
+  ownerCountry: "Owner's country",
+  ownerCitizenship: "Owner's citizenship (line 4d)",
+  ownerResidence: "Country where the owner files as a tax resident (line 4e)",
+  ownerBusinessCountry: "Country where the owner does business (line 4c)",
+  businessCountries: "Country where the company does business (line 1o)",
+  taxReturnCountry: "Country where the company itself files as a tax resident; empty when none (line 1n)",
+  q37: "37. Did the reporting corporation import goods from a foreign related party?",
+  q38a: "38a. Is basis or inventory cost greater than customs value?",
+  q38c: "38c. Are valuation documents available in the U.S.?",
+  q39: "39. Was the foreign parent a participant in any cost sharing arrangement (CSA)?",
+  q40a: "40a. Any deduction disallowed under section 267A (hybrid transactions)?",
+  q41a: "41a. Any FDII / FDDEI transactions with a foreign related party?",
+  q42a: "42a. Any loan using safe-haven interest rates (100%–130% AFR)?",
+  q42b: "42b. Any loan using an interest rate outside the safe-haven range?",
+  q43a: "43a. Issued a covered debt instrument under Reg. §1.385-3? (C-corp only)",
+} as const satisfies Partial<Record<keyof UsProfile | keyof PartVIIAnswers, string>>;

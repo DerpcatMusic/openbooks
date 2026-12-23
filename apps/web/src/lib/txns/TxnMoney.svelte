@@ -12,4 +12,4 @@
 </script>
 
 <span title={inBooks}><Money value={v} currency={x.native?.currency ?? cur} {plus} class="{v > 0 ? 'text-good' : 'text-ink'} {cls}" /></span>
-{#if both && inBooks}<div class="mt-1 text-[13px] leading-5 text-sub num">{inBooks}</div>{/if}
+{#if both && inBooks}<div class="mt-1 text-m text-sub num">{inBooks}</div>{/if}

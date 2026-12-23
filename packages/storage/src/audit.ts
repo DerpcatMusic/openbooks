@@ -24,7 +24,8 @@ export interface AuditRow {
   after: unknown;
 }
 
-export const CAP = 8_000;
+/** Large enough to keep a whole batch (hundreds of rows, or a full rule list), so it can be undone. */
+export const CAP = 100_000;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const keyed = (v: unknown) => Array.isArray(v) && v.every((x) => isObj(x) && typeof x.id === "string");
 
@@ -62,13 +63,53 @@ export function capped(v: unknown): string | null {
   return JSON.stringify({ truncated: true, sha256: createHash("sha256").update(s).digest("hex"), bytes: s.length, ...summary });
 }
 
+/** Applies the reverse of one recorded change to the doc as it is now. Throws a message when something changed the same part since. */
+export function reverse(now: unknown, row: Pick<AuditRow, "before" | "after">): unknown {
+  const { before, after } = row;
+  if ([before, after].some((v) => isObj(v) && v.truncated === true)) throw new Error("This change was too large to be kept in full, so it can't be undone.");
+  const moved = () => new Error("Something changed the same entries since, so this can't be undone on its own. Undo the later change first.");
+  if ((keyed(before) || before == null) && (keyed(after) || after == null) && (keyed(now) || now == null) && (before != null || after != null)) {
+    const b = new Map(((before ?? []) as { id: string }[]).map((x) => [x.id, x])),
+      a = new Map(((after ?? []) as { id: string }[]).map((x) => [x.id, x])),
+      cur = [...((now ?? []) as { id: string }[])];
+    for (const id of new Set([...b.keys(), ...a.keys()])) {
+      const i = cur.findIndex((x) => x.id === id);
+      if (canon(cur[i]) !== canon(a.get(id))) throw moved();
+      const old = b.get(id);
+      if (old && i >= 0) cur[i] = old;
+      else if (old) cur.push(old);
+      else cur.splice(i, 1);
+    }
+    return cur;
+  }
+  if ((isObj(before) || before == null) && (isObj(after) || after == null) && (isObj(now) || now == null)) {
+    const b = (before ?? {}) as Record<string, unknown>,
+      a = (after ?? {}) as Record<string, unknown>,
+      cur = { ...((now ?? {}) as Record<string, unknown>) };
+    for (const k of new Set([...Object.keys(b), ...Object.keys(a)])) {
+      if (canon(cur[k]) !== canon(a[k])) throw moved();
+      if (k in b) cur[k] = b[k];
+      else delete cur[k];
+    }
+    return before === null && !Object.keys(cur).length ? null : cur;
+  }
+  if (canon(now) !== canon(after)) throw moved();
+  return before;
+}
+
+/** The moment of a change, never one this business already has: undo() takes back everything of one moment, so two changes in the same millisecond must differ. */
+export function moment(db: Database, entity: string): string {
+  const last = db.query<{ at: string | null }, [string]>("select max(at) as at from audit where entity = ?").get(entity)?.at;
+  return new Date(Math.max(Date.now(), last ? Date.parse(last) + 1 : 0)).toISOString();
+}
+
 /** Append one row. Call inside the change's own transaction. Nothing is written when nothing changed. */
 export function audit(db: Database, row: Omit<AuditRow, "id" | "at"> & { at?: string }, whole = false) {
   if (canon(row.before) === canon(row.after)) return;
   const d = whole ? { before: row.before, after: row.after } : delta(row.before, row.after);
   db.query("insert into audit (entity, at, actor, kind, target, before, after) values (?, ?, ?, ?, ?, ?, ?)").run(
     row.entity,
-    row.at ?? new Date().toISOString(),
+    row.at ?? moment(db, row.entity),
     row.actor,
     row.kind,
     row.target,
