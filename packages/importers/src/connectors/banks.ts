@@ -513,6 +513,7 @@ const wiseActivitiesProfile = (token: string, profileId: string, balances: Json[
         const to = !isCredit && hasTgt && tgtCur !== srcCur ? { amount: Math.abs(tgtVal!), currency: tgtCur } : undefined;
         // Resolve exact Wise fee on outbound transfers via non-SCA quote endpoint (with algebraic fallback when rate + targetValue are present).
         let transferFee: number | null = null;
+        let feeFromQuote = false;
         const quoteUuid = str(tr.quoteUuid).trim();
         if (!isCredit && quoteUuid && budget.etaErrs < WISE_ERR_LIMIT) {
           const qr = yield* wiseGet(token, `/v3/profiles/${profileId}/quotes/${quoteUuid}`, {}, privateKey).pipe(Effect.orElseSucceed(() => null));
@@ -528,7 +529,10 @@ const wiseActivitiesProfile = (token: string, profileId: string, balances: Json[
               opts.find((o) => !o.disabled) ??
               opts[0];
             const ft = amount(((picked?.fee ?? null) as Json | null)?.total ?? qj.fee);
-            if (ft !== null && ft > 0) transferFee = Math.round(ft * 100) / 100;
+            if (ft !== null && ft > 0) {
+              transferFee = Math.round(ft * 100) / 100;
+              feeFromQuote = true;
+            }
           }
         }
         if (transferFee === null && !isCredit && hasTgt && rate !== null && rate > 0) {
@@ -570,6 +574,26 @@ const wiseActivitiesProfile = (token: string, profileId: string, balances: Json[
           status: "completed",
           ...(Object.keys(link).length ? { link } : {}),
         });
+        // Wise /v1/transfers returns post-fee net `sourceValue` for balance-funded outbound transfers
+        // (`srcVal * rate ≈ tgtVal` or same-currency), while Wise debits `srcVal + transferFee` from the balance.
+        // Emit the sibling unlinked fee row (matching type=FLAT statement semantics) so account balances reconcile to 0.00.
+        const isNetSourceVal =
+          !isCredit &&
+          transferFee !== null &&
+          transferFee > 0 &&
+          feeFromQuote &&
+          (!hasTgt || tgtCur === srcCur || (rate !== null && rate > 0 && Math.abs(srcVal * rate - Math.abs(tgtVal!)) <= 0.15));
+        if (isNetSourceVal) {
+          acctFor(bookCur).txns.push({
+            date,
+            chargedAmount: -transferFee!,
+            chargedCurrency: bookCur,
+            description: "Wise transfer fee",
+            memo: resId ? `Fee for TRANSFER-${resId}${party ? ` (${party})` : ""}` : `Fee for ${party || title}`,
+            identifier: resId ? `TRANSFER-${resId}#fee` : `${actId}#fee`,
+            status: "completed",
+          });
+        }
         continue;
       }
 

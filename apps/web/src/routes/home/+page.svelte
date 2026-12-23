@@ -49,6 +49,7 @@
     prevExpenses = $derived(prev.cogs + prev.opex);
   const netProfit = $derived(revenue - expenses),
     prevNet = $derived(prevRevenue - prevExpenses);
+  const ownerDraws = $derived(-ts.filter((x) => group(x.category) === "equity").reduce((a, x) => a + baseOf(x), 0));
 
   type Item = { key: string; label: string; value: number; color: string };
   const inByType = $derived.by(() => {
@@ -605,7 +606,14 @@
         </a>
       {:else}
         <div class="panel p-5">
-          <Stat label={t("home.kpi.net")} value={netProfit} currency={cur} size="md" delta={delta(netProfit, prevNet)} hint={periodLabel(p)} />
+          <Stat
+            label={t("home.kpi.net")}
+            value={netProfit}
+            currency={cur}
+            size="md"
+            delta={delta(netProfit, prevNet)}
+            hint={Math.abs(ownerDraws) >= 1 ? `${periodLabel(p)} · ${moneyText(Math.abs(ownerDraws), cur, false)} ${ownerDraws > 0 ? "drawn" : "contributed"}` : periodLabel(p)}
+          />
         </div>
       {/if}
     </section>

@@ -6,7 +6,7 @@ import type { Database } from "bun:sqlite";
 import { baseId, ledger, type Coa } from "@openbooks/core";
 import type { RuleInput, SplitsDoc, StoredTxn, TagsDoc, Txn } from "@openbooks/schema";
 import { ensureV2Schema } from "./schema-v2.ts";
-import { canonicalFingerprint, normalizeCurrency, normalizeDesc, postJournalEntry, v2ToMinor, v2Ulid } from "./v2-repo.ts";
+import { canonicalFingerprint, normalizeCurrency, normalizeDesc, postJournalEntry, reverseJournalEntry, v2ToMinor, v2Ulid } from "./v2-repo.ts";
 
 type AccountKind = "asset" | "liability" | "equity" | "revenue" | "expense";
 
@@ -372,11 +372,28 @@ export function migrateV1ToV2(db: Database, opts?: { actor?: string }): Migratio
         `insert or ignore into txn_aliases (entity, source_kind, external_account_id, alias_key, source_record_id, created_at)
          values (?, 'legacy_v1_uid', ?, ?, ?, ?)`,
       );
-      const hasPostingForSource = db.query<{ n: number }, [string]>("select count(*) as n from posting where source_record_id = ?");
+      const getActiveEntryForSource = db.query<{ id: string; entry_date: string }, [string, string]>(
+        `select distinct je.id, je.entry_date
+         from journal_entry je
+         join posting p on p.entry_id = je.id
+         where je.entity = ? and je.kind = 'bank_txn' and je.status = 'posted' and p.source_record_id = ?
+         order by je.created_at desc
+         limit 1`,
+      );
+      const getEntryPostingsSig = db.query<{ account_id: string; amount_minor: number; currency: string }, [string]>(
+        "select account_id, amount_minor, currency from posting where entry_id = ? order by id",
+      );
       const insTag = db.query("insert or ignore into posting_tag (posting_id, tag) values (?, ?)");
-      const getSourcePostings = db.query<{ id: number; memo: string }, [string]>("select id, memo from posting where source_record_id = ? order by id");
+      const getSourcePostings = db.query<{ id: number; memo: string }, [string]>(
+        `select p.id, p.memo
+         from posting p
+         join journal_entry je on je.id = p.entry_id
+         where p.source_record_id = ? and je.kind = 'bank_txn' and je.status = 'posted'
+         order by p.id`,
+      );
 
       const legacyToSourceId = new Map<string, string>();
+      const liveSourceIds = new Set<string>();
       const splitTagsBySource = new Map<string, Map<number, string[]>>();
 
       for (const txn of ent.rawTxns) {
@@ -418,6 +435,7 @@ export function migrateV1ToV2(db: Database, opts?: { actor?: string }): Migratio
           insAlias.run(ent.id, txn.account, txn.id, sourceRecordId, now);
         }
         legacyToSourceId.set(txn.id, sourceRecordId);
+        liveSourceIds.add(sourceRecordId);
 
         const classifiedRows = ledgerByBaseId.get(txn.id) ?? [];
         if (classifiedRows.length === 0 || amountMinor === 0) continue;
@@ -436,60 +454,85 @@ export function migrateV1ToV2(db: Database, opts?: { actor?: string }): Migratio
           if (perSplit.size > 0) splitTagsBySource.set(sourceRecordId, perSplit);
         }
 
-        if ((hasPostingForSource.get(sourceRecordId)?.n ?? 0) === 0) {
-          const postings: Array<{
-            accountId: string;
-            amountMinor: number;
-            currency: string;
-            sourceRecordId: string;
-            memo: string;
-          }> = [
-            {
-              accountId: txn.account,
-              amountMinor,
-              currency,
-              sourceRecordId,
-              memo: data.memo ?? "",
-            },
-          ];
+        const postings: Array<{
+          accountId: string;
+          amountMinor: number;
+          currency: string;
+          sourceRecordId: string;
+          memo: string;
+        }> = [
+          {
+            accountId: txn.account,
+            amountMinor,
+            currency,
+            sourceRecordId,
+            memo: data.memo ?? "",
+          },
+        ];
 
-          if (isSplit) {
-            const contraLines = classifiedRows
-              .map((r) => ({
-                idx: splitIndexOf(r.id),
-                minor: v2ToMinor(r.amount, currency),
-                account: r.category,
-                memo: r.memo ?? "",
-              }))
-              .filter((c) => c.minor !== 0);
+        if (isSplit) {
+          const contraLines = classifiedRows
+            .map((r) => ({
+              idx: splitIndexOf(r.id),
+              minor: v2ToMinor(r.amount, currency),
+              account: r.category,
+              memo: r.memo ?? "",
+            }))
+            .filter((c) => c.minor !== 0);
 
-            for (const c of contraLines) {
-              const cat = canonicalV2Category(c.account, c.minor);
-              ensureAccount.run(ent.id, cat, inferAccountKind(cat), null, null, null, null, null, 0);
-              const splitMemo = c.idx >= 0 ? (c.memo ? `split:${c.idx} ${c.memo}` : `split:${c.idx}`) : c.memo;
-              postings.push({
-                accountId: cat,
-                amountMinor: -c.minor,
-                currency,
-                sourceRecordId,
-                memo: splitMemo,
-              });
-            }
-          } else {
-            const r = classifiedRows[0]!;
-            const cat = canonicalV2Category(r.category, amountMinor);
+          for (const c of contraLines) {
+            const cat = canonicalV2Category(c.account, c.minor);
             ensureAccount.run(ent.id, cat, inferAccountKind(cat), null, null, null, null, null, 0);
+            const splitMemo = c.idx >= 0 ? (c.memo ? `split:${c.idx} ${c.memo}` : `split:${c.idx}`) : c.memo;
             postings.push({
               accountId: cat,
-              amountMinor: -amountMinor,
+              amountMinor: -c.minor,
               currency,
               sourceRecordId,
-              memo: r.memo ?? data.memo ?? "",
+              memo: splitMemo,
             });
           }
+        } else {
+          const r = classifiedRows[0]!;
+          const cat = canonicalV2Category(r.category, amountMinor);
+          ensureAccount.run(ent.id, cat, inferAccountKind(cat), null, null, null, null, null, 0);
+          postings.push({
+            accountId: cat,
+            amountMinor: -amountMinor,
+            currency,
+            sourceRecordId,
+            memo: r.memo ?? data.memo ?? "",
+          });
+        }
 
+        const expectedSig = postings.map((p) => `${p.accountId}|${p.amountMinor}|${p.currency}`).join(";");
+        const activeEntry = getActiveEntryForSource.get(ent.id, sourceRecordId);
+        let needPost = true;
+        let useFreshId = false;
+        if (activeEntry) {
+          const actualSig = getEntryPostingsSig
+            .all(activeEntry.id)
+            .map((p) => `${p.account_id}|${p.amount_minor}|${p.currency}`)
+            .join(";");
+          if (actualSig === expectedSig && activeEntry.entry_date === txn.date) {
+            needPost = false;
+          } else if (!ent.closeDate || (activeEntry.entry_date > ent.closeDate && txn.date > ent.closeDate)) {
+            reverseJournalEntry(db, activeEntry.id, activeEntry.entry_date, "Reclassified");
+            useFreshId = true;
+          } else {
+            needPost = false; // respect locked closed period
+          }
+        } else {
+          // If a historical deterministic id was previously reversed, mint a fresh ULID for the replacement entry.
+          const hadDeterministic = db
+            .query<{ n: number }, [string]>("select count(*) as n from journal_entry where id = ?")
+            .get(`v1-txn:${ent.id}:${txn.id}`)?.n;
+          useFreshId = (hadDeterministic ?? 0) > 0;
+        }
+
+        if (needPost) {
           const posted = postJournalEntry(db, {
-            id: `v1-txn:${ent.id}:${txn.id}`,
+            id: useFreshId ? v2Ulid() : `v1-txn:${ent.id}:${txn.id}`,
             entity: ent.id,
             entryDate: txn.date,
             kind: "bank_txn",
@@ -511,6 +554,26 @@ export function migrateV1ToV2(db: Database, opts?: { actor?: string }): Migratio
             });
           }
         }
+      }
+
+      // Reverse any active bank_txn journal entries whose source_record no longer exists in v1 txn (e.g., deleted/moved statement file).
+      const activeBankEntries = db
+        .query<{ id: string; entry_date: string; source_record_id: string | null }, [string]>(
+          `select distinct je.id, je.entry_date, p.source_record_id
+           from journal_entry je
+           join posting p on p.entry_id = je.id
+           where je.entity = ? and je.kind = 'bank_txn' and je.status = 'posted' and p.source_record_id is not null`,
+        )
+        .all(ent.id);
+      const voidSource = db.query("update source_record set lifecycle = 'void', updated_at = ? where id = ? and lifecycle != 'void'");
+      const reversedIds = new Set<string>();
+      for (const ae of activeBankEntries) {
+        if (!ae.source_record_id || liveSourceIds.has(ae.source_record_id)) continue;
+        if (reversedIds.has(ae.id)) continue;
+        if (ent.closeDate && ae.entry_date <= ent.closeDate) continue;
+        reverseJournalEntry(db, ae.id, ae.entry_date, "Removed source statement");
+        voidSource.run(now, ae.source_record_id);
+        reversedIds.add(ae.id);
       }
 
       // Migrate tags from doc("tags").on (filtered to valid tag definitions, mirroring ledger.ts:73).
@@ -711,7 +774,7 @@ export function verifyV1VsV2Oracle(db: Database): OracleDiffReport {
       `select p.entity, p.account_id, p.currency, sum(p.amount_minor) as total_minor
        from posting p
        join journal_entry je on je.id = p.entry_id
-       where je.kind in ('bank_txn', 'manual_journal')
+       where je.kind in ('bank_txn', 'manual_journal', 'reversal')
        group by p.entity, p.account_id, p.currency`,
     )
     .all();

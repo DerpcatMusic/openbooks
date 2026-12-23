@@ -11,6 +11,7 @@ import {
   decideTransfer,
   detectMergedTransfers,
   evidence,
+  group,
   inSide,
   isCard,
   isFlow,
@@ -371,7 +372,7 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
         if (t.date >= padFrom && t.date <= padTo) paddedTransferRows.push(row);
         if (t.date < from || t.date > to) continue;
         if (t.category === "ask") uncat++;
-        if (t.amount === 0 || !isFlow(t.category)) continue;
+        if (t.amount === 0 || (!isFlow(t.category) && group(t.category) !== "equity")) continue;
         raw.push({
           entity: e.id,
           entityName,
@@ -407,6 +408,10 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
     const conv = (a: number, f: string, t: string, d: string) => (f === t ? a : convert(table, a, f, t, d));
 
     const { matches, dedupRefs } = detectMergedTransfers(paddedTransferRows, decidedDocs, { convert: conv });
+    for (const p of confirmedPairs) {
+      dedupRefs.add(refOf(p.out));
+      dedupRefs.add(refOf(p.in));
+    }
     const isCardPayoff = (m: { out: TransferRow; in: TransferRow }) => m.out.entity === m.in.entity && (isCard(m.out.account) || isCard(m.in.account));
     // Keep matched cross-window and card-payoff legs in dedupRefs so they never leak into txns as fake spending/income.
     // Filter resolved legs cleanly to arrivals in [from, to] so boundary transfers appear once (in their arrival period).

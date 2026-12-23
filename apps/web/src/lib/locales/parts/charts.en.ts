@@ -7,7 +7,7 @@ export default {
   "charts.flow.in": "In",
   "charts.flow.out": "Out",
   "charts.flow.total": "Cash flow",
-  "charts.flow.surplus": "Kept",
+  "charts.flow.surplus": "Cash retained",
   "charts.flow.deficit": "From cash balance",
   "charts.flow.other": "Other",
   "charts.flow.by": "Group by",
