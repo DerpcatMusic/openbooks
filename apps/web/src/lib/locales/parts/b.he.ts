@@ -99,7 +99,7 @@ export default {
   "connect.f.id": "מספר תעודת זהות",
   "connect.f.nationalID": "מספר תעודת זהות",
   "connect.f.num": "קוד מזהה",
-  "connect.f.card6Digits": "6 הספרות הראשונות של הכרטיס",
+  "connect.f.card6Digits": "6 הספרות האחרונות של הכרטיס",
   "connect.f.clientId": "מזהה לקוח (client ID)",
   "connect.f.secret": "סוד (secret)",
   "connect.f.env": "סביבה",

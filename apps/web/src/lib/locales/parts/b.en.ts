@@ -99,7 +99,7 @@ export default {
   "connect.f.id": "ID number (teudat zehut)",
   "connect.f.nationalID": "ID number (teudat zehut)",
   "connect.f.num": "Identification code",
-  "connect.f.card6Digits": "First 6 digits of the card",
+  "connect.f.card6Digits": "Last 6 digits of the card",
   "connect.f.clientId": "Client ID",
   "connect.f.secret": "Secret",
   "connect.f.env": "Environment",

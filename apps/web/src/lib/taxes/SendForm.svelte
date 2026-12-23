@@ -5,8 +5,10 @@
   import { t } from "#lib/i18n.svelte.ts";
   import { S, load, toast } from "#lib/stores/books.svelte.ts";
   import { Button, Checkbox, Dialog, Input } from "#lib/ui/index.ts";
-  let { y, bytes, name, onclose }: { y: number; bytes: Uint8Array; name: string; onclose: () => void } = $props();
-  let signed = $state<File | null>(null),
+  let { y, form = "5472+1120", bytes, name, onclose }: { y: number; form?: "5472+1120" | "7004"; bytes: Uint8Array; name: string; onclose: () => void } = $props();
+  // the extension takes no signature: it goes as it is
+  // svelte-ignore state_referenced_locally
+  let signed = $state<File | null>(form === "7004" ? new File([bytes as BlobPart], name, { type: "application/pdf" }) : null),
     sure = $state(false),
     busy = $state(false),
     known = $state(false);
@@ -33,7 +35,7 @@
     try {
       await api.faxSend(S.e, {
         year: y,
-        form: "5472+1120",
+        form,
         provider: "srfax",
         pdfBase64: await base64(signed),
         confirm: true,
@@ -52,9 +54,9 @@
 
 <Dialog open title={t("tx.send.title")} size="md" {onclose}>
   <div class="space-y-4">
-    <p>{t("tx.send.sign")}</p>
+    {#if form !== "7004"}<p>{t("tx.send.sign")}</p>{/if}
     <Button icon="download" onclick={() => void download()}>{t("tx.send.download")}</Button>
-    <label class="block text-s text-sub">{t("tx.send.signed")}<input type="file" accept="application/pdf" onchange={(e) => (signed = e.currentTarget.files?.[0] ?? null)} class="mt-1 block w-full text-m text-ink" /></label>
+    {#if form !== "7004"}<label class="block text-s text-sub">{t("tx.send.signed")}<input type="file" accept="application/pdf" onchange={(e) => (signed = e.currentTarget.files?.[0] ?? null)} class="mt-1 block w-full text-m text-ink" /></label>{/if}
     {#if signed}
       {#if !known}
         <div class="tiles">
@@ -64,7 +66,7 @@
           <Input label={t("tx.send.mail")} type="email" bind:value={mail} dir="ltr" />
         </div>
       {/if}
-      <Checkbox label={t("tx.send.sure")} description="SRFax → IRS +1 855-887-7737" bind:checked={sure} />
+      <Checkbox label={t(form === "7004" ? "tx.send.sureExt" : "tx.send.sure")} description="SRFax → IRS +1 855-887-7737" bind:checked={sure} />
       <Button variant="primary" loading={busy} disabled={!sure || (!known && (!user.trim() || !pass))} onclick={() => void send()}>{t("tx.send.go")}</Button>
     {/if}
     <p class="text-s text-sub">{t("tx.send.self")}</p>

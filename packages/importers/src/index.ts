@@ -2,6 +2,7 @@
 export * from "./read.ts";
 export * from "./uid.ts";
 export * from "./readers/onezero.ts";
+export * from "./readers/il-card.ts";
 export * from "./readers/scraper.ts";
 export * from "./readers/bit.ts";
 export * from "./readers/mercury.ts";

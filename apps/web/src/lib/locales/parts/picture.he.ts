@@ -124,6 +124,8 @@ export default {
   "tx.o.save": "לשלם פחות",
   "tx.o.you": "עליך",
   "tx.disclaimer": "לא ייעוץ מס",
+  "tx.extend": "עוד זמן",
+  "tx.send.sureExt": "קראתי ואני רוצה לשלוח עכשיו",
   "tx.send.title": "שליחה ל־IRS",
   "tx.send.wait": "ממלאים את הטופס…",
   "tx.send.download": "הורדה",

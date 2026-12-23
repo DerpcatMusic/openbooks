@@ -9,6 +9,7 @@ const m = vi.hoisted(() => {
     onezeroPdf: r("onezeroPdf"),
     onezeroJson: r("onezeroJson"),
     onezeroCsv: vi.fn((_f: ReadFile, _c?: unknown): ReadResult | null => null),
+    ilCardCsv: vi.fn((_f: ReadFile): ReadResult | null => null),
     scraperJson: r("scraperJson"),
     mercuryJson: r("mercuryJson"),
     mercuryCsv: r("mercuryCsv"),
@@ -18,6 +19,7 @@ const m = vi.hoisted(() => {
   };
 });
 vi.mock("./readers/onezero.ts", () => ({ onezeroPdf: m.onezeroPdf, onezeroJson: m.onezeroJson, onezeroCsv: m.onezeroCsv }));
+vi.mock("./readers/il-card.ts", () => ({ ilCardCsv: m.ilCardCsv }));
 vi.mock("./readers/scraper.ts", () => ({ scraperJson: m.scraperJson }));
 vi.mock("./readers/mercury.ts", () => ({ mercuryJson: m.mercuryJson, mercuryCsv: m.mercuryCsv }));
 vi.mock("./readers/bit.ts", () => ({ bitCsv: m.bitCsv }));

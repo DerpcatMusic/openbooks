@@ -23,7 +23,7 @@ import {
   sync,
 } from "./index.ts";
 import type { Conn, ScrapeCmd, ScrapeResult } from "./index.ts";
-import { run } from "./scrape.ts";
+import { friendlyError, isRetryableWafError, isWafOrCaptchaError, run } from "./scrape.ts";
 
 let dir: string;
 beforeEach(() => void (dir = fs.mkdtempSync(path.join(os.tmpdir(), "openbooks-conn-"))));
@@ -114,6 +114,22 @@ describe("scrape command checks (scrape.mjs)", () => {
     expect(r.name).toBe("One Zero");
     expect(r.errorMessage).toContain("Cloudflare");
     expect(r.errorMessage).toContain("Inbox");
+  });
+
+  it("classifies Isracard/Max Cloudflare 403/429 and Radware CAPTCHA errors as WAF blocks with actionable guidance", () => {
+    const cf = { success: false, errorType: "GENERIC", errorMessage: "Request failed with status code 429 Automation detected and blocked by server" };
+    expect(isWafOrCaptchaError(cf)).toBe(true);
+    const nice = friendlyError("isracard", cf);
+    expect(nice.name).toBe("Isracard");
+    expect(nice.errorMessage).toContain("Cloudflare/CAPTCHA");
+    expect(nice.errorMessage).toContain("Inbox");
+    expect(classifyNeedsYou(nice.errorMessage!, "isracard")).toEqual({ reason: "blocked", action: "reconnect" });
+
+    // Bad passwords, 2FA, and bare numbers must NEVER be misclassified; 429 must NOT auto-retry
+    expect(isWafOrCaptchaError({ success: false, errorType: "INVALID_PASSWORD", errorMessage: "status code 403" })).toBe(false);
+    expect(isWafOrCaptchaError({ success: false, errorType: "GENERIC", errorMessage: "error ref 40312 or id 403" })).toBe(false);
+    expect(isRetryableWafError(cf)).toBe(false);
+    expect(isRetryableWafError({ success: false, errorType: "GENERIC", errorMessage: "Cloudflare challenge blocked" })).toBe(true);
   });
 });
 

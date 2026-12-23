@@ -299,7 +299,7 @@ export const api = {
     (await request<{ result: T }>("/api/tools/run", { entity: e, name, args, lang })).result,
   faxSend: (
     e: string,
-    body: { year: number; form: "5472+1120"; provider: "srfax" | "sinch"; pdfBase64: string; confirm: true; credentials?: Record<string, string> },
+    body: { year: number; form: "5472+1120" | "7004"; provider: "srfax" | "sinch"; pdfBase64: string; confirm: true; credentials?: Record<string, string> },
   ) => request<{ receipt: FaxReceipt }>(withEntity("/api/fax/send", e), body),
   faxStatus: (e: string, id: string) => request<{ receipt: FaxReceipt }>(withEntity("/api/fax/status", e), { id }),
   faxConfig: (e: string) => request<{ providers: Record<string, { configured?: boolean }> }>(withEntity("/api/fax/config", e)),

@@ -125,7 +125,7 @@
             <div class="flex items-center gap-3">
               <span class="text-xl" aria-hidden="true">{FLAG[f.country] ?? "📄"}</span>
               <h2 class="min-w-0 flex-1 text-l font-bold">{has(`tx.f.${f.key}`) ? t(`tx.f.${f.key}`) : f.form}<span class="block text-s font-normal text-sub num">{f.form.replace(/ ?\+ ?/g, " + ")}{#if f.due}{" · "}<span class={f.due.days < 0 ? "text-bad" : f.due.days <= 30 ? "text-warn" : ""}>{mdy(f.due.date)}</span>{/if}</span></h2>
-              <Button variant={f.key === "5472" ? "primary" : "secondary"} onclick={() => void open(f.books, f.key === "5472" ? "/taxes/form" : f.country === "us" ? "/tax/us" : "/tax/il")}>{t("tx.form")}</Button>
+              <Button variant={f.key === "5472" ? "primary" : "secondary"} onclick={() => void open(f.books, f.key === "5472" ? "/taxes/form" : f.country === "us" ? "/tax/us" : "/tax/il/pdf")}>{t("tx.form")}</Button>
             </div>
             <ol class="tiles" style:--tile="7rem">
               {#each f.steps as s (s.key)}

@@ -8,11 +8,12 @@
   import { PageHeader, Select, Tabs } from "#lib/ui/index.ts";
   import { ilYear } from "../il.ts";
   import Return from "../Return.svelte";
+  import Paper1301 from "../Paper1301.svelte";
   import Checks from "../Checks.svelte";
   import Depreciation from "../Depreciation.svelte";
 
-  const tab = $derived(page.params.tab === "review" ? "review" : page.params.tab === "depreciation" ? "depreciation" : "return");
-  const show = (k: string) => goto(k === "review" || k === "depreciation" ? `/tax/il/${k}${page.url.search}` : `/tax/il${page.url.search}`, { replace: true, reset: false });
+  const tab = $derived(page.params.tab === "pdf" ? "pdf" : page.params.tab === "review" ? "review" : page.params.tab === "depreciation" ? "depreciation" : "return");
+  const show = (k: string) => goto(k === "pdf" || k === "review" || k === "depreciation" ? `/tax/il/${k}${page.url.search}` : `/tax/il${page.url.search}`, { replace: true, reset: false });
   const years = $derived(S.data!.years.map((y) => ({ value: String(y), label: t("tax.yearOption", { y }) })).reverse());
   const next = $derived(Math.max(...S.data!.years) + 1);
   const ask = $derived(ilYear(S.year).ask.length);
@@ -44,6 +45,7 @@
     label={t("tax.titleIL")}
     items={[
       { key: "return", label: t("tax.tabReturn") },
+      { key: "pdf", label: t("tx.paper") },
       { key: "review", label: t("tax.tabReview"), count: ask },
       ...(isDep ? [{ key: "depreciation", label: t("tax.tabDepreciation") }] : []),
     ]}
@@ -51,4 +53,4 @@
     onchange={show} />
 </PageHeader>
 
-{#if tab === "review"}<Checks onreturn={() => show("return")} />{:else if tab === "depreciation"}<Depreciation />{:else}<Return />{/if}
+{#if tab === "pdf"}<Paper1301 />{:else if tab === "review"}<Checks onreturn={() => show("return")} />{:else if tab === "depreciation"}<Depreciation />{:else}<Return />{/if}

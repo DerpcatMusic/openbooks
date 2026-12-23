@@ -2,6 +2,7 @@
 import type { CsvProfile, EntityMeta, StatementCheck, StatementRow } from "@openbooks/schema";
 import { bitCsv } from "./readers/bit.ts";
 import { csvDecode, mappedCsv } from "./readers/csv.ts";
+import { ilCardCsv } from "./readers/il-card.ts";
 import { mercuryCsv, mercuryJson } from "./readers/mercury.ts";
 import { onezeroCsv, onezeroJson, onezeroPdf } from "./readers/onezero.ts";
 import { isPolarCsvHeader, polarCsv, polarJson } from "./readers/polar.ts";
@@ -66,6 +67,8 @@ function pick(f: ReadFile, ctx: ReadContext): ReadResult {
     if (m) return m;
     const oz = onezeroCsv({ ...f, text }, ctx);
     if (oz) return oz;
+    const card = ilCardCsv({ ...f, text });
+    if (card) return card;
     return bitCsv(f, ctx); // Python's bit() re-reads the file as strict UTF-8 too
   }
   if (s === ".tsv") {
@@ -75,6 +78,8 @@ function pick(f: ReadFile, ctx: ReadContext): ReadResult {
     if (m) return m;
     const oz = onezeroCsv({ ...f, text }, ctx);
     if (oz) return oz;
+    const card = ilCardCsv({ ...f, text });
+    if (card) return card;
   }
   throw new Error("unsupported");
 }

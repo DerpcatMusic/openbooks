@@ -9,6 +9,7 @@ import {
   form1099NEC2026,
   form1120,
   form1120ProForma,
+  form7004,
   form5472Set,
   form8995,
   formScheduleC,
@@ -33,6 +34,7 @@ import {
 const BLANKS = {
   f5472: new URL("./f5472.pdf", import.meta.url).href,
   f1120: new URL("./f1120.pdf", import.meta.url).href,
+  f7004: new URL("./f7004.pdf", import.meta.url).href,
   schedC: new URL("./f1040sc.pdf", import.meta.url).href,
   schedSE: new URL("./f1040sse.pdf", import.meta.url).href,
   f8995: new URL("./f8995.pdf", import.meta.url).href,
@@ -177,6 +179,15 @@ export async function fill1120(d: IrsInput | CorpInput) {
   return doc.save();
 }
 
+/** Six more months for the packet: Form 7004, stamped like the 1120 it is for. */
+export async function fill7004(d: Parameters<typeof form7004>[0]) {
+  const doc = await blank("f7004");
+  write(doc, form7004(d), "7004");
+  const page = doc.getPage(0);
+  if (d.de ?? true) drawCentered(page, PRO_FORMA_STAMP, page.getHeight() - 26, 12, await doc.embedFont(StandardFonts.HelveticaBold));
+  return doc.save();
+}
+
 async function statement(d: IrsInput, partyName?: string) {
   const { doc, font, bold } = await newStatementDoc();
   const v = partV(d);
@@ -289,7 +300,7 @@ export async function filingPacket(d: IrsInput | CorpInput) {
 /** What a box on the paper is: a profile answer typed (or ticked) in place, or `jump`, one that is edited among the fields. */
 export interface Spot {
   key: string;
-  kind: "text" | "yes" | "no" | "jump";
+  kind: "text" | "yes" | "no" | "check" | "jump";
   /** Page of the packet, and the box as shares of that page from its top left corner. */
   page: number;
   x: number;

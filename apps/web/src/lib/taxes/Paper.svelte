@@ -53,6 +53,8 @@
           <input class={["spot", missing.has(s.key) && "need"]} style={at} aria-label={label(s.key)} title={label(s.key)} value={String(v ?? "")} onchange={(e) => onedit(s.key, e.currentTarget.value.trim())} />
         {:else if s.kind === "jump"}
           <button type="button" class={["spot", missing.has(s.key) && "need"]} style={at} aria-label={label(s.key)} title={label(s.key)} onclick={() => onjump(s.key)}></button>
+        {:else if s.kind === "check"}
+          <button type="button" class="spot" style={at} aria-label={label(s.key)} aria-pressed={!!v} title={label(s.key)} onclick={() => onedit(s.key, !v)}></button>
         {:else}
           <button type="button" class={["spot", missing.has(s.key) && "need"]} style={at} aria-label="{label(s.key)}: {t(`common.${s.kind}`)}" aria-pressed={v === (s.kind === "yes")} title={label(s.key)} onclick={() => onedit(s.key, s.kind === "yes")}></button>
         {/if}

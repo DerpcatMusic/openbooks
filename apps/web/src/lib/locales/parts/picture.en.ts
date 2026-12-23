@@ -120,6 +120,8 @@ export default {
   "tx.o.save": "Pay less",
   "tx.o.you": "About you",
   "tx.disclaimer": "Not tax advice",
+  "tx.extend": "More time",
+  "tx.send.sureExt": "I read it and want it sent now",
   "tx.send.title": "Send to the IRS",
   "tx.send.wait": "Filling the form…",
   "tx.send.download": "Download",

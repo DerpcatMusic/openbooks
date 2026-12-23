@@ -325,7 +325,6 @@
           <div class="space-y-3">
             {@render stmtPre(stmtV.markdown)}
             {#if stmtVI.active}{@render stmtPre(stmtVI.markdown)}{/if}
-            {@render stmtPre(ext7004.worksheetText, "text-sub")}
           </div>
         </Card>
       {/if}

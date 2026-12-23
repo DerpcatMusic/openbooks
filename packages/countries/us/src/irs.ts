@@ -40,6 +40,7 @@
 //   Page1[0].f1_14 1a gross receipts, f1_16 1c, f1_17 2 COGS, f1_18 3 gross profit, f1_19..f1_25 lines 4-10, f1_26 11 total income,
 //   f1_27..f1_41 lines 12-26 (f1_37 22 advertising, f1_41 26 other deductions), f1_42 27 total deductions,
 //   f1_43 28 taxable income before NOL, f1_47 30 taxable income, f1_48 31 total tax
+import { splitCityStateZip } from "./contractors.ts";
 import { group, isCard, type FormHook, type Obligation } from "@openbooks/core";
 import { dueOn } from "./dates.ts";
 import type { IpLicenseArrangement5472, NonmonetaryTxn5472, PartVIIAnswers, UsProfile } from "./forms.ts";
@@ -908,6 +909,36 @@ export function buildForm7004Extension(
     instructions,
     worksheetText,
   };
+}
+
+/** Form 7004 (Rev. 12-2025): the extension above, box by box. */
+export function form7004(d: Parameters<typeof buildForm7004Extension>[0]): Record<string, string> {
+  const x = buildForm7004Extension(d),
+    { out, text, check } = fields(),
+    at = (n: number, v: string | number) => text(`Page1[0].f1_${n}[0]`, v),
+    place = splitCityStateZip(x.cityStateZip),
+    yy = (iso: string) => iso.slice(2, 4);
+  at(1, x.legalName);
+  at(2, x.ein);
+  at(3, x.address);
+  at(5, place.city);
+  at(6, place.state);
+  at(7, "USA");
+  at(8, place.zip);
+  at(9, "1");
+  at(10, "2");
+  if (x.periodBegin.endsWith("-01-01")) at(11, yy(x.periodBegin));
+  else {
+    at(12, monthDay(x.periodBegin));
+    at(13, yy(x.periodBegin));
+    at(14, monthDay(x.periodEnd));
+    at(15, yy(x.periodEnd));
+    if (x.initialShortYear) check("Page1[0].c1_4[0]");
+  }
+  at(16, String(x.line6TentativeTaxUsd));
+  at(17, String(x.line7TotalPaymentsUsd));
+  at(18, String(x.line8BalanceDueUsd));
+  return out;
 }
 
 /** The C-corp's 1120 page 1 from its P&L: income lines 1–11, deductions 22/26/27, taxable income 28/30, tax 31 (flat rate, no NOL). */

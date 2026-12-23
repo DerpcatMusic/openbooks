@@ -25,6 +25,26 @@ export const KINDS = [".pdf", ".csv", ".tsv", ".json"];
 /** uid = first 12 hex of sha1("source|date|amount|desc|key"), amount as Python's str(). */
 export const uid = (r: StatementRow, amount: string) => sha1Hex(`${r.source}|${r.date}|${amount}|${r.desc}|${r.key}`).slice(0, 12);
 
+/**
+ * A card file is the backup for a card sync, so a purchase in both counts once: each synced row stands for one file row of the same
+ * card, day and amount (the shop's text differs between the two). A file without the card's last 4 digits matches any card of that issuer.
+ */
+function dropSynced(txns: readonly ParsedTxn[]): ParsedTxn[] {
+  const card = (t: ParsedTxn) => t[4].split(" ••") as [string, string?],
+    key = (t: ParsedTxn) => `${card(t)[0]}|${t[2]}|${t[3]}`,
+    synced = new Map<string, (string | undefined)[]>();
+  if (!txns.some((t) => t[6].startsWith("card-csv:"))) return [...txns];
+  for (const t of txns) if (t[6].startsWith("scraper:")) synced.set(key(t), [...(synced.get(key(t)) ?? []), card(t)[1]]);
+  return txns.filter((t) => {
+    if (!t[6].startsWith("card-csv:")) return true;
+    const left = synced.get(key(t)) ?? [],
+      last4 = card(t)[1],
+      i = left.findIndex((x) => !last4 || x === last4);
+    if (i >= 0) left.splice(i, 1);
+    return i < 0;
+  });
+}
+
 export type ParsedTxn = [e: string, id: string, date: string, amount: number, account: string, desc: string, source: string, data: string];
 export type ParsedStatement = [e: string, file: string, sig: string, checks: string, ok: number];
 
@@ -84,5 +104,5 @@ export function parseStatements(
       txns.push([e, id, r.date, r.amount, r.account, r.desc, r.source, JSON.stringify({ id, ...row })]);
     }
   }
-  return { txns, stmts };
+  return { txns: dropSynced(txns), stmts };
 }

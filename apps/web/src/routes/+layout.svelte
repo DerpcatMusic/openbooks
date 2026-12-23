@@ -138,7 +138,7 @@
       const [p = "", q] = location.hash.slice(2).split("?"),
         [v = "home", ...rest] = p.split("/");
       const map: Record<string, string> = { tax: "tax/il" };
-      const to = v === "form1301" ? `print/${rest[0] ?? ""}/1301` : [map[v] ?? v, ...rest].join("/");
+      const to = v === "form1301" ? "tax/il/pdf" : [map[v] ?? v, ...rest].join("/");
       void goto(`/${to}${q ? `?${q}` : ""}`, { replace: true });
     }
     if (!S.data) void load();

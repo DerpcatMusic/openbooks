@@ -255,7 +255,7 @@ const ROUTES: Route[] = [
   ...both("/taxximizer", { setup: `${click("main li button[aria-expanded]")}; await ${sleep(200)};` }),
   ...both("/you"),
   { e: "noa", path: `/print/${year}` },
-  { e: "noa", path: `/print/${year}/1301` },
+  { e: "noa", path: "/tax/il/pdf" },
 ];
 
 type Case = { r: Route; width: number; lang: string; theme: string; priv: boolean; open?: [string, string] };
