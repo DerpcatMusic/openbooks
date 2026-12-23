@@ -372,7 +372,7 @@ export const combinedFlow = (currency: string, from: string, to: string) =>
         if (t.date >= padFrom && t.date <= padTo) paddedTransferRows.push(row);
         if (t.date < from || t.date > to) continue;
         if (t.category === "ask") uncat++;
-        if (t.amount === 0 || (!isFlow(t.category) && group(t.category) !== "equity")) continue;
+        if (t.amount === 0 || group(t.category) === "transfer") continue;
         raw.push({
           entity: e.id,
           entityName,
