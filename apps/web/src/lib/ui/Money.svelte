@@ -12,7 +12,7 @@
     tone,
     class: cls = "",
   }: { value: number; currency?: string; cents?: boolean; plus?: boolean; tone?: "auto"; class?: string } = $props();
-  const p = $derived(moneyParts(scramble(value), currency));
+  const p = $derived(moneyParts(scramble(value), currency, cents));
 </script>
 
 <span data-ui="money" dir="ltr" class={["num whitespace-nowrap", tone === "auto" && (value < 0 ? "text-bad" : value > 0 ? "text-good" : ""), cls]}

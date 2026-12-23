@@ -2,7 +2,8 @@
   // US tax: what the IRS needs for the tax year, from the books, and the official forms filled from them. The business type picks the page:
   // a person's sole proprietorship / single-member LLC (Schedule C + SE + QBI + 1040-ES), a foreign-owned LLC or a C-corp (5472 + 1120),
   // a partnership (1065 + K-1s) or an S corporation (1120-S + K-1s). Maths: the US pack (packages/countries/us); this page gathers and shows.
-  import { S } from "#lib/stores/books.svelte.ts";
+  import { goto } from "#lib/nav.ts";
+  import { S, isUS } from "#lib/stores/books.svelte.ts";
   import { t } from "#lib/i18n.svelte.ts";
   import { PageHeader, Select } from "#lib/ui/index.ts";
   import { navKey, track } from "#lib/ustax/books.ts";
@@ -10,6 +11,10 @@
   import Individual from "./Individual.svelte";
   import PassThrough from "./PassThrough.svelte";
 
+  // Israeli books have their own return (the mirror of /tax/il)
+  $effect(() => {
+    if (!isUS()) void goto("/tax/il", { replace: true });
+  });
   const y = $derived(S.year);
   const tr = $derived(track(y));
   const yearOpts = $derived(

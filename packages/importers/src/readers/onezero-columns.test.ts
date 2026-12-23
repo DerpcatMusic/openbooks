@@ -30,4 +30,13 @@ describe("onezeroPdf full import, column layout", () => {
     expect(r.rows[3]!.desc).toBe("העברה לגילי דלל");
     expect(r.checks[0]).toMatchObject({ parsed: 300, total: 300 });
   });
+  it("proves every row was read: opening balance plus all rows is the printed closing balance", () => {
+    const at = (closing: string) =>
+      onezeroPdf(
+        { name: "oz.pdf", bytes: new Uint8Array(), text: text.replace("בכבוד רב,", `${closing}              יתרה חדשה:`) },
+        { meta: { import: "all" } },
+      ).checks[1];
+    expect(at("50ש”ח")).toMatchObject({ label: "One Zero", balance: true, period: ["2026-01-01", "2026-01-31"], parsed: 50, total: 50 });
+    expect(at("57ש”ח -")).toMatchObject({ parsed: 50, total: -57 });
+  });
 });

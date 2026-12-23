@@ -8,6 +8,7 @@
   import type { Txn } from "@openbooks/schema";
   import { S, ent, suggest, catLabel, typeLabel, classify, saveRules, mdy, reviewedDoc, setReviewed } from "#lib/stores/books.svelte.ts";
   import { t } from "#lib/i18n.svelte.ts";
+  import TxnMoney from "#lib/txns/TxnMoney.svelte";
   import { PageHeader, Button, Money, Icon, Badge } from "#lib/ui/index.ts";
   import CategorySelect from "#lib/txns/CategorySelect.svelte";
   import Transfers from "#lib/txns/Transfers.svelte";
@@ -206,7 +207,7 @@
               <li class="flex items-baseline gap-3 py-1 text-[13px]">
                 <span class="shrink-0 text-sub num">{mdy(x.date)}</span>
                 <span class="ui-align min-w-0 flex-1 truncate text-ink-2" dir="auto" title={x.memo || x.desc}>{x.memo || x.desc}</span>
-                <Money value={x.amount} currency={money} />
+                <TxnMoney {x} plus={false} />
               </li>
             {/each}
           </ul>

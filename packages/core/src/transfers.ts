@@ -43,6 +43,8 @@ export interface TransferOptions {
    * mixes an FX spread with the fee, so the closer-looking pair is often the wrong one (Mercury USD → Wise USD → ILS).
    */
   preferSame?: boolean;
+  /** Guessing, not a manual search: pairs with only the amounts behind them must not touch rows filed as income or spending. */
+  auto?: boolean;
 }
 export interface TransferMatch {
   out: TransferRow;
@@ -55,6 +57,8 @@ export interface TransferMatch {
   fee: number;
   /** How the bank's own data backs the pair: 3 = clearinghouse trace, 2 = exact converted amount or shared ref, 1 = descriptor/party, 0 = amounts only. */
   evidence: number;
+  /** The banks' own figures settle it (see `settles`): nothing left for you to confirm. Only suggestTransfers sets it. */
+  sure?: boolean;
 }
 
 export const DEFAULT_WINDOW = 4;
@@ -206,6 +210,21 @@ function open(rows: readonly TransferRow[], decided: readonly TransfersDoc[]) {
   return rows.filter((r) => r.amount !== 0 && !r.id.includes("~") && !used.has(refOf(r)));
 }
 
+/** Filed as money moving between your own pockets. */
+const MOVES: ReadonlySet<string> = new Set(["own", "transfer", "equity"]);
+const isMove = (c: string) => MOVES.has(group(c));
+const canMove = (c: string) => c === "ask" || isMove(c) || group(c) === "loan";
+
+/** The amount that landed is, to the cent, what the sending bank said would land (or what left, in one currency). */
+const exact = (m: TransferMatch) => {
+  const { out: o, in: i } = m,
+    to = o.link?.to;
+  if (to) return to.currency === i.currency && Math.abs(to.amount - i.amount) <= 0.005;
+  return o.currency === i.currency && Math.abs(o.amount + i.amount) <= 0.005;
+};
+/** Both sides are already filed as your own money moving and the amounts agree to the cent. */
+const settles = (m: TransferMatch) => isMove(m.out.category) && isMove(m.in.category) && exact(m);
+
 const filedCount = (m: TransferMatch) =>
   +!(NOT_FLOW.has(group(m.out.category)) || m.out.category === "ask") + +!(NOT_FLOW.has(group(m.in.category)) || m.in.category === "ask");
 
@@ -273,6 +292,8 @@ function pairs(outs: readonly TransferRow[], ins: readonly TransferRow[], decide
         continue;
       }
       if (o.currency !== i.currency && ev < 2 && incompatibleCategories(o.category, i.category)) continue;
+      // Close amounts are no reason to doubt a row you already filed as income or spending; only the banks' own data is.
+      if (opt.auto && ev === 0 && !(canMove(o.category) && canMove(i.category))) continue;
       out.push({ out: o, in: i, gap, diff: m.diff, fee: m.fee, evidence: ev });
     }
   }
@@ -337,9 +358,13 @@ export function suggestTransfers(rows: readonly TransferRow[], decided: readonly
     rs.filter((r) => r.amount < 0),
     rs.filter((r) => r.amount > 0),
     decided,
-    opt,
+    { ...opt, auto: true },
   );
   if (!candidates.length) return [];
+  // Two equally exact partners for one row leave the choice to you.
+  const rivals = new Map<string, number>();
+  for (const m of candidates) if (exact(m)) for (const r of [refOf(m.out), refOf(m.in)]) rivals.set(r, (rivals.get(r) ?? 0) + 1);
+  const sure = (m: TransferMatch) => settles(m) && rivals.get(refOf(m.out)) === 1 && rivals.get(refOf(m.in)) === 1;
 
   // Build bipartite adjacency keyed by refOf(out) / refOf(in) and solve each connected component independently.
   const outEdges = new Map<string, Map<string, TransferMatch>>();
@@ -417,7 +442,9 @@ export function suggestTransfers(rows: readonly TransferRow[], decided: readonly
     }
   }
 
-  return result.sort((a, b) => a.out.date.localeCompare(b.out.date) || refOf(a.out).localeCompare(refOf(b.out)));
+  return result
+    .map((m) => (sure(m) ? { ...m, sure: true } : m))
+    .sort((a, b) => a.out.date.localeCompare(b.out.date) || refOf(a.out).localeCompare(refOf(b.out)));
 }
 
 /** Manual search: every possible other side of one row within SEARCH_WINDOW days (unless `window` says otherwise), best first. */
@@ -455,7 +482,7 @@ export function detectMergedTransfers(
   opt: Pick<TransferOptions, "convert"> = {},
 ): { matches: TransferMatch[]; dedupRefs: Set<string> } {
   // Only rows still open to being a movement: a row you filed as income or spending is never silently taken out of the totals.
-  const movable = rows.filter((r) => r.category === "ask" || NOT_FLOW.has(group(r.category)));
+  const movable = rows.filter((r) => canMove(r.category));
   const matches = suggestTransfers(movable, decided, {
     ...opt,
     window: 7,
@@ -473,29 +500,39 @@ export function detectMergedTransfers(
 
 /**
  * Chain pairs into journeys, oldest first: a pair continues a journey when it leaves the account the journey's money last landed in
- * (same entity, account and currency), on or up to `window` days after it landed, for about the same amount (within `same`).
+ * (same entity, account and currency), on or up to `window` days after it landed, for about the same amount (within `same`), or for that
+ * amount less the fee the bank charged on top. The closest amount wins, whatever order the banks list a day's rows in.
  * Mercury → Wise, then Wise → One Zero is one journey of two legs; each pair belongs to exactly one journey.
  */
 export function transferJourneys(ms: readonly TransferMatch[], window = 7, same = 0.025): TransferMatch[][] {
   const sorted = [...ms].sort((a, b) => a.out.date.localeCompare(b.out.date) || refOf(a.out).localeCompare(refOf(b.out)));
-  const js: TransferMatch[][] = [];
-  for (const m of sorted) {
-    const j = js.find((j) => {
-      const l = j.at(-1)!.in,
-        gap = daysBetween(l.date, m.out.date);
-      return (
-        l.entity === m.out.entity &&
-        l.account === m.out.account &&
-        l.currency === m.out.currency &&
-        gap >= 0 &&
-        gap <= window &&
-        Math.abs(-m.out.amount - l.amount) <= Math.max(0.01, same * l.amount)
-      );
-    });
-    if (j) j.push(m);
-    else js.push([m]);
+  const links: { from: TransferMatch; to: TransferMatch; off: number; gap: number }[] = [];
+  for (const from of sorted)
+    for (const to of sorted) {
+      const l = from.in,
+        o = to.out,
+        gap = daysBetween(l.date, o.date);
+      if (from === to || l.entity !== o.entity || l.account !== o.account || l.currency !== o.currency || gap < 0 || gap > window) continue;
+      const left = -o.amount,
+        off = Math.min(Math.abs(left - l.amount), Math.abs(left + Math.abs(o.link?.fee ?? 0) - l.amount));
+      if (off <= Math.max(0.01, same * l.amount)) links.push({ from, to, off: Math.round(off * 100), gap });
+    }
+  links.sort((a, b) => a.off - b.off || a.gap - b.gap); // stable: ties keep date order
+  const next = new Map<TransferMatch, TransferMatch>(),
+    prev = new Map<TransferMatch, TransferMatch>();
+  const endOf = (m: TransferMatch): TransferMatch => (next.has(m) ? endOf(next.get(m)!) : m);
+  for (const { from, to } of links) {
+    if (next.has(from) || prev.has(to) || endOf(to) === from) continue; // taken, or it would close a circle
+    next.set(from, to);
+    prev.set(to, from);
   }
-  return js;
+  return sorted
+    .filter((m) => !prev.has(m))
+    .map((m) => {
+      const j = [m];
+      while (next.has(j.at(-1)!)) j.push(next.get(j.at(-1)!)!);
+      return j;
+    });
 }
 
 /**

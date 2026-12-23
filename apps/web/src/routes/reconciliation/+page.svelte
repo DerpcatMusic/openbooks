@@ -5,6 +5,7 @@
   import type { StatementCheck, Txn } from "@openbooks/schema";
   import { S, ent, accounts, catLabel, closeDate, closed, doc, mdy, monthYear, saveDoc, toast } from "#lib/stores/books.svelte.ts";
   import { t, locale } from "#lib/i18n.svelte.ts";
+  import TxnMoney from "#lib/txns/TxnMoney.svelte";
   import { Badge, Button, EmptyState, Icon, Input, Money, PageHeader, Select, Table, type Column } from "#lib/ui/index.ts";
   import { canMark, edit, monthCsv, monthOf, type Rec, type Recs, type Row } from "./recon.ts";
 
@@ -172,7 +173,7 @@
           {:else if c.key === "cat"}
             <span class="text-ink-2">{catLabel(r.txn.category)}</span>
           {:else if c.key === "amount"}
-            <Money value={r.txn.amount} currency={cur} plus class={r.txn.amount > 0 ? "text-good" : "text-ink"} />
+            <TxnMoney x={r.txn} />
           {:else}
             <Money value={r.balance} currency={cur} class="text-sub" />
           {/if}

@@ -181,6 +181,7 @@
         ein: usHolding.ein,
         vatId: ilSet.vatId,
         usdIls,
+        currency: ent().currency ?? "ILS",
         txns: S.data?.txns ?? [],
         boxes1301: portal1301.boxes,
         form150Json: form150.json,

@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, existsSync, readFileSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
-import { brokenSplits, zip, type ZipFile } from "@openbooks/core";
+import { brokenSplits, nativeOf, zip, type ZipFile } from "@openbooks/core";
 import type { SplitsDoc, Txn } from "@openbooks/schema";
 import type { FilingReceipt } from "./fax.ts";
 
@@ -149,9 +149,23 @@ export function buildClosePackage(opts: {
   const esc = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const csvOf = (rows: readonly Txn[]) =>
     [
-      ["id", "date", "account", "category", "amount", "currency", "desc", "memo", "tags", "why", "source", "file"].join(","),
+      ["id", "date", "account", "category", "amount", "original_amount", "original_currency", "desc", "memo", "tags", "why", "source", "file"].join(","),
       ...rows.map((t) =>
-        [t.id, t.date, t.account, t.category, t.amount.toFixed(2), t.currency ?? "", t.desc, t.memo ?? "", (t.tags ?? []).join(";"), t.why, t.source, t.file]
+        [
+          t.id,
+          t.date,
+          t.account,
+          t.category,
+          t.amount.toFixed(2),
+          nativeOf(t).toFixed(2),
+          t.native?.currency ?? "",
+          t.desc,
+          t.memo ?? "",
+          (t.tags ?? []).join(";"),
+          t.why,
+          t.source,
+          t.file,
+        ]
           .map(esc)
           .join(","),
       ),

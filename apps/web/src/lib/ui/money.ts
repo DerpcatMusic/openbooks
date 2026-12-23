@@ -24,7 +24,9 @@ export interface MoneyParts {
   cents: string;
 }
 
-export function moneyParts(n: number, currency = "ILS"): MoneyParts {
+/** Without `cents` the amount is rounded to the whole unit, not cut: 10.65 is 11. */
+export function moneyParts(amount: number, currency = "ILS", showCents = true): MoneyParts {
+  const n = showCents ? amount : Math.round(amount);
   const p = nf(currency).formatToParts(Math.abs(n));
   const pick = (t: string) =>
     p
@@ -42,6 +44,6 @@ export function moneyParts(n: number, currency = "ILS"): MoneyParts {
 
 /** Plain-text amount (aria-labels, titles, CSV-free contexts): "−₪1,234.56" or "−₪1,234" without cents. */
 export function moneyText(n: number, currency = "ILS", cents = true): string {
-  const m = moneyParts(n, currency);
+  const m = moneyParts(n, currency, cents);
   return `${m.sign}${m.symbol}${m.whole}${cents ? `.${m.cents}` : ""}`;
 }

@@ -1,16 +1,11 @@
 // The books store: one reactive State from the server (GET /api/state and every write's answer), the open entity, year, period,
 // theme, toasts, and the formatters every screen uses. Pure ledger math lives in @openbooks/core; this file only binds it to S.
 // Live updates: one EventSource on /api/events; a change for the open entity (or entity: null) re-fetches the whole state.
-import {
-  cashSeries as coreCashSeries,
-  balances as coreBalances,
-  accounts as coreAccounts,
-  suggest as coreSuggest,
-  emptyTags,
-  normalizeRule,
-} from "@openbooks/core";
+import { cashSeries as coreCashSeries, accounts as coreAccounts, suggest as coreSuggest, emptyTags, normalizeRule } from "@openbooks/core";
 import {
   bankAccounts,
+  balancesInBase,
+  currencyOf,
   baseId,
   chartOfAccounts,
   closedOn,
@@ -18,6 +13,7 @@ import {
   inPeriod,
   monthsIn,
   nextCode,
+  type Anchors,
   type BooksDoc,
   type Coa,
   type CoaEntry,
@@ -191,8 +187,12 @@ export const SERIES = ["var(--color-s1)", "var(--color-s2)", "var(--color-s3)", 
 export const accounts = () => (S.data ? coreAccounts(S.data.txns) : []);
 /** Bank and card accounts, including statement accounts that carry a balance but no transactions yet. */
 export const banks = () => (S.data ? bankAccounts(S.data.txns, S.data.checks) : []);
-/** Balance of every bank/card account at the end of day `iso`. */
-export const balances = (iso: string) => (S.data ? coreBalances(S.data.txns, S.data.checks, iso) : {});
+/**
+ * Balance of every bank/card account at the end of day `iso`, in the books' currency. Fixed on the balances the statements print, so an
+ * opening balance from before the books counts; an account in another currency goes at the rate of its latest row that day.
+ */
+export const balances = (iso: string): Record<string, number> =>
+  S.data ? balancesInBase(S.data.txns, S.data.checks, doc<Anchors>("anchors", {}), currencyOf(S.data.entity), iso) : {};
 /** Running cash per month of a period, with a mid-month Date for charts. */
 export const cashSeries = (p = period()) =>
   S.data ? coreCashSeries(S.data.txns, p).map((r) => ({ ...r, date: new Date(+r.ym.slice(0, 4), +r.ym.slice(5, 7) - 1, 15) })) : [];

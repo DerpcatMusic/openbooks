@@ -293,7 +293,7 @@
       </div>
     {/if}
     <div class="panel mt-4 overflow-hidden">
-      <Statement lines={plLines} cols={cols.head} first={t("common.ledgerAccount")} caption={t("reports.tab.pl")} currency={cur} change={v === "compare"} onopen={drill} />
+      <Statement lines={plLines} cols={cols.head} first={t("common.ledgerAccount")} caption={t("reports.tab.pl")} currency={cur} change={v === "compare"} pin={cols.head.length > 4} onopen={drill} />
     </div>
     {#if bridge}
       <div class="panel mt-4 p-4 sm:p-5" data-testid="basis-bridge">
@@ -345,7 +345,7 @@
       <Segmented value={v} onchange={(k) => (view = k as View)} items={VIEWS} label={t("reports.tab.cf")} class="print:hidden" />
     </section>
     <div class="panel mt-5 overflow-hidden">
-      <Statement lines={cfLines} cols={cols.head} first={t("reports.activity")} caption={t("reports.tab.cf")} currency={cur} change={v === "compare"} userLabels onopen={drill} />
+      <Statement lines={cfLines} pin={cols.head.length > 4} cols={cols.head} first={t("reports.activity")} caption={t("reports.tab.cf")} currency={cur} change={v === "compare"} userLabels onopen={drill} />
     </div>
   {:else if tab === "gl"}
     {#if !ts.length}

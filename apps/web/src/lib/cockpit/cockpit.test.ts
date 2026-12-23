@@ -176,3 +176,28 @@ describe("cockpit: compliance radar rules", () => {
     expect(diffDays("2026-12-04", "2026-12-31")).toBe(27);
   });
 });
+
+test("a Wyoming LLC owes its first annual report the year after it was formed", () => {
+  const due = (formed: string, year: number) =>
+    buildCockpit({
+      todayIso: "2026-12-23",
+      year,
+      currency: "USD",
+      totalCash: 0,
+      monthlyBurn: 0,
+      il: null,
+      us: {
+        bizType: "llc-disregarded",
+        state: "WY",
+        formed,
+        requires5472: false,
+        filingYear5472: year,
+        form5472Done: false,
+        form5472IssuesCount: 0,
+        wyAnnualDone: false,
+      },
+      hygiene: { unreviewedCount: 0, pendingTransfersCount: 0, missingReceiptsCount: 0 },
+    }).items.find((x) => x.id === "us-wy-annual");
+  expect(due("2026-05-20", 2026)).toMatchObject({ titleKey: "cockpit.wy.dueTitle", titleParams: { due: "2027-05-01" } });
+  expect(due("2025-05-20", 2026)?.titleParams?.due).toBe("2026-05-01");
+});

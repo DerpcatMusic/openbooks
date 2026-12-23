@@ -1,6 +1,7 @@
 // Reports over ledger rows (port of web/src/lib/books.svelte.js and mcp_server.py pl/by_account/balances). Pure: pass rows in, get numbers out.
 // Labels are not here: the UI translates "type.<key>" / "cat.<account>" keys, packs supply their own.
 import type { StatementCheck, Txn } from "@openbooks/schema";
+import { nativeOf } from "./fx.ts";
 import { MCAT_ACCOUNT, mcatKey } from "./mcat.ts";
 
 type Row = Pick<Txn, "date" | "amount" | "category"> & { baseAmount?: number | undefined };
@@ -112,7 +113,7 @@ export const bankAccounts = (txns: readonly Txn[], checks: readonly StatementChe
 /** Balance of every bank/card account at the end of day `iso` (accounts start at 0; statements cover their whole life). */
 export function balances(txns: readonly Txn[], checks: readonly StatementCheck[], iso: string): Record<string, number> {
   const b: Record<string, number> = Object.fromEntries(bankAccounts(txns, checks).map((a) => [a, 0]));
-  for (const t of txns) if (t.date <= iso && t.account in b) b[t.account]! += t.amount;
+  for (const t of txns) if (t.date <= iso && t.account in b) b[t.account]! += nativeOf(t);
   return b;
 }
 
@@ -143,13 +144,13 @@ export function mergeAnchors(auto: Anchors, stored: Anchors): Anchors {
  * End-of-day balance of every bank/card account on each day from..to. An anchor fixes the balance on its date; days after it carry forward
  * from the latest anchor on or before them, days before the first anchor are worked back from it. An account without anchors starts at 0.
  */
-export function dailyBalances(txns: readonly Pick<Txn, "date" | "amount" | "account" | "source">[], anchors: Anchors, from: string, to: string) {
+export function dailyBalances(txns: readonly Pick<Txn, "date" | "amount" | "account" | "source" | "native">[], anchors: Anchors, from: string, to: string) {
   const dates = days(from, to);
   const by = new Map<string, Map<string, number>>();
   for (const t of txns) {
     if (t.source === "journal") continue;
     const m = by.get(t.account) ?? new Map<string, number>();
-    m.set(t.date, (m.get(t.date) ?? 0) + t.amount);
+    m.set(t.date, (m.get(t.date) ?? 0) + nativeOf(t));
     by.set(t.account, m);
   }
   for (const a of Object.keys(anchors)) if (anchors[a]!.length && !by.has(a)) by.set(a, new Map());
@@ -173,15 +174,30 @@ const back = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - DAY_MS).
  * Each bank account's currency: the one most of its rows are in (absent = the books'). ponytail: a card's odd foreign-charged row is
  * summed into the balance as is; convert per row if mixed-currency accounts turn up.
  */
-export function accountCurrencies(txns: readonly Pick<Txn, "account" | "source" | "currency">[], base: string): Record<string, string> {
+export function accountCurrencies(txns: readonly Pick<Txn, "account" | "source" | "currency" | "native">[], base: string): Record<string, string> {
   const n = new Map<string, Map<string, number>>();
   for (const t of txns) {
     if (t.source === "journal") continue;
     const m = n.get(t.account) ?? new Map<string, number>(),
-      c = t.currency ?? base;
+      c = t.native?.currency ?? t.currency ?? base;
     n.set(t.account, m.set(c, (m.get(c) ?? 0) + 1));
   }
   return Object.fromEntries([...n].map(([a, m]) => [a, [...m].sort((x, y) => y[1] - x[1])[0]![0]]));
+}
+
+/**
+ * Balance of every bank/card account at the end of day `iso`, in the books' currency: dailyBalances, with an account in another currency
+ * converted at the official rate of its latest row that day. A foreign account no rate is known for is 0, never 1:1.
+ */
+export function balancesInBase(txns: readonly Txn[], checks: readonly StatementCheck[], stored: Anchors, base: string, iso: string): Record<string, number> {
+  const day = dailyBalances(txns, mergeAnchors(checkAnchors(checks), stored), iso, iso).balances,
+    cur = accountCurrencies(txns, base);
+  const rateOf = (a: string) => {
+    if ((cur[a] ?? base) === base) return 1;
+    const rows = txns.filter((t) => t.account === a && t.native?.currency === cur[a] && t.native?.rate);
+    return (rows.findLast((t) => t.date <= iso) ?? rows[0])?.native?.rate ?? 0;
+  };
+  return Object.fromEntries(bankAccounts(txns, checks).map((a) => [a, Math.round((day[a]?.[0] ?? 0) * rateOf(a) * 100) / 100]));
 }
 
 // ---------- periods: month ranges "YYYY-MM".."YYYY-MM" ----------

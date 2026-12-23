@@ -17,5 +17,6 @@ export {
   type CombinedFlow,
   type CombinedFlowTxn,
   type NetWorth,
+  toTransferRow,
 } from "./money.ts";
 export { allLawSources, listLawSources, refreshLawSources, type LawCatalogEntry, type LawCatalogResponse, type RefreshLawsOptions } from "./laws.ts";

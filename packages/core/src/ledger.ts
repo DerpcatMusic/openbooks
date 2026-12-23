@@ -1,12 +1,12 @@
 // The ledger (books.py ledger()): every stored transaction gets a ledger account — a split's lines, else manual override, else the first
 // matching rule that sets one (rules.ts), else "ask" — plus its tags (by hand and from every matching rule, one per tag group); journal
 // entries become ledger rows on the "Journal" account.
-import type { JournalEntry, RuleInput, SplitsDoc, StoredTxn, TagsDoc, Txn } from "@openbooks/schema";
+import type { JournalEntry, Rule, RuleInput, SplitsDoc, StoredTxn, TagsDoc, Txn } from "@openbooks/schema";
 import type { Coa } from "./coa.ts";
 import { pyRound } from "./py.ts";
 import { applyRules, cleanRules, normalizeRule } from "./rules.ts";
 import { daysBetween } from "./accrual.ts";
-import { isCard } from "./reports.ts";
+import { group, isCard } from "./reports.ts";
 import { groupMap, pickByGroup } from "./tags.ts";
 import { splitId, splitOf } from "./splits.ts";
 
@@ -44,6 +44,12 @@ export function isCardBill(t: Pick<StoredTxn, "account" | "amount" | "desc" | "m
   return ISSUERS.some((i) => i.bank.test(text) && cardAccounts.some((a) => i.card.test(a)));
 }
 
+/** Wise's own fee row for a transfer. Its memo carries the transfer's recipient, so a rule about that person would file it as a transfer. */
+export const isTransferFee = (t: Pick<StoredTxn, "source" | "amount" | "desc">) =>
+  t.source === "scraper:wise" && t.amount < 0 && /^wise (transfer fee|charges for)\b/i.test(t.desc ?? "");
+/** Rules that can't apply to a fee: they file money as moving between your own accounts, and a fee is money spent. */
+const movesMoney = (r: Rule) => ["own", "transfer", "equity"].includes(group(r.then.account?.trim() ?? ""));
+
 /** What else shapes the ledger. All optional: without them the ledger is the plain one. */
 export interface LedgerExtras {
   /** doc "splits": a split transaction becomes one row per line (why "split"), ignoring overrides and rules for its account. */
@@ -70,6 +76,7 @@ export function ledger(
   extra: LedgerExtras = {},
 ): Txn[] {
   const rs = rules.map(normalizeRule),
+    feeRs = rs.filter((r) => !movesMoney(r)),
     known = new Set(tags?.tags.map((g) => g.id)), // tag ids of deleted tags fall away here
     groups = groupMap(tags),
     from = extra.from || "";
@@ -83,7 +90,7 @@ export function ledger(
   const cards = [...new Set(stored.filter((t) => isCard(t.account)).map((t) => t.account))];
   for (const t of stored) {
     if (t.date < from) continue;
-    const hit = applyRules(rs, t, extra.coa),
+    const hit = applyRules(isTransferFee(t) && t.date > (extra.close || "") ? feeRs : rs, t, extra.coa),
       mine = tagsOf(tags?.on[t.id] ?? [], hit.tags),
       row = mine.length ? { ...t, tags: mine } : t;
     const lines = splitOf(extra.splits, t.id, t.amount);

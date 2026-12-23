@@ -37,6 +37,7 @@
   import More from "#lib/txns/More.svelte";
   import TagChip from "#lib/txns/TagChip.svelte";
   import { parseArg, inTab, inCat, inTag, inKind, inMethod, inReview, searchText, toCsv, range, type Kind, type Tab } from "#lib/txns/txns.ts";
+  import TxnMoney from "#lib/txns/TxnMoney.svelte";
   import type { Method } from "@openbooks/core";
 
   const PAGE = 100;
@@ -573,7 +574,7 @@
       {#each x.tags ?? [] as id (id)}{@const g = tagOf(id)}{#if g}<TagChip name={g.name} color={g.color} />{/if}{/each}
     </span>
   {:else}
-    <Money value={x.amount} currency={cur} plus class={x.amount > 0 ? "text-good" : "text-ink"} />
+    <TxnMoney {x} />
   {/if}
 {/snippet}
 

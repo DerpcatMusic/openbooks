@@ -31,6 +31,7 @@ import {
   isCard,
   isLegacy,
   migrateBill,
+  nativeOf,
   normalizeRule,
   paidOf,
   payerOf,
@@ -57,6 +58,7 @@ import {
   type RuleOverrides,
   type Trip,
   convert as convertFx,
+  currencyOf,
   dueInYear,
   filingRows,
   rateOn,
@@ -121,7 +123,7 @@ import { Rule, RuleInput, type AssetAccount, type DeductionRule, type EntityMeta
 import { Effect, Schema } from "effect";
 import { filingTools } from "./filings.ts";
 import { listLawSources } from "./laws.ts";
-import { type MissingFx, netWorthDetail, ratesFor, shiftIso, sortMissing, todayIso, toTransferRow, transferSuggestions } from "./money.ts";
+import { type MissingFx, netWorthDetail, ratesFor, shiftIso, sortMissing, todayIso, toTransferRow, transferSuggestions, withBase } from "./money.ts";
 import { decodeArgs, defineTool, inputJsonSchema, type Needs, NeedsConfirm, type Tool, type ToolCtx, ToolError } from "./registry.ts";
 
 const fail = (message: string) => Effect.fail(new ToolError({ message }));
@@ -230,7 +232,12 @@ export const entityOf = (args: { entity?: string | undefined }, ctx: Pick<ToolCt
 const gone = (e: string) => () => new ToolError({ message: `Unknown entity ${repr(e)}; see list_entities` });
 const refused = (e: Entity) => (x: { readonly _tag: string; readonly message?: string }) =>
   x._tag === "ClosedPeriod" || x._tag === "BadInput" ? new ToolError({ message: x.message! }) : gone(e.id)();
-const ledgerOf = (e: Entity) => Books.use((b) => b.ledger(e.id)).pipe(Effect.mapError(gone(e.id)));
+/** The ledger with every amount in the books' currency (money.ts withBase): what every tool sums. */
+const ledgerOf = (e: Entity) =>
+  Books.use((b) => b.ledger(e.id)).pipe(
+    Effect.mapError(gone(e.id)),
+    Effect.flatMap((ts) => withBase(ts, currencyOf(e.meta))),
+  );
 const yearTxns = (e: Entity, y: number) => ledgerOf(e).pipe(Effect.map((ts) => ts.filter((t) => t.date.startsWith(`${y}-`))));
 const docOf = <A>(e: Entity, name: string, fallback: A) => Books.use((b) => b.doc(e.id, name, fallback)).pipe(Effect.mapError(gone(e.id)));
 const putDoc = (e: Entity, name: string, value: unknown) => Books.use((b) => b.putDoc(e.id, name, value)).pipe(Effect.mapError(refused(e)));
@@ -1967,7 +1974,7 @@ const split_transaction = writeTool(
         ts = yield* ledgerOf(e),
         id = baseId(a.id);
       if ((yield* findTxn(e, id, ts)).source === "journal") return yield* fail(`${a.id} is a journal line: change the journal entry instead`);
-      const total = r2(sum(ts.filter((x) => baseId(x.id) === id).map((x) => x.amount)));
+      const total = r2(sum(ts.filter((x) => baseId(x.id) === id).map(nativeOf))); // a split adds up to what the bank moved
       const next = { ...(yield* docOf<SplitsDoc>(e, "splits", {})) };
       if (!a.lines.length) delete next[id];
       else {

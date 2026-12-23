@@ -16,6 +16,7 @@
     caption,
     currency,
     change = false,
+    pin = false,
     userLabels = false,
     onopen,
   }: {
@@ -25,11 +26,14 @@
     caption: string;
     currency: string;
     change?: boolean;
+    /** The last column is the total: it stays in view while the months scroll. */
+    pin?: boolean;
     /** Line labels are user data (account names): isolated, dir=auto, blurred in privacy mode. */
     userLabels?: boolean;
     onopen?: (l: Line) => void;
   } = $props();
   const pad = "px-3 first:ps-4 last:pe-4 sm:first:ps-5 sm:last:pe-5";
+  const edge = (i: number) => (pin && i === cols.length - 1 ? "sticky end-0 z-[1] border-s" : "");
   const pct = (l: Line) => rel(l.v[0] ?? 0, l.v[1] ?? 0);
   const open = (l: Line) => (onopen && l.kind === "line" && l.key ? () => onopen(l) : undefined);
 
@@ -57,7 +61,7 @@
     <thead>
       <tr>
         <th scope="col" class="sticky start-0 z-[2] h-9 border-b border-line bg-panel text-start text-[13px] font-normal whitespace-nowrap text-sub {pad}">{first}</th>
-        {#each cols as c, i (i)}<th scope="col" class="h-9 border-b border-line text-end text-[13px] font-normal whitespace-nowrap text-sub {pad}">{c}</th>{/each}
+        {#each cols as c, i (i)}<th scope="col" class="h-9 border-b border-line text-end text-[13px] font-normal whitespace-nowrap text-sub {pad} {edge(i)}">{c}</th>{/each}
         {#if change}<th scope="col" class="h-9 border-b border-line text-end text-[13px] font-normal whitespace-nowrap text-sub {pad}">{t("reports.change")}</th>{/if}
       </tr>
     </thead>
@@ -98,7 +102,7 @@
               {#if userLabels && l.kind === "line" && !l.key?.startsWith("type:")}<bdi>{l.label}</bdi>{:else}{l.label}{/if}
             </th>
             {#each l.v as v, i (i)}
-              <td class="h-11 border-b border-line text-end whitespace-nowrap {pad}">
+              <td class="h-11 border-b border-line text-end whitespace-nowrap {pad} {edge(i)}">
                 {#if l.kind !== "total" && Math.abs(v) < 0.005}<span class="text-faint">—</span>
                 {:else}<Money value={v} {currency} class={[l.kind === "line" ? (l.warn ? "text-warn" : "text-ink-2") : "font-medium text-ink", l.kind === "total" && v < -0.005 && "text-bad!"].filter(Boolean).join(" ")} />{/if}
               </td>
