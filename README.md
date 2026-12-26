@@ -1,7 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg">
-  <img src="assets/hero-dark.svg" alt="OpenBooks. Bookkeeping and tax that live on your computer." width="100%">
-</picture>
+<img src="assets/hero.svg" alt="OpenBooks. Bookkeeping, invoices and tax forms that stay on your computer." width="100%">
 
 <div align="center">
 
@@ -11,27 +8,22 @@ Bank sync, invoices, reports and tax forms for freelancers, Israeli osek and US 
 [**Live demo →**](https://derpcatmusic.github.io/openbooks/demo/) · [**Use it in your browser →**](https://derpcatmusic.github.io/openbooks/app/) · [Website](https://derpcatmusic.github.io/openbooks/) · [Download](https://github.com/DerpcatMusic/openbooks/releases/latest) · [Discord](https://discord.gg/7hpCbGasQa)
 
 <p>
-  <a href="https://github.com/DerpcatMusic/openbooks/releases/latest"><img src="https://img.shields.io/github/v/release/DerpcatMusic/openbooks?style=flat&colorA=222222&colorB=8a9de0" alt="Latest release"></a>
-  <a href="https://github.com/DerpcatMusic/openbooks/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/DerpcatMusic/openbooks/ci.yml?branch=main&style=flat&colorA=222222&label=CI" alt="CI status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/DerpcatMusic/openbooks?style=flat&colorA=222222&colorB=90a2dd" alt="AGPL-3.0 license"></a>
-  <a href="https://discord.gg/7hpCbGasQa"><img src="https://img.shields.io/badge/Discord-Matari_Audio-5865F2?style=flat&colorA=222222&logo=discord&logoColor=white" alt="Discord"></a>
+  <a href="https://github.com/DerpcatMusic/openbooks/releases/latest"><img src="https://img.shields.io/github/v/release/DerpcatMusic/openbooks?style=flat-square&colorA=0c0c0c&colorB=5681ff" alt="Latest release"></a>
+  <a href="https://github.com/DerpcatMusic/openbooks/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/DerpcatMusic/openbooks/ci.yml?branch=main&style=flat-square&colorA=0c0c0c&label=CI" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/DerpcatMusic/openbooks?style=flat-square&colorA=0c0c0c&colorB=5681ff" alt="AGPL-3.0 license"></a>
+  <a href="https://discord.gg/7hpCbGasQa"><img src="https://img.shields.io/badge/Discord-Matari_Audio-5681ff?style=flat-square&colorA=0c0c0c&logo=discord&logoColor=white" alt="Discord"></a>
 </p>
 
 **28 MCP tools** · **2 tax jurisdictions (US & Israel)** · **1 SQLite file** · **AES-256-GCM** · **0 cloud**
 
 <img src="assets/demo.webp" alt="OpenBooks live demo walkthrough: Home, Transactions, Invoices, Reports, and Taxes" width="100%">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="site/img/home-dark.webp">
-  <img alt="OpenBooks home screen" src="site/img/home-light.webp">
-</picture>
-
 </div>
 
 <!-- derpcat-support -->
 <p align="center">
   <a href="https://www.patreon.com/derpcatmusic">
-    <img src=".github/support-derpcat.svg" alt="Donate on Patreon" width="480">
+    <img src="assets/btn-support.svg" alt="Pay for it anyway, on Patreon" height="48">
   </a>
 </p>
 <!-- /derpcat-support -->
