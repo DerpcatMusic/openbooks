@@ -1,32 +1,61 @@
-<img src="assets/hero.svg" alt="OpenBooks. Bookkeeping, invoices and tax forms that stay on your computer." width="100%">
-
 <div align="center">
+  <img src="apps/web/static/icon.svg" alt="OpenBooks" width="76" height="76">
+  <h1>OpenBooks</h1>
+  <p><strong>Local-first bookkeeping, invoices, and tax forms that stay on your computer.</strong><br>
+  For freelancers, Israeli Osek, and US LLCs — 1 encrypted SQLite file, 28 MCP tools, zero cloud, zero subscription.</p>
 
-**Bookkeeping and tax that live on your computer.**<br>
-Bank sync, invoices, reports and tax forms for freelancers, Israeli osek and US LLCs. No account, no cloud, no subscription.
+  <p>
+    <a href="https://derpcatmusic.github.io/openbooks/"><img src="https://img.shields.io/badge/Live_Demo-Try_in_Browser-5681ff?style=flat-square&colorA=1b1b1b" alt="Live Demo"></a>
+    <a href="https://github.com/DerpcatMusic/openbooks/stargazers"><img src="https://img.shields.io/github/stars/DerpcatMusic/openbooks?style=flat-square&colorA=1b1b1b&colorB=5681ff" alt="GitHub stars"></a>
+    <a href="https://github.com/DerpcatMusic/openbooks/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/DerpcatMusic/openbooks/ci.yml?branch=main&style=flat-square&colorA=1b1b1b&label=CI" alt="CI"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/github/license/DerpcatMusic/openbooks?style=flat-square&colorA=1b1b1b&colorB=5681ff" alt="AGPL-3.0 license"></a>
+    <a href="https://discord.gg/7hpCbGasQa"><img src="https://img.shields.io/badge/Discord-Matari_Audio-5681ff?style=flat-square&colorA=1b1b1b&logo=discord&logoColor=white" alt="Discord"></a>
+  </p>
 
-[**Live demo →**](https://derpcatmusic.github.io/openbooks/demo/) · [**Use it in your browser →**](https://derpcatmusic.github.io/openbooks/app/) · [Website](https://derpcatmusic.github.io/openbooks/) · [Download](https://github.com/DerpcatMusic/openbooks/releases/latest) · [Discord](https://discord.gg/7hpCbGasQa)
+  <p>
+    <a href="https://derpcatmusic.github.io/openbooks/"><img src="assets/btn-demo-flat.svg" alt="Try Live Demo" height="42"></a>&nbsp;
+    <a href="https://www.patreon.com/derpcatmusic"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/btn-patreon-dark.svg"><img src="assets/btn-patreon-light.svg" alt="Patreon" height="42"></picture></a>
+  </p>
 
-<p>
-  <a href="https://github.com/DerpcatMusic/openbooks/releases/latest"><img src="https://img.shields.io/github/v/release/DerpcatMusic/openbooks?style=flat-square&colorA=0c0c0c&colorB=5681ff" alt="Latest release"></a>
-  <a href="https://github.com/DerpcatMusic/openbooks/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/DerpcatMusic/openbooks/ci.yml?branch=main&style=flat-square&colorA=0c0c0c&label=CI" alt="CI status"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/DerpcatMusic/openbooks?style=flat-square&colorA=0c0c0c&colorB=5681ff" alt="AGPL-3.0 license"></a>
-  <a href="https://discord.gg/7hpCbGasQa"><img src="https://img.shields.io/badge/Discord-Matari_Audio-5681ff?style=flat-square&colorA=0c0c0c&logo=discord&logoColor=white" alt="Discord"></a>
-</p>
+  <p><strong>28 MCP tools</strong> · <strong>US LLC &amp; Israeli Osek</strong> · <strong>1 SQLite file</strong> · <strong>AES-256-GCM</strong> · <strong>0 cloud</strong></p>
 
-**28 MCP tools** · **2 tax jurisdictions (US & Israel)** · **1 SQLite file** · **AES-256-GCM** · **0 cloud**
-
-<img src="assets/demo.webp" alt="OpenBooks live demo walkthrough: Home, Transactions, Invoices, Reports, and Taxes" width="100%">
-
+  <a href="https://derpcatmusic.github.io/openbooks/"><img src="assets/demo.webp" alt="OpenBooks live walkthrough: Home, Transactions, Invoices, Reports, and Taxes" width="100%"></a>
 </div>
 
-<!-- derpcat-support -->
-<p align="center">
-  <a href="https://www.patreon.com/derpcatmusic">
-    <img src="assets/btn-support.svg" alt="Pay for it anyway, on Patreon" height="48">
-  </a>
-</p>
-<!-- /derpcat-support -->
+### Inside OpenBooks
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/img/home-dark.webp"><img src="site/img/home-light.webp" alt="Home overview" width="100%"></picture><br>
+<strong>Overview</strong> — Cash, revenue, expenses, and live account breakdowns.
+</td>
+<td width="50%" valign="top">
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/img/transactions-dark.webp"><img src="site/img/transactions-light.webp" alt="Transactions ledger" width="100%"></picture><br>
+<strong>Transactions</strong> — Double-entry ledger, bank imports, and auto-classification rules.
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/img/invoices-dark.webp"><img src="site/img/invoices-light.webp" alt="Invoices" width="100%"></picture><br>
+<strong>Invoices</strong> — Multi-currency PDF invoices, bills, and aging tracking.
+</td>
+<td width="50%" valign="top">
+<picture><source media="(prefers-color-scheme: dark)" srcset="site/img/taxximizer-dark.webp"><img src="site/img/taxximizer-light.webp" alt="Taxximizer and tax planner" width="100%"></picture><br>
+<strong>Taxximizer &amp; Filings</strong> — US Schedule C / 1040-ES / 5472 and Israeli Form 1301 in Hebrew.
+</td>
+</tr>
+</table>
+
+<details>
+<summary><strong>More screens — Reports &amp; Israeli Form 1301</strong></summary>
+<table>
+<tr>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/reports-dark.webp"><img src="site/img/reports-light.webp" alt="Financial reports" width="100%"></picture></td>
+<td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="site/img/tax-il-dark.webp"><img src="site/img/tax-il-light.webp" alt="Form 1301 in Hebrew" width="100%"></picture></td>
+</tr>
+</table>
+</details>
 
 ## Quick start
 
