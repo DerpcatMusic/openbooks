@@ -1,6 +1,9 @@
-<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg">
+  <img src="assets/hero-dark.svg" alt="OpenBooks. Bookkeeping and tax that live on your computer." width="100%">
+</picture>
 
-# OpenBooks
+<div align="center">
 
 **Bookkeeping and tax that live on your computer.**<br>
 Bank sync, invoices, reports and tax forms for freelancers, Israeli osek and US LLCs. No account, no cloud, no subscription.
