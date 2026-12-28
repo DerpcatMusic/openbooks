@@ -28,7 +28,7 @@ test("2025 personal only -> 2026 personal plus US LLC: 2025 has zero foreign hol
   expect(zairExclusion(h2025, [])).toEqual([]);
 
   // 2026 with Israeli treatment unresolved: LLC is reported as foreign holding (Form 150) with ilTreatment "unresolved",
-  // and 100% controlling ownership (§32(9)) statutorily closes Osek Zair under ITO §87ד(א)(2) immediately ("zairCompany").
+  // and 100% controlling ownership (§32(9)) statutorily closes Osek Zair under ITO §87ה(א)(7) immediately ("zairCompany").
   const h2026 = holdings(entities, 2026, "il", {});
   const foreign2026 = h2026.filter((h) => h.foreign);
   expect(foreign2026).toHaveLength(1);

@@ -275,7 +275,7 @@ describe("openbooks mcp (stdio)", () => {
     expect(us.ownerContributions).toEqual({ count: 2, total: 510 }); // 500 wire + 10 journal
     expect(us.obligations[0].due).toBe("2027-04-15");
     const il = await s.tool("tax_summary", { entity: "zz-il", year: 2026 });
-    // These books also hold a 100%-owned US LLC: under ITO §87ד(א)(2) & §32(9), controlling (≥10%) ownership of a foreign
+    // These books also hold a 100%-owned US LLC: under ITO §87ה(א)(7) & §32(9), controlling (≥10%) ownership of a foreign
     // company/LLC disqualifies Osek Zair even before Circular 5/2004 transparency is resolved (while not inventing attributed income),
     // and flags the unresolved holding + Form 150 obligation clearly.
     expect(il).toMatchObject({ businessType: "osek-zair", turnover: 10000, taxable: 10000, grossTax: 1000, credits: 1000, due: 0 });

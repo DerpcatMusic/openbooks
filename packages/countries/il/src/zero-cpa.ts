@@ -293,7 +293,7 @@ export function buildForm1301PortalGuide(input: Form1301PortalGuideInput): Form1
           mkCheck(
             "osek_zair_statutorily_disqualified",
             false,
-            "BLOCKER (ITO §87D(a)(2)): Osek Zair 30% normative deduction is statutorily CLOSED when holding ≥10% of a foreign LLC (even if unresolved) or exceeding the Osek Zair turnover ceiling.",
+            "BLOCKER (ITO §87E(a)(7)): Osek Zair 30% normative deduction is statutorily CLOSED when holding ≥10% of a foreign LLC (even if unresolved) or exceeding the Osek Zair turnover ceiling.",
             "Uncheck Osek Zair in Part א of Form 1301, switch File Type 44 to regular self-employed, and report actual expenses on Annex A (Form 1320).",
           ),
         ]
@@ -1284,12 +1284,12 @@ export function buildItaSelfServiceActions(input: ItaSelfServiceInput): ItaSelfS
       retiredLegacySystemHe: 'מפ"ל',
       portalUrl: ITA_ADVANCED_INQUIRIES_URL,
       reason: mustExitType44
-        ? "File Type 44 ('עסק קטן שאינו חייב בהגשת דוח' / Osek Zair) is statutorily incompatible with holding a foreign LLC (ITO §87D(a)(2) & §131(a)(5B)) or exceeding the Osek Zair ceiling; must convert to a regular annual-filing self-employed file so 'הזנת דו\"ח שנתי מלא ליחיד' (Form 1301 + Form 150) opens cleanly."
+        ? "File Type 44 ('עסק קטן שאינו חייב בהגשת דוח' / Osek Zair) is statutorily incompatible with holding a foreign LLC (ITO §87E(a)(7) & §131(a)(5B)) or exceeding the Osek Zair ceiling; must convert to a regular annual-filing self-employed file so 'הזנת דו\"ח שנתי מלא ליחיד' (Form 1301 + Form 150) opens cleanly."
         : "File type does not currently block Form 1301 full-online filing.",
       requestSubjectHe: `בקשה לשינוי סיווג תיק מס הכנסה מסוג 44 לתיק עצמאי רגיל החייב בדוח שנתי — ${office}`,
       requestBodyHe:
         `לכבוד ${office},\n` +
-        `אבקש לעדכן את סיווג תיק מס ההכנסה שלי מסוג תיק 44 (עסק זעיר שאינו חייב בהגשת דוח) לתיק עצמאי רגיל החייב בהגשת דוח שנתי מלא (טופס 1301 מקוון מלא + טופס 150) החל משנת המס ${taxYear}, עקב החזקה ב-100% ב-LLC שקופה בארה"ב (סעיפים 87ד(א)(2) ו-131(א)(5ב) לפקודה).\n` +
+        `אבקש לעדכן את סיווג תיק מס ההכנסה שלי מסוג תיק 44 (עסק זעיר שאינו חייב בהגשת דוח) לתיק עצמאי רגיל החייב בהגשת דוח שנתי מלא (טופס 1301 מקוון מלא + טופס 150) החל משנת המס ${taxYear}, עקב החזקה ב-100% ב-LLC שקופה בארה"ב (סעיפים 87ה(א)(7) ו-131(א)(5ב) לפקודה).\n` +
         `בברכה.`,
     },
     march5WithholdingRenewalCheck: {

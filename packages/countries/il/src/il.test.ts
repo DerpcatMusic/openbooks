@@ -358,7 +358,7 @@ describe("cross-border: IL resident + US disregarded LLC", () => {
     expect(r.attributedIncome).toBe(30000 * 3.7 - 10000 * 3.5);
     expect(r.foreignTaxCredit).toBe(500 * 3.5); // year-end rate
     expect(r.missingFx).toEqual([]);
-    expect(r.blocked).toEqual([{ key: "zair", law: "§87ד(א)", url: ZAIR_SOURCE }]);
+    expect(r.blocked).toEqual([{ key: "zair", law: "§87ה(א)(5)", url: ZAIR_SOURCE }]);
     expect(r.obligations.map((o) => o.form)).toEqual(["1301", "1324", "150"]);
   });
   it("no rate is reported as missing, never priced at a default", () => {
@@ -387,11 +387,11 @@ describe("cross-border: IL resident + US disregarded LLC", () => {
     const r1301 = form1301({ y: 2026, type: "osek-murshe", T: T26, txns: [], form: { "150": "180000" }, foreign: { income: 35000, taxPaid: 14000 } });
     ok(cb.foreignTaxCredit, r1301.f1324.credit);
   });
-  it("unresolved Israeli treatment does not silently attribute foreign LLC profit, blocks zair as ≥10% controlling shareholder (ITO §87D(a)(2)), and lists Form 150", () => {
+  it("unresolved Israeli treatment does not silently attribute foreign LLC profit, blocks zair as ≥10% controlling shareholder (ITO §87E(a)(7)), and lists Form 150", () => {
     const r = il.crossBorder!(me, 2026, home, [{ ...llc, ilTreatment: "unresolved" }], fx);
     expect(r.attributedIncome).toBe(0);
     expect(r.foreignTaxCredit).toBe(0);
-    expect(r.blocked).toEqual([{ key: "zairCompany", law: "§87ד(א)(2), §32(9)", url: ZAIR_SOURCE }]);
+    expect(r.blocked).toEqual([{ key: "zairCompany", law: "§87ה(א)(7), §32(9)", url: ZAIR_SOURCE }]);
     expect(r.unresolved).toEqual([{ entity: "us", country: "us", type: "llc-disregarded" }]);
     expect(r.obligations.map((o) => o.form)).toEqual(["1301", "150"]);
   });

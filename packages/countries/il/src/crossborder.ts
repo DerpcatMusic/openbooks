@@ -63,11 +63,11 @@ export interface ZairExclusionOptions {
   readonly zairCeiling?: number;
   /** Tax year in which the taxpayer exited Osek Zair (triggers 3-year lockout: exitYear .. exitYear + 2). */
   readonly zairExitYear?: number;
-  /** Employs salaried workers in the business (disqualified under ITO §87D(a)(1)). */
+  /** Employs salaried workers in the business (disqualified under ITO §87E(a)(1)). */
   readonly hasEmployees?: boolean;
-  /** Fails to maintain acceptable books / disqualified bookkeeping (ITO §87D(a)(3)). */
+  /** Fails to maintain acceptable books / disqualified bookkeeping (ITO §87E(a)(2)). */
   readonly disqualifiedBooks?: boolean;
-  /** Derives >25% of business revenue from a relative or from a former employer within the prior 3 tax years (ITO §87D(a)(5)–(6)). */
+  /** Derives >25% of business revenue from a relative or from a former employer within the prior 3 tax years (ITO §87E(a)(6)). */
   readonly relatedOrFormerEmployerOver25Pct?: boolean;
   /** Percentage (0–100) of turnover derived from a relative or recent former employer (>25 disqualifies). */
   readonly relatedRevenuePct?: number;
@@ -98,9 +98,9 @@ export function zairOptionsFromFacts(facts: Facts | undefined, extra: ZairExclus
  *  a) Business turnover exceeds `zairCeiling` (₪120,000 in 2025 / ₪122,833 in 2026) — §87B
  *  b) Controlling shareholder (`בעל שליטה` under ITO §32(9), ≥10% means of control) in ANY domestic or foreign body of persons /
  *     company / LLC — **EVEN IF `ilTreatment === "unresolved"` or `"company"`**! (Under Israeli law, a foreign LLC is a corporate
- *     body of persons; leaving `ilTreatment` unresolved never unlocks the 30% micro-business deduction!) — §87D(a)(2)
- *  c) Business income attributed from a transparent entity (`תאגיד שקוף`) or partnership — §87D(a)
- *  d) Employing workers, keeping disqualified books, deriving >25% of revenue from a relative/former employer, or 3-year exit lockout — §§87D–87E
+ *     body of persons; leaving `ilTreatment` unresolved never unlocks the 30% micro-business deduction!) — §87E(a)(7)
+ *  c) Business income attributed from a transparent entity (`תאגיד שקוף`) or partnership — §87E(a)(5)
+ *  d) Employing workers, keeping disqualified books, deriving >25% of revenue from a relative/former employer, or 3-year exit lockout — §87E
  */
 export function zairExclusion(
   home: readonly Holding[],
@@ -117,7 +117,7 @@ export function zairExclusion(
     });
 
   // Controlling shareholder (≥10% under ITO §32(9)) in ANY domestic company or ANY foreign body of persons (company OR unresolved!).
-  // Note: when a foreign LLC is resolved as "transparent", `hasTransparent` ("zair") already captures its §87D disqualification.
+  // Note: when a foreign LLC is resolved as "transparent", `hasTransparent` ("zair") already captures its §87E(a)(5) disqualification.
   const hasControllingCompanyOrUnresolvedLlc =
     Boolean(opts.controllingShareholder) ||
     home.some((e) => e.treatment === "company" && (e.ownershipPct ?? 100) >= 10) ||
@@ -128,15 +128,15 @@ export function zairExclusion(
       return tr === "company" || tr === "unresolved";
     });
 
-  if (hasTransparent) out.push({ key: "zair", law: "§87ד(א)", url: ZAIR_SOURCE });
-  if (hasControllingCompanyOrUnresolvedLlc) out.push({ key: "zairCompany", law: "§87ד(א)(2), §32(9)", url: ZAIR_SOURCE });
+  if (hasTransparent) out.push({ key: "zair", law: "§87ה(א)(5)", url: ZAIR_SOURCE });
+  if (hasControllingCompanyOrUnresolvedLlc) out.push({ key: "zairCompany", law: "§87ה(א)(7), §32(9)", url: ZAIR_SOURCE });
   if (opts.turnover !== undefined && opts.zairCeiling !== undefined && opts.turnover > opts.zairCeiling) {
     out.push({ key: "zairCeiling", law: "§87ב, §87ד", url: ZAIR_SOURCE });
   }
-  if (opts.hasEmployees) out.push({ key: "zairEmployees", law: "§87ד(א)(1)", url: ZAIR_SOURCE });
-  if (opts.disqualifiedBooks) out.push({ key: "zairBooks", law: "§87ד(א)(3)", url: ZAIR_SOURCE });
+  if (opts.hasEmployees) out.push({ key: "zairEmployees", law: "§87ה(א)(1)", url: ZAIR_SOURCE });
+  if (opts.disqualifiedBooks) out.push({ key: "zairBooks", law: "§87ה(א)(2)", url: ZAIR_SOURCE });
   if (opts.relatedOrFormerEmployerOver25Pct || (opts.relatedRevenuePct ?? 0) > 25) {
-    out.push({ key: "zairRelatedRevenue", law: "§87ד(א)(5)–(6)", url: ZAIR_SOURCE });
+    out.push({ key: "zairRelatedRevenue", law: "§87ה(א)(6)", url: ZAIR_SOURCE });
   }
   if (opts.year !== undefined && isZairLockout(opts.year, opts.zairExitYear)) {
     out.push({ key: "zairLockout", law: "§87ה", url: ZAIR_SOURCE });

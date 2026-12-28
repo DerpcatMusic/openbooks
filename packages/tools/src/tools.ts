@@ -2458,7 +2458,7 @@ const cross_border_tax_audit = readTool(
             "il.foreign_holding_unresolved",
             u.entity,
             `Unresolved Israeli tax classification for foreign holding (${u.entity})`,
-            `Entity "${u.entity}" (${u.country.toUpperCase()} ${u.type}) has no confirmed Israeli treatment for ${y} (Circular 5/2004 transparent attribution vs opaque company). Resolving as transparent closes Osek Zair under Ordinance §87ד / Circular 7/2025 §3.3 and requires Appendix 1324; Form 150 is required regardless.`,
+            `Entity "${u.entity}" (${u.country.toUpperCase()} ${u.type}) has no confirmed Israeli treatment for ${y} (Circular 5/2004 transparent attribution vs opaque company). Resolving as transparent closes Osek Zair under Ordinance §87ה / Circular 7/2025 §3.3 and requires Appendix 1324; Form 150 is required regardless.`,
             "150",
             FORM_150_URL,
           );
@@ -2518,7 +2518,7 @@ const cross_border_tax_audit = readTool(
               "il.zair_excluded",
               e.id,
               `Osek Zair (30% deemed expenses) is statutorily closed for ${e.id}`,
-              `Income Tax Ordinance §87ד / Circular 7/2025 §3.3 excludes Osek Zair due to ${py.blocked.map((b) => (b.key === "zair" ? "attributed foreign pass-through income" : "control of a company")).join(" and ")}. Must report actual expenses on Form 1301.`,
+              `Income Tax Ordinance §87ה / Circular 7/2025 §3.3 excludes Osek Zair due to ${py.blocked.map((b) => (b.key === "zair" ? "attributed foreign pass-through income" : "control of a company")).join(" and ")}. Must report actual expenses on Form 1301.`,
               "1301",
               ZAIR_SOURCE,
             );
