@@ -843,8 +843,8 @@ export function strategyPlays(inp: StrategyInput, T: IlRates, U?: ForeignCosts):
         category: "crossborder",
         title_en: `Resolve Israeli tax classification for ${unresolved.map((u) => u.name || u.entity).join(", ")} (Circular 5/2004)`,
         title_he: `הכרעה בסיווג המס הישראלי של ${unresolved.map((u) => u.name || u.entity).join(", ")} (חוזר 5/2004)`,
-        summary_en: `Decide year-by-year whether your US LLC is treated as transparent (Circular 5/2004 — avoids double-tax on US profits via §204 FTC) or as an opaque foreign company (Form 150 + management-and-control / CFC review). Note: holding ≥10% in any domestic or foreign entity already disqualifies Osek Zair under ITO §87D(a)(2).`,
-        summary_he: `יש לקבוע לכל שנת מס האם ה-LLC מסווגת בישראל כשקופה (חוזר 5/2004 — מאפשרת זיכוי מס זר לפי סעיף 204) או כחברה זרה (טופס 150 + בחינת שליטה וניהול / חנ"ז). הערה: החזקת שליטה (≥10%) בחבר בני אדם שוללת מסלול עוסק זעיר לפי סעיף 87ד(א)(2).`,
+        summary_en: `Decide year-by-year whether your US LLC is treated as transparent (Circular 5/2004 — avoids double-tax on US profits via §204 FTC) or as an opaque foreign company (Form 150 + management-and-control / CFC review). Note: holding ≥10% in any domestic or foreign entity already disqualifies Osek Zair under ITO §87E(a)(7).`,
+        summary_he: `יש לקבוע לכל שנת מס האם ה-LLC מסווגת בישראל כשקופה (חוזר 5/2004 — מאפשרת זיכוי מס זר לפי סעיף 204) או כחברה זרה (טופס 150 + בחינת שליטה וניהול / חנ"ז). הערה: החזקת שליטה (≥10%) בחבר בני אדם שוללת מסלול עוסק זעיר לפי סעיף 87ה(א)(7).`,
         appliesBecause_en: `You hold ${unresolved.length} US entity with unresolved Israeli tax treatment for ${inp.year}.`,
         appliesBecause_he: `קיימת ${unresolved.length} ישות זרה שסיווג המס הישראלי שלה לשנת ${inp.year} טרם הוכרע.`,
         guardrail_en:
